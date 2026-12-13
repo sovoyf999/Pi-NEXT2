@@ -2055,11 +2055,30 @@
     }
     handleExtensionUi(ev, slot);
   }
+  var lastNotifyMsg = '', lastNotifyAt = 0;
   function handleExtensionUi(ev, slot) {
     if (!ev || !ev.method) return;
-    if (ev.method === 'notify') { toast(ev.message || ''); return; }
+    if (ev.method === 'notify') {
+      var nm = String(ev.message || '');
+      var nowN = Date.now();
+      if (nm && (nm !== lastNotifyMsg || nowN - lastNotifyAt > 8000)) {
+        lastNotifyMsg = nm; lastNotifyAt = nowN; toast(nm);
+      }
+      return;
+    }
     if (ev.method === 'setStatus' || ev.method === 'setWidget' || ev.method === 'setTitle' || ev.method === 'set_editor_text') return;
-    if (S.extUi) respondExt({ cancelled: true });
+    if (S.extUi) {
+      // One sheet at a time, but do not cancel the newcomer: another extension
+      // (motus + permission) can ask in the same turn. Queue it and let
+      // respondExt drain it.
+      var qs = slot == null ? renderSlot : clampSlot(slot);
+      var pq = slots[qs].pendingUi;
+      if (!pq) pq = slots[qs].pendingUi = [];
+      try { ev._queuedAt = Date.now(); } catch (e) {}
+      pq.push(ev);
+      toast('还有一个确认，处理完当前会继续');
+      return;
+    }
     if (ev.method === 'input' || ev.method === 'editor') {
       var target = slot == null ? renderSlot : slot;
       piPrompt(ev.title || '', ev.prefill || ev.placeholder || '').then(function (v) {
@@ -4433,6 +4452,7 @@
       });
     };
     sec('MCP 服务器', d.mcp, '还没有配置 MCP');
+    sec('已安装的包', d.packages, '还没有通过 npm 安装 Pi 包');
     sec('扩展', d.extensions, '~/.pi/agent/extensions 里没有扩展');
     sec('技能', d.skills, '~/.pi/agent/skills 里没有技能');
     var ph = document.createElement('div'); ph.className = 'ext-sec'; ph.textContent = '常用指令';

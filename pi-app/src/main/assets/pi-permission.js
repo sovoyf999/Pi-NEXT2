@@ -31,9 +31,20 @@ export default function (pi) {
 
     const input = (event && event.input) || {};
     let detail = "";
-    if (name === "bash") detail = String(input.command || "");
-    else if (name === "edit" || name === "write") detail = String(input.path || input.file_path || "");
-    else {
+    if (name === "bash") {
+      detail = String(input.command || "");
+    } else if (name === "edit") {
+      const p = String(input.path || input.file_path || "");
+      const oldT = String(input.oldText || input.old_string || "");
+      const newT = String(input.newText || input.new_string || "");
+      // Show what actually changes; approving a bare path was blind approval.
+      detail = p + "\n\n-" + oldT.slice(0, 260).split("\n").join("\n-") +
+        "\n\n+" + newT.slice(0, 260).split("\n").join("\n+");
+    } else if (name === "write") {
+      const p = String(input.path || input.file_path || "");
+      const body = String(input.content || input.text || "");
+      detail = p + "\n\n" + body.slice(0, 500);
+    } else {
       try { detail = JSON.stringify(input); } catch { detail = String(input); }
     }
 

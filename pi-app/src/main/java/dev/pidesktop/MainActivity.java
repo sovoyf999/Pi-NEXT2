@@ -2604,6 +2604,32 @@ public class MainActivity extends ComponentActivity implements PiService.Listene
                     }
                 } catch (Throwable ignored) {}
                 w.endArray();
+                w.name("packages");
+                w.beginArray();
+                try {
+                    File sf = new File(agent, "settings.json");
+                    if (sf.isFile()) {
+                        JsonReader r = new JsonReader(new InputStreamReader(new FileInputStream(sf), "UTF-8"));
+                        try {
+                            Object root = readJson(r);
+                            if (root instanceof Map) {
+                                Object pk = ((Map<?, ?>) root).get("packages");
+                                if (pk instanceof java.util.List) {
+                                    for (Object o : (java.util.List<?>) pk) {
+                                        if (o instanceof String) w.value((String) o);
+                                        else if (o instanceof Map) {
+                                            Object n = ((Map<?, ?>) o).get("name");
+                                            Object s = ((Map<?, ?>) o).get("source");
+                                            Object use = n != null ? n : s;
+                                            if (use != null) w.value(String.valueOf(use));
+                                        }
+                                    }
+                                }
+                            }
+                        } finally { r.close(); }
+                    }
+                } catch (Throwable ignored) {}
+                w.endArray();
                 w.endObject(); w.close();
                 return sw.toString();
             } catch (Throwable t) {
