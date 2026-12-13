@@ -229,7 +229,8 @@ export default function (pi) {
     return {
       systemPrompt:
         event.systemPrompt +
-        "\n\n你是主理人。遇到可以拆成 2–3 个独立部分的任务时，先用 subagent 工具把每个部分派给一个子代理并行执行，再汇总结果；不要把同一句话广播给所有会话。",
+        "\n\n你是主理人。遇到可以拆成 2–3 个独立部分的任务时，先用 subagent 工具把每个部分派给一个子代理并行执行，再汇总结果；不要把同一句话广播给所有会话。" +
+        "子任务标题、进度说明和最终答复一律使用中文（用户使用其他语言时跟随用户）。",
     };
   });
 
@@ -242,6 +243,7 @@ export default function (pi) {
     promptGuidelines: [
       "Use subagent when a task has two or three independent parts that can run in parallel; put one self-contained prompt per subtask.",
       "subagent returns each child's final text; review and combine the results yourself before answering the user.",
+      "Write task titles, progress and the final answer in the user's language; default to Chinese.",
     ],
     parameters: Type.Object({
       tasks: Type.Array(

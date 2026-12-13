@@ -5261,3 +5261,7 @@ body.app-hidden *, body.app-hidden *::before, body.app-hidden *::after {
   padding: 10px; border-radius: 12px; border: .5px solid var(--line);
   background: transparent; color: var(--fg2); font-size: 12px;
 }
+
+.raw-json { border: .5px solid var(--line); border-radius: 12px; background: var(--bg2); padding: 8px 10px; }
+.raw-json summary { font-size: 11.5px; color: var(--fg3); cursor: pointer; }
+.raw-json pre { margin: 8px 0 0; max-height: 220px; overflow: auto; font-family: var(--mono); font-size: 10.5px; color: var(--fg2); white-space: pre-wrap; word-break: break-all; }

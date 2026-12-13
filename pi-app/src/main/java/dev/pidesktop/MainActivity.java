@@ -2678,7 +2678,7 @@ public class MainActivity extends ComponentActivity implements PiService.Listene
                 JsonWriter w = new JsonWriter(sw);
                 w.beginObject();
                 for (String k : new String[]{"approve_tools", "approve_deny", "approve_bash", "approve_edit", "approve_write",
-                        "deny_bash", "deny_edit", "deny_write", "deny_read", "subagent_mode",
+                        "deny_bash", "deny_edit", "deny_write", "deny_read", "subagent_mode", "ext_isolation",
                         "tool_bash", "tool_read", "tool_edit", "tool_write", "skills", "mcp", "extensions"}) {
                     w.name(k).value(p.getBoolean(k, true));
                 }
@@ -2707,7 +2707,7 @@ public class MainActivity extends ComponentActivity implements PiService.Listene
                 if (n < 1) n = 1;
                 if (n > PiService.MAX_SLOTS) n = PiService.MAX_SLOTS;
                 e.putInt(key, n);
-            } else if (key != null && key.matches("(approve|tool|deny)_(tools|bash|edit|write|read|deny)|skills|mcp|extensions|subagent_mode")) {
+            } else if (key != null && key.matches("(approve|tool|deny)_(tools|bash|edit|write|read|deny)|skills|mcp|extensions|subagent_mode|ext_isolation")) {
                 String v = value == null ? "" : value.trim().toLowerCase(java.util.Locale.ROOT);
                 boolean b;
                 if ("1".equals(v) || "true".equals(v) || "on".equals(v) || "yes".equals(v)) b = true;

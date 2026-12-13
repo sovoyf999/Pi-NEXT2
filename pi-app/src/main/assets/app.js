@@ -401,6 +401,11 @@
     if (slotCount < 1) slotCount = 1;
     if (slotCount > SLOT_MAX) slotCount = SLOT_MAX;
     if (slotCount > parallelLimit) slotCount = parallelLimit;
+    // The top conversation tabs were removed: one visible conversation, while
+    // multi-agent work still runs through sub-agents inside it.
+    parallelLimit = 1;
+    slotCount = 1;
+    try { localStorage.setItem(SLOT_COUNT_KEY, '1'); } catch (e) {}
     buildSlotBar();
     renderSlotChips();
   }
@@ -1889,6 +1894,27 @@
     card.el.open = true;
   }
 
+  function isJsonBlob(text) {
+    var s = String(text || '').trim();
+    if (s.length < 120 || !/^[\[{]/.test(s)) return false;
+    // Accept multi-line or slightly malformed JSON snapshots too: the async
+    // sub-agent plugin dumps several objects in one text block.
+    var keys = (s.match(/"[^"]+"\s*:/g) || []).length;
+    return keys >= 2;
+  }
+  function paintTextElement(el, text) {
+    if (!el) return;
+    if (isJsonBlob(text)) {
+      el.innerHTML = '<details class="raw-json"><summary>结构化输出</summary><pre></pre></details>';
+      var pre = el.querySelector('pre');
+      if (pre) pre.textContent = String(text);
+      return true;
+    }
+    el.innerHTML = md(text || '');
+    decorateCodeBlocks(el);
+    return false;
+  }
+
   function renderContentBlocks(blocks, parent, toolResults, thinkCtx) {
     var textEls = {};
     (blocks || []).forEach(function (block, idx) {
@@ -1896,8 +1922,7 @@
       if (block.type === 'text') {
         var t = document.createElement('div');
         t.className = 'text';
-        t.innerHTML = md(block.text || '');
-        decorateCodeBlocks(t);
+        paintTextElement(t, block.text || '');
         parent.appendChild(t);
         textEls[idx] = t;
       } else if (block.type === 'thinking') {
@@ -2380,8 +2405,7 @@
         }
         b.text = block.text || '';
         view.textEls[idx]._pendingText = null;
-        view.textEls[idx].innerHTML = md(b.text);
-        decorateCodeBlocks(view.textEls[idx]);
+        paintTextElement(view.textEls[idx], b.text);
       } else if (block.type === 'thinking') {
         var txt = String(block.thinking || '').trim();
         var rb = view.thinkEls[idx];
@@ -6375,6 +6399,15 @@ var slashCache = { at: 0, prompts: [] };
         } catch (e) {}
         setSwitch(mg, ma !== '0');
       }
+      var ei = $('setExtIsolation');
+      if (ei) {
+        var eon = true;
+        try {
+          var es = bridge && bridge.getPiSettings ? JSON.parse(bridge.getPiSettings() || '{}') : {};
+          if (es.ext_isolation === false) eon = false;
+        } catch (e) {}
+        setSwitch(ei, eon);
+      }
       var sl = $('setCtxThreshold');
       if (sl && !ctxDragging && document.activeElement !== sl) {
         var v = 90;
@@ -7961,12 +7994,7 @@ var slashCache = { at: 0, prompts: [] };
     $('sheetScrim').addEventListener('click', closeSheet);
     $('sheetClose').addEventListener('click', closeSheet);
     modelBtn.addEventListener('click', openSheet);
-    $('newBtn').addEventListener('click', function () {
-      // One + only: use it for a fresh parallel conversation when a free slot
-      // exists, otherwise reset the current one.
-      if (parallelLimit > 1 && slotCount < parallelLimit) createSlot();
-      else newSession();
-    });
+    $('newBtn').addEventListener('click', function () { newSession(); });
     $('filesBtn').addEventListener('click', openFiles);
     $('termBtn').addEventListener('click', showTerminal);
     $('termBack').addEventListener('click', showChat);
@@ -8319,6 +8347,12 @@ var slashCache = { at: 0, prompts: [] };
       try { localStorage.setItem('pi.multiAgent', on ? '1' : '0'); } catch (e) {}
       try { if (bridge && bridge.setPiPref) bridge.setPiPref('subagent_mode', on ? '1' : '0'); } catch (e) {}
       toast('子代理模式已' + (on ? '开启' : '关闭') + '，重启 Pi 生效');
+    });
+    if ($('setExtIsolation')) $('setExtIsolation').addEventListener('click', function () {
+      var on = !switchOn(this);
+      setSwitch(this, on);
+      try { if (bridge && bridge.setPiPref) bridge.setPiPref('ext_isolation', on ? '1' : '0'); } catch (e) {}
+      toast('扩展隔离已' + (on ? '开启' : '关闭') + '，重启 Pi 生效');
     });
     var ctxSlider = $('setCtxThreshold');
     if (ctxSlider) {

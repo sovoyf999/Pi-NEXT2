@@ -44,3 +44,5 @@
 | 38 | 会话列表一次渲染全部记录，千条会卡；MCP 保存非法 JSON 会直接打断 Pi | 已加入：抽屉分页 120 条 + 显示更多，搜索重置并保留置顶；mcp.json 保存前 JSON 校验，扩展页说明单服务器故障隔离 | UI_CHECK_PASS；BUILD SUCCESSFUL 50/50 |
 | 39 | 关键按钮/会话标签缺少无障碍语义 | 已加入：发送/停止、会话标签 aria-current、任务停止按钮 aria-label | 构建通过；APK SHA256 4f795151… |
 | 40 | 用量只能看不能导出（J12） | 已加入：用量面板「导出 CSV」，含每日与按模型两张表，走系统分享面板 | BUILD SUCCESSFUL 50/50；UI_CHECK_PASS；APK SHA256 e7e699c7… |
+| 41 | 顶部会话标签 bug 多；并行会话入口不可靠 | 已移除：固定单会话，顶部标签隐藏，+ 只新建当前会话，设置移除并行会话 | SLOT_BAR hidden=true；UI_CHECK_PASS |
+| 42 | 第三方 pi-subagents 与内置子代理冲突，出现 subagent_launch 和原始 JSON；子代理标签英文 | 已加入默认扩展隔离（--no-extensions + 显式加载内置扩展），仅内置 subagent；JSON 快照折叠；子代理提示要求中文 | BUILD SUCCESSFUL 50/50；APK SHA256 3b99e2f5… |

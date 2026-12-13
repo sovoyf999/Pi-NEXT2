@@ -1074,9 +1074,10 @@ public class PiService extends Service implements RuntimeInstaller.Progress {
                 } else {
                     tuiCmd.add(node.getAbsolutePath());
                     tuiCmd.add(cli.getAbsolutePath());
-                    // The approval gate must survive the third-party extensions
-                    // toggle; Pi still honours an explicit --extension path
-                    // together with --no-extensions.
+                    // Explicit extensions still load with --no-extensions. The
+                    // default isolation keeps third-party packages from
+                    // colliding with our sub-agent tool.
+                    if (pref("ext_isolation", true)) tuiCmd.add("--no-extensions");
                     if (approveExt != null) {
                         tuiCmd.add("--extension");
                         tuiCmd.add(approveExt.getAbsolutePath());
@@ -1086,7 +1087,8 @@ public class PiService extends Service implements RuntimeInstaller.Progress {
                         tuiCmd.add("--extension");
                         tuiCmd.add(memExt.getAbsolutePath());
                     }
-                    File subExt = (pref("subagent_mode", true) && !installedSubagentPackage())
+                    File subExt = (pref("subagent_mode", true)
+                            && (pref("ext_isolation", true) || !installedSubagentPackage()))
                             ? subagentExtensionFile(usr) : null;
                     if (subExt != null) {
                         tuiCmd.add("--extension");
@@ -1339,6 +1341,7 @@ public class PiService extends Service implements RuntimeInstaller.Progress {
                 rpcCmd.add("--session-dir");
                 rpcCmd.add(sessionDir.getAbsolutePath());
                 File approveExt = permissionExtensionFile(usr);
+                if (pref("ext_isolation", true)) rpcCmd.add("--no-extensions");
                 if (approveExt != null) {
                     rpcCmd.add("--extension");
                     rpcCmd.add(approveExt.getAbsolutePath());
@@ -1348,7 +1351,8 @@ public class PiService extends Service implements RuntimeInstaller.Progress {
                     rpcCmd.add("--extension");
                     rpcCmd.add(memExt.getAbsolutePath());
                 }
-                File subExt = (pref("subagent_mode", true) && !installedSubagentPackage())
+                File subExt = (pref("subagent_mode", true)
+                        && (pref("ext_isolation", true) || !installedSubagentPackage()))
                         ? subagentExtensionFile(usr) : null;
                 if (subExt != null) {
                     rpcCmd.add("--extension");
