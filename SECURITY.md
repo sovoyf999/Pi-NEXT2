@@ -7,7 +7,7 @@
 | Latest release (`main`) | Yes |
 | Older builds | No |
 
-> 当前源码基线为 `versionCode 77 / versionName 1.1.5`。只使用 Release 说明中带有 SHA-256、且与对应 tag 源码一致的 APK。
+> 当前源码基线为 `versionCode 78 / versionName 1.1.6`。只使用 Release 说明中带有 SHA-256、且与对应 tag 源码一致的 APK。
 
 ## Reporting a Vulnerability / 报告安全漏洞
 
@@ -31,10 +31,10 @@ Pi Desktop 在 Android 应用私有沙盒目录内运行本地 Node / Pi 编码�
 
 下列内容已对着 `main` 源码逐条核实，修复前请视为产品当前行为（详细修复方向见 `AGENTS.md` 第 4 节）：
 
-1. ~~关闭「扩展」会一并关闭工具确认门禁~~：1.1.5 起权限扩展改为无条件挂载（显式 `--extension` 与 `--no-extensions` 共存）。
+1. ~~关闭「扩展」会一并关闭工具确认门禁~~：1.1.6 起权限扩展改为无条件挂载（显式 `--extension` 与 `--no-extensions` 共存）。
 2. **定时（后台）任务拒绝所有工具调用**——后台运行使用 `PI_APPROVE_DENY=1`，不会再静默放行；需要的操作请在应用内手动执行。
-3. ~~确认扩展在 `toolName` 缺失时 fail-open~~：1.1.5 起未知工具名按拒绝处理。
-4. **`usr.zip` 解压**：1.1.5 起逐条校验 CRC、按路径段拒绝 `..`、`.ready` 写入后 fsync；仍建议只从官方 Release 安装。
+3. ~~确认扩展在 `toolName` 缺失时 fail-open~~：1.1.6 起未知工具名按拒绝处理。
+4. **`usr.zip` 解压**：1.1.6 起逐条校验 CRC、按路径段拒绝 `..`、`.ready` 写入后 fsync；仍建议只从官方 Release 安装。
 5. **子代理工具**：主 Agent 的 `subagent` 调用一旦被你确认，最多 3 个子进程会以 `PI_APPROVE_TOOLS=0` 执行各自的工具，不再逐条弹确认。不同意批量执行时，请在确认卡片上拒绝，或在设置里关闭「子代理模式」。
 
 上述任一项的实际利用都需要用户已在自己的设备上主动开启对应功能或安装同签名 APK，不属于远程可触发的高危漏洞；但如果你有新的利用链（例如从 WebView 到 `AndroidBridge` 的路径穿越），请按上面的私密渠道报告。

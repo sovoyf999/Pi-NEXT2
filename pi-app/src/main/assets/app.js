@@ -449,6 +449,7 @@
     renderThinking();
     if (slots[i].model) setModel(slots[i].model);
     else updateModelUI();
+    renderExtStatus();
     if (!input.value) loadDraft();
     var hasMsg = !!(slots[i].container && slots[i].container.querySelector('.msg, .login-card, .notice'));
     setEmptyVisible(!hasMsg);
@@ -630,7 +631,19 @@
       head.className = 'code-head';
       var lang = document.createElement('span');
       lang.className = 'code-lang';
-      lang.textContent = langName;
+      var codeText = codeEl ? String(codeEl.textContent || '') : '';
+      var lineCount = codeText ? codeText.split('\n').length : 0;
+      lang.textContent = langName + (lineCount ? ' · ' + lineCount + ' 行' : '');
+      var wrapBtn = document.createElement('button');
+      wrapBtn.type = 'button';
+      wrapBtn.className = 'code-wrap';
+      wrapBtn.textContent = '换行';
+      wrapBtn.addEventListener('click', function (ev) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        var on = pre.classList.toggle('wrapped');
+        wrapBtn.textContent = on ? '不换行' : '换行';
+      });
       var btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'code-copy';
@@ -653,6 +666,7 @@
         } catch (e) { toast('复制失败'); }
       });
       head.appendChild(lang);
+      head.appendChild(wrapBtn);
       head.appendChild(btn);
       var parent = pre.parentNode;
       if (!parent) return;
@@ -2074,13 +2088,30 @@
     if (!ev || !ev.method) return;
     if (ev.method === 'notify') {
       var nm = String(ev.message || '');
+      addNotification(nm, ev.notifyType || 'info');
       var nowN = Date.now();
       if (nm && (nm !== lastNotifyMsg || nowN - lastNotifyAt > 8000)) {
         lastNotifyMsg = nm; lastNotifyAt = nowN; toast(nm);
       }
       return;
     }
-    if (ev.method === 'setStatus' || ev.method === 'setWidget' || ev.method === 'setTitle' || ev.method === 'set_editor_text') return;
+    if (ev.method === 'setStatus') {
+      var sslot = slot == null ? renderSlot : clampSlot(slot);
+      var sm = slotExtStatus[sslot] || (slotExtStatus[sslot] = {});
+      var sk = ev.statusKey || 'ext';
+      if (ev.statusText) sm[sk] = String(ev.statusText); else delete sm[sk];
+      renderExtStatus();
+      return;
+    }
+    if (ev.method === 'setWidget') {
+      var wslot = slot == null ? renderSlot : clampSlot(slot);
+      var wm = slotExtWidget[wslot] || (slotExtWidget[wslot] = {});
+      var wk = ev.widgetKey || 'ext';
+      if (Array.isArray(ev.widgetLines)) wm[wk] = ev.widgetLines.map(String).slice(0, 8); else delete wm[wk];
+      renderExtStatus();
+      return;
+    }
+    if (ev.method === 'setTitle' || ev.method === 'set_editor_text') return;
     if (S.extUi) {
       // One sheet at a time, but do not cancel the newcomer: another extension
       // (motus + permission) can ask in the same turn. Queue it and let
@@ -2133,7 +2164,11 @@
         if (slot !== activeSlot) {
           var m = ev.method || '';
           if (m === 'setStatus' || m === 'setWidget' || m === 'setTitle' || m === 'set_editor_text') break;
-          if (m === 'notify') { addNotice('后台会话：' + (ev.message || '')); break; }
+          if (m === 'notify') {
+            addNotification('后台会话：' + (ev.message || ''), ev.notifyType || 'info');
+            addNotice('后台会话：' + (ev.message || ''));
+            break;
+          }
           var pq = slots[slot].pendingUi;
           if (!pq) pq = slots[slot].pendingUi = [];
           try { ev._queuedAt = Date.now(); } catch (e) {}
@@ -4689,6 +4724,12 @@
     });
     box.appendChild(exp);
 
+    var hist = document.createElement('div');
+    hist.id = 'usageHistoryCard';
+    hist.className = 'usage-history';
+    box.appendChild(hist);
+    paintUsageHistory();
+
     var bars = document.createElement('div');
     bars.className = 'usage-bars';
     [['输入', input, 'bar-in'], ['输出', output, 'bar-out'], ['缓存读', cacheRead, 'bar-cache'], ['缓存写', cacheWrite, 'bar-write']].forEach(function (row, idx) {
@@ -4732,6 +4773,126 @@
     return String(Math.round(n));
   }
   function fmtK(n) { return fmtTokensCN(n); }
+
+  function loadUsageHistory() {
+    if (!bridge || !bridge.usageHistory) return;
+    var host = $('usageHistoryCard');
+    if (host) host.textContent = '正在统计历史用量…';
+    setTimeout(function () {
+      var d = null;
+      try { d = JSON.parse(bridge.usageHistory(14) || '{}'); } catch (e) { d = null; }
+      S.usageHistory = d;
+      paintUsageHistory();
+    }, 40);
+  }
+  function paintUsageHistory() {
+    var host = $('usageHistoryCard');
+    if (!host) return;
+    var h = S.usageHistory;
+    host.innerHTML = '';
+    if (!h || !h.ok || !h.daily) {
+      host.textContent = '暂无历史用量';
+      return;
+    }
+    var month = h.month || {};
+    var mTok = Number(month.tokens) || 0;
+    var mIn = Number(month.input) || 0;
+    var mCr = Number(month.cacheRead) || 0;
+    var hit = (mIn + mCr) > 0 ? Math.round(mCr / (mIn + mCr) * 100) : 0;
+    var head = document.createElement('div');
+    head.className = 'uh-month';
+    var hb = document.createElement('b');
+    hb.textContent = fmtTokensCN(mTok);
+    var hs = document.createElement('span');
+    hs.textContent = '本月 tokens · 缓存命中 ' + hit + '%';
+    head.appendChild(hb); head.appendChild(hs);
+    host.appendChild(head);
+
+    var chartTitle = document.createElement('div');
+    chartTitle.className = 'uh-title';
+    chartTitle.textContent = '最近 14 天';
+    host.appendChild(chartTitle);
+    var chart = document.createElement('div');
+    chart.className = 'uh-chart';
+    var max = 1;
+    (h.daily || []).forEach(function (x) { max = Math.max(max, Number(x.tokens) || 0); });
+    (h.daily || []).forEach(function (x) {
+      var col = document.createElement('div');
+      col.className = 'uh-col' + (!Number(x.tokens) ? ' zero' : '');
+      var bar = document.createElement('i');
+      bar.className = 'uh-bar';
+      bar.style.height = Math.max(2, Math.round((Number(x.tokens) || 0) / max * 90)) + 'px';
+      bar.title = x.day + ' · ' + fmtTokensCN(x.tokens || 0) + ' tokens';
+      var lab = document.createElement('span');
+      lab.className = 'uh-x';
+      lab.textContent = String(x.day || '').slice(5).replace('-', '/');
+      col.appendChild(bar); col.appendChild(lab);
+      chart.appendChild(col);
+    });
+    host.appendChild(chart);
+
+    var models = h.byModel || [];
+    if (models.length) {
+      var mt = document.createElement('div');
+      mt.className = 'uh-title';
+      mt.textContent = '按模型';
+      host.appendChild(mt);
+      var ml = document.createElement('div');
+      ml.className = 'uh-models';
+      var mmax = 1;
+      models.forEach(function (m) { mmax = Math.max(mmax, Number(m.tokens) || 0); });
+      models.slice(0, 6).forEach(function (m) {
+        var row = document.createElement('div');
+        row.className = 'uh-row';
+        var nm = document.createElement('span');
+        nm.className = 'uh-name';
+        nm.textContent = m.key || 'unknown';
+        var track = document.createElement('span');
+        track.className = 'uh-track';
+        var fill = document.createElement('i');
+        fill.className = 'uh-fill';
+        fill.style.width = Math.max(2, Math.round((Number(m.tokens) || 0) / mmax * 100)) + '%';
+        track.appendChild(fill);
+        var num = document.createElement('span');
+        num.className = 'uh-num';
+        num.textContent = fmtTokensCN(m.tokens || 0);
+        row.appendChild(nm); row.appendChild(track); row.appendChild(num);
+        ml.appendChild(row);
+      });
+      host.appendChild(ml);
+    }
+    var tops = h.topSessions || [];
+    if (tops.length) {
+      var tt = document.createElement('div');
+      tt.className = 'uh-title';
+      tt.textContent = '最费的会话';
+      host.appendChild(tt);
+      var tl = document.createElement('div');
+      tl.className = 'uh-top';
+      tops.slice(0, 5).forEach(function (s, i) {
+        var row = document.createElement('div');
+        row.className = 'uh-top-row';
+        var n = document.createElement('span');
+        n.className = 'uh-rank';
+        n.textContent = String(i + 1);
+        var name = document.createElement('span');
+        name.className = 'uh-top-name';
+        name.textContent = s.name || s.path || '';
+        var num = document.createElement('span');
+        num.className = 'uh-num';
+        num.textContent = fmtTokensCN(s.tokens || 0);
+        row.appendChild(n); row.appendChild(name); row.appendChild(num);
+        tl.appendChild(row);
+      });
+      host.appendChild(tl);
+    }
+    var note = document.createElement('div');
+    note.className = 'uh-note';
+    note.textContent = (h.truncated ? '数据较多，只统计了部分会话。' : '') +
+      '扫描 ' + (h.files || 0) + ' 个会话文件';
+    host.appendChild(note);
+  }
+
   function loadUsage() {
     sendCmd('get_session_stats', {}, function (r) {
       if (r.success) renderUsage(r.data || {});
@@ -4743,6 +4904,7 @@
     renderUsage({});
     showSheetLayer($('usageSheet'), $('usageScrim'));
     loadUsage();
+    loadUsageHistory();
   }
   function jumpToBookmark(text) {
     var needle = String(text || '').trim().slice(0, 80);
@@ -5229,7 +5391,7 @@
     var ids = ['welcome', 'loginSheet', 'plusSheet', 'searchSheet', 'extuiSheet', 'dlgBox',
       'configSheet', 'modelSheet', 'sessionSheet', 'thinkSheet', 'forkSheet', 'usageSheet',
       'schedSheet', 'lineageSheet', 'extSheet', 'diagSheet', 'filesPage', 'termPage', 'drawer',
-      'librarySheet', 'artifactSheet', 'accentWheelSheet'];
+      'librarySheet', 'artifactSheet', 'accentWheelSheet', 'outlineSheet', 'noticeSheet', 'storageSheet'];
     for (var i = 0; i < ids.length; i++) {
       var el = $(ids[i]);
       if (el && !el.classList.contains('hidden')) return true;
@@ -5571,6 +5733,189 @@
 
   function closeSessions() {
     hideSheetLayer($('sessionSheet'), $('sessionScrim'));
+  }
+
+  // ---------------- notifications / outline / extension status ----------------
+  var NOTICE_KEY = 'pi.notices';
+  function loadNotices() {
+    var arr = [];
+    try { arr = JSON.parse(localStorage.getItem(NOTICE_KEY) || '[]'); } catch (e) { arr = []; }
+    return Array.isArray(arr) ? arr : [];
+  }
+  function saveNotices(arr) {
+    try { localStorage.setItem(NOTICE_KEY, JSON.stringify(arr.slice(-60))); } catch (e) {}
+  }
+  function addNotification(text, kind) {
+    text = String(text || '').trim();
+    if (!text) return;
+    var arr = loadNotices();
+    if (arr.length && arr[arr.length - 1].text === text && Date.now() - arr[arr.length - 1].t < 4000) return;
+    arr.push({ t: Date.now(), text: text, kind: kind || 'info' });
+    saveNotices(arr);
+    updateNoticeBadge();
+  }
+  function updateNoticeBadge() {
+    var b = $('noticeBadge');
+    if (!b) return;
+    var seen = 0;
+    try { seen = Number(localStorage.getItem('pi.notices.seen') || 0); } catch (e) { seen = 0; }
+    var n = loadNotices().filter(function (x) { return x.t > seen; }).length;
+    b.textContent = n > 9 ? '9+' : (n ? String(n) : '');
+    b.classList.toggle('hidden', !n);
+  }
+  function openNotices() {
+    closeDrawer();
+    var box = $('noticeList');
+    var arr = loadNotices().slice().reverse();
+    box.innerHTML = '';
+    if (!arr.length) {
+      var e = document.createElement('div');
+      e.className = 'notice-empty';
+      e.textContent = '还没有通知。扩展消息和后台会话提醒会出现在这里。';
+      box.appendChild(e);
+    } else {
+      arr.forEach(function (n) {
+        var row = document.createElement('div');
+        row.className = 'notice-item' + (n.kind === 'error' ? ' err' : n.kind === 'warning' ? ' warn' : '');
+        var t = document.createElement('span');
+        t.className = 'notice-time';
+        try { t.textContent = new Date(n.t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }); } catch (e) { t.textContent = ''; }
+        var x = document.createElement('span');
+        x.className = 'notice-text';
+        x.textContent = n.text;
+        row.appendChild(t); row.appendChild(x);
+        box.appendChild(row);
+      });
+    }
+    try { localStorage.setItem('pi.notices.seen', String(Date.now())); } catch (e) {}
+    updateNoticeBadge();
+    showSheetLayer($('noticeSheet'), $('noticeScrim'));
+  }
+  function closeNotices() { hideSheetLayer($('noticeSheet'), $('noticeScrim')); }
+  function clearNotices() {
+    saveNotices([]);
+    updateNoticeBadge();
+    openNotices();
+  }
+  function openOutline() {
+    closeDrawer();
+    var box = $('outlineList');
+    box.innerHTML = '';
+    var host = slots[activeSlot] && slots[activeSlot].container;
+    var rows = host ? host.querySelectorAll('.msg.user') : [];
+    if (!rows.length) {
+      var e = document.createElement('div');
+      e.className = 'notice-empty';
+      e.textContent = '这个会话还没有你的消息。';
+      box.appendChild(e);
+    } else {
+      Array.prototype.forEach.call(rows, function (m, i) {
+        var txtEl = m.querySelector('.bubble-text');
+        var txt = String((txtEl && txtEl.textContent) || '').trim();
+        if (!txt) return;
+        var b = document.createElement('button');
+        b.className = 'outline-item';
+        b.type = 'button';
+        var n = document.createElement('span');
+        n.className = 'outline-num';
+        n.textContent = String(i + 1);
+        var t = document.createElement('span');
+        t.className = 'outline-text';
+        t.textContent = txt;
+        b.appendChild(n); b.appendChild(t);
+        b.addEventListener('click', function () {
+          closeOutline();
+          followBottom = false;
+          updateJumpButton();
+          try { chatScroll.scrollTo({ top: Math.max(0, m.offsetTop - 8), behavior: 'smooth' }); } catch (e) { chatScroll.scrollTop = Math.max(0, m.offsetTop - 8); }
+        });
+        box.appendChild(b);
+      });
+    }
+    showSheetLayer($('outlineSheet'), $('outlineScrim'));
+  }
+  function closeOutline() { hideSheetLayer($('outlineSheet'), $('outlineScrim')); }
+
+  // ---------------- storage ----------------
+  function openStorage() {
+    closeSettings(true);
+    showSheetLayer($('storageSheet'), $('storageScrim'));
+    setTimeout(loadStorage, 40);
+  }
+  function closeStorage() { hideSheetLayer($('storageSheet'), $('storageScrim')); }
+  function loadStorage() {
+    var d = null;
+    try { d = JSON.parse(bridge.storageStats() || '{}'); } catch (e) { d = null; }
+    if (!d || !d.ok) { toast((d && d.error) || '读取存储失败'); return; }
+    var items = d.items || [];
+    var total = 0;
+    items.forEach(function (x) { total += Number(x.bytes) || 0; });
+    var totalEl = $('storageTotal');
+    if (totalEl) totalEl.textContent = fmtSize(total);
+    var freeEl = $('storageFree');
+    if (freeEl) freeEl.textContent = '可用 ' + fmtSize(d.free || 0);
+    var box = $('storageBars');
+    if (!box) return;
+    box.innerHTML = '';
+    var max = 1;
+    items.forEach(function (x) { max = Math.max(max, Number(x.bytes) || 0); });
+    items.forEach(function (x) {
+      var row = document.createElement('div');
+      row.className = 'storage-row';
+      var head = document.createElement('div');
+      head.className = 'storage-row-head';
+      var name = document.createElement('span');
+      name.textContent = x.label || x.kind;
+      var num = document.createElement('b');
+      num.textContent = fmtSize(x.bytes || 0) + (x.truncated ? '…' : '');
+      head.appendChild(name); head.appendChild(num);
+      var track = document.createElement('div');
+      track.className = 'storage-track';
+      var fill = document.createElement('i');
+      fill.className = 'storage-fill' + (x.cleanable ? ' cleanable' : '');
+      fill.style.width = Math.max(2, (Number(x.bytes) || 0) / max * 100) + '%';
+      track.appendChild(fill);
+      var small = document.createElement('small');
+      small.textContent = (x.files ? x.files + ' 个文件 · ' : '') + (x.detail || '');
+      row.appendChild(head); row.appendChild(track); row.appendChild(small);
+      box.appendChild(row);
+    });
+  }
+  function cleanStorageKind(kind) {
+    var run = function () {
+      var r = {};
+      try { r = JSON.parse(bridge.cleanStorage(kind) || '{}'); } catch (e) {}
+      if (!r.ok) { toast(r.error || '清理失败'); return; }
+      toast('已释放 ' + fmtSize(r.freed || 0));
+      loadStorage();
+    };
+    if (kind === 'attachments') {
+      piConfirm('清理所有工作区的 .pi-attachments 附件？历史消息里的附件链接会失效。', '清理附件', true).then(function (ok) { if (ok) run(); });
+      return;
+    }
+    run();
+  }
+
+  var slotExtStatus = [], slotExtWidget = [];
+  function renderExtStatus() {
+    var s = slotExtStatus[renderSlot] || {};
+    var parts = [];
+    Object.keys(s).forEach(function (k) { if (s[k]) parts.push(String(s[k])); });
+    var bar = $('extStatus');
+    if (bar) {
+      bar.textContent = parts.join(' · ');
+      bar.classList.toggle('hidden', !parts.length);
+    }
+    var w = slotExtWidget[renderSlot] || {};
+    var lines = [];
+    Object.keys(w).forEach(function (k) {
+      if (Array.isArray(w[k])) w[k].forEach(function (ln) { lines.push(String(ln)); });
+    });
+    var wb = $('extWidget');
+    if (wb) {
+      wb.textContent = lines.slice(0, 6).join('\n');
+      wb.classList.toggle('hidden', !lines.length);
+    }
   }
 
   function openSessions() {
@@ -6765,6 +7110,22 @@
     $('schedAdd').addEventListener('click', addSchedule);
     $('drawerUsage').addEventListener('click', openUsage);
     $('drawerBookmarks').addEventListener('click', openBookmarks);
+    $('drawerOutline').addEventListener('click', openOutline);
+    $('drawerNotices').addEventListener('click', openNotices);
+    $('outlineClose').addEventListener('click', closeOutline);
+    $('outlineScrim').addEventListener('click', closeOutline);
+    $('noticeClose').addEventListener('click', closeNotices);
+    $('noticeScrim').addEventListener('click', closeNotices);
+    $('noticeClear').addEventListener('click', clearNotices);
+    $('storageClose').addEventListener('click', closeStorage);
+    $('storageScrim').addEventListener('click', closeStorage);
+    $('storageRefresh').addEventListener('click', loadStorage);
+    Array.prototype.forEach.call(document.querySelectorAll('#storageSheet [data-clean]'), function (b) {
+      b.addEventListener('click', function () { cleanStorageKind(b.getAttribute('data-clean')); });
+    });
+    var storageRow = $('openStorageRow');
+    if (storageRow) storageRow.addEventListener('click', openStorage);
+    updateNoticeBadge();
     $('extuiAllow').addEventListener('click', function () { respondExt({ confirmed: true }); });
     $('extuiDeny').addEventListener('click', function () {
       if (S.extUi && S.extUi.method === 'select') respondExt({ cancelled: true });
@@ -6805,7 +7166,7 @@
     $('setModelRow').addEventListener('click', function () { closeSettings(true); openSheet(); });
     $('usageScrim').addEventListener('click', closeUsage);
     $('usageClose').addEventListener('click', closeUsage);
-    $('usageRefresh').addEventListener('click', loadUsage);
+    $('usageRefresh').addEventListener('click', function () { loadUsage(); loadUsageHistory(); });
     $('bookmarkScrim').addEventListener('click', closeBookmarks);
     $('bookmarkClose').addEventListener('click', function () { closeBookmarks(); });
     $('drawerProjects').addEventListener('click', openProjects);
@@ -7143,6 +7504,9 @@
     if (open('schedSheet')) { closeSchedules(); return true; }
     if (open('bookmarkSheet')) { closeBookmarks(); return true; }
     if (open('usageSheet')) { closeUsage(); return true; }
+    if (open('outlineSheet')) { closeOutline(); return true; }
+    if (open('noticeSheet')) { closeNotices(); return true; }
+    if (open('storageSheet')) { closeStorage(); return true; }
     if (open('projectSheet')) { closeProjectSheet(); return true; }
     if (open('sessionSheet')) { closeSessions(); return true; }
     if (open('artifactSheet')) { closeArtifacts(); return true; }
@@ -7165,6 +7529,31 @@
     }
     withSlotContext(slot, function () { handleRecord(rec, slot); });
     renderSlotChipsIfChanged();
+  };
+
+  // Batched path: native flushes every ~16ms so streaming does not cross the
+// WebView bridge once per token. One slot context switch per batch.
+  window.piSlotRpcMany = function (slot, arr) {
+    slot = clampSlot(slot);
+    if (!arr || !arr.length) return;
+    var any = false;
+    withSlotContext(slot, function () {
+      for (var i = 0; i < arr.length; i++) {
+        var b = arr[i];
+        if (!b) continue;
+        var text;
+        try { text = b64decodeUtf8(b); } catch (e) { continue; }
+        var rec;
+        try {
+          rec = JSON.parse(text);
+        } catch (e) {
+          try { addNotice('无法解析 Pi 输出：' + String(text).slice(0, 120)); } catch (e2) {}
+          continue;
+        }
+        try { handleRecord(rec, slot); any = true; } catch (e3) {}
+      }
+    });
+    if (any) renderSlotChipsIfChanged();
   };
 
   // Legacy entry point: native builds that do not tag the slot fall back to slot 0.
@@ -7210,6 +7599,11 @@
         scheduleComposerRect();
       }
     } catch (e) {}
+    document.addEventListener('visibilitychange', function () {
+      try { document.body.classList.toggle('app-hidden', document.hidden); } catch (e) {}
+      if (document.hidden) { try { curveStop(); } catch (e) {} }
+      else { try { syncNativeDock(); } catch (e) {} }
+    });
     watchSystemTheme();
     applyGlass(currentGlass(), currentGlassPct());
     applyLookAll();

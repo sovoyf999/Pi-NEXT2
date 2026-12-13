@@ -99,6 +99,17 @@ public class MainActivity extends ComponentActivity implements PiService.Listene
     private static final int REQ_NOTIF = 1004;
     private final java.util.ArrayList<String> outQueue = new java.util.ArrayList<String>();
     private boolean outScheduled;
+    private static final int RPC_FLUSH_MS = 16;
+    private static final int RPC_MAX_LINES = 256;
+    private static final int RPC_MAX_CHARS = 512 * 1024;
+    private final Object rpcLock = new Object();
+    @SuppressWarnings("unchecked")
+    private final java.util.ArrayDeque<String>[] rpcQueues =
+            (java.util.ArrayDeque<String>[]) new java.util.ArrayDeque[PiService.MAX_SLOTS];
+    private boolean rpcFlushScheduled;
+    private final Runnable rpcFlush = new Runnable() {
+        @Override public void run() { flushRpcQueues(); }
+    };
     private final Handler uiHandler = new Handler(Looper.getMainLooper());
     private static final java.util.concurrent.ExecutorService LOG_EXEC =
             new java.util.concurrent.ThreadPoolExecutor(
@@ -699,6 +710,7 @@ public class MainActivity extends ComponentActivity implements PiService.Listene
     @Override
     protected void onPause() {
         PiService.appForeground = false;
+        uiHandler.post(rpcFlush);
         // Keep JS timers alive (background RPC events still need to be parsed),
         // but let the system demote the renderer while we are not visible.
         try { if (web != null) web.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_BOUND, true); } catch (Throwable ignored) { }
@@ -973,7 +985,87 @@ public class MainActivity extends ComponentActivity implements PiService.Listene
 
     @Override
     public void onRpcLine(int slot, String b64) {
-        js("window.piSlotRpc && window.piSlotRpc(" + slot + ",\"" + b64 + "\")");
+        if (b64 == null) return;
+        if (slot < 0 || slot >= rpcQueues.length) slot = 0;
+        boolean schedule = false;
+        synchronized (rpcLock) {
+            java.util.ArrayDeque<String> q = rpcQueues[slot];
+            if (q == null) q = rpcQueues[slot] = new java.util.ArrayDeque<String>();
+            q.addLast(b64);
+            if (!rpcFlushScheduled) { rpcFlushScheduled = true; schedule = true; }
+        }
+        if (schedule && pageReady) uiHandler.postDelayed(rpcFlush, RPC_FLUSH_MS);
+    }
+
+    /** Main thread. Sends at most one batch per slot per frame. */
+    private void flushRpcQueues() {
+        if (isFinishing() || isDestroyed() || web == null) { clearRpcQueues(); return; }
+        if (!pageReady) {
+            synchronized (rpcLock) { rpcFlushScheduled = false; }
+            return;
+        }
+        StringBuilder[] out = new StringBuilder[rpcQueues.length];
+        boolean more = false;
+        synchronized (rpcLock) {
+            rpcFlushScheduled = false;
+            for (int s = 0; s < rpcQueues.length; s++) {
+                java.util.ArrayDeque<String> q = rpcQueues[s];
+                if (q == null || q.isEmpty()) continue;
+                StringBuilder b = new StringBuilder(96);
+                b.append("window.piSlotRpcMany&&window.piSlotRpcMany(").append(s).append(",[");
+                int n = 0, chars = 0;
+                while (!q.isEmpty() && n < RPC_MAX_LINES && chars < RPC_MAX_CHARS) {
+                    String x = q.pollFirst();
+                    if (n++ > 0) b.append(',');
+                    b.append('"').append(x).append('"');
+                    chars += x.length();
+                }
+                b.append("])");
+                out[s] = b;
+                if (!q.isEmpty()) more = true;
+            }
+            if (more) rpcFlushScheduled = true;
+        }
+        for (StringBuilder b : out) {
+            if (b == null) continue;
+            try { web.evaluateJavascript(b.toString(), null); } catch (Throwable ignored) { }
+        }
+        if (more) uiHandler.post(rpcFlush);
+    }
+
+    /** State events must not overtake buffered lines. */
+    private void jsAfterRpcFlush(final String code) {
+        uiHandler.post(new Runnable() {
+            @Override public void run() {
+                drainRpcNow();
+                if (isFinishing() || isDestroyed() || web == null) return;
+                try { web.evaluateJavascript(code, null); } catch (Throwable ignored) { }
+            }
+        });
+    }
+
+    private void drainRpcNow() {
+        if (isFinishing() || isDestroyed() || web == null || !pageReady) return;
+        for (int guard = 0; guard < 64; guard++) {
+            boolean any = false;
+            synchronized (rpcLock) {
+                for (int s = 0; s < rpcQueues.length; s++) {
+                    java.util.ArrayDeque<String> q = rpcQueues[s];
+                    if (q != null && !q.isEmpty()) { any = true; break; }
+                }
+            }
+            if (!any) return;
+            flushRpcQueues();
+        }
+    }
+
+    private void clearRpcQueues() {
+        synchronized (rpcLock) {
+            for (int s = 0; s < rpcQueues.length; s++) {
+                if (rpcQueues[s] != null) rpcQueues[s].clear();
+            }
+            rpcFlushScheduled = false;
+        }
     }
 
     @Override
@@ -983,7 +1075,7 @@ public class MainActivity extends ComponentActivity implements PiService.Listene
 
     @Override
     public void onRpcState(int slot, String state, String detail) {
-        js("window.piSlotState && window.piSlotState(" + slot + "," + quote(state) + "," + quote(detail) + ")");
+        jsAfterRpcFlush("window.piSlotState && window.piSlotState(" + slot + "," + quote(state) + "," + quote(detail) + ")");
     }
 
     @Override
@@ -1424,6 +1516,7 @@ public class MainActivity extends ComponentActivity implements PiService.Listene
                 @Override
                 public void run() {
                     pageReady = true;
+                    uiHandler.post(rpcFlush);
                     pendingCols = clampCols(cols);
                     pendingRows = clampRows(rows);
                     flushDiag();
@@ -2577,6 +2670,355 @@ public class MainActivity extends ComponentActivity implements PiService.Listene
             } catch (Throwable t) {
                 return fileError(t.getMessage());
             }
+        }
+
+        static class SizeStats {
+            long bytes;
+            int files;
+            boolean truncated;
+        }
+
+        private static void walkSize(File f, int depth, int maxDepth, int[] count,
+                                     long deadline, SizeStats st, boolean skipAttachments) {
+            if (f == null || st.truncated) return;
+            if (System.currentTimeMillis() > deadline || count[0] > 20000) { st.truncated = true; return; }
+            java.nio.file.attribute.BasicFileAttributes a;
+            try {
+                a = java.nio.file.Files.readAttributes(f.toPath(),
+                        java.nio.file.attribute.BasicFileAttributes.class,
+                        java.nio.file.LinkOption.NOFOLLOW_LINKS);
+            } catch (Throwable t) { return; }
+            if (a.isSymbolicLink()) return;
+            if (a.isRegularFile()) {
+                st.bytes += a.size();
+                st.files++;
+                count[0]++;
+                return;
+            }
+            if (!a.isDirectory()) return;
+            if (skipAttachments && ".pi-attachments".equals(f.getName())) return;
+            if (depth >= maxDepth) return;
+            File[] kids = f.listFiles();
+            if (kids == null) return;
+            for (File k : kids) walkSize(k, depth + 1, maxDepth, count, deadline, st, skipAttachments);
+        }
+
+        private static void walkAttachments(File dir, int depth, int maxDepth, int[] count,
+                                            long deadline, SizeStats st, boolean delete) {
+            if (dir == null || st.truncated) return;
+            if (System.currentTimeMillis() > deadline) { st.truncated = true; return; }
+            if (".pi-attachments".equals(dir.getName())) {
+                if (delete) st.bytes += deleteNoFollow(dir);
+                else walkSize(dir, depth, depth + 4, count, deadline, st, false);
+                return;
+            }
+            if (depth >= maxDepth) return;
+            File[] kids = dir.listFiles();
+            if (kids == null) return;
+            for (File k : kids) {
+                if (k.isDirectory()) walkAttachments(k, depth + 1, maxDepth, count, deadline, st, delete);
+            }
+        }
+
+        private static long deleteNoFollow(File f) {
+            if (f == null) return 0;
+            java.nio.file.attribute.BasicFileAttributes a;
+            try {
+                a = java.nio.file.Files.readAttributes(f.toPath(),
+                        java.nio.file.attribute.BasicFileAttributes.class,
+                        java.nio.file.LinkOption.NOFOLLOW_LINKS);
+            } catch (Throwable t) { return 0; }
+            if (a.isSymbolicLink()) { f.delete(); return 0; }
+            if (a.isDirectory()) {
+                long n = 0;
+                File[] kids = f.listFiles();
+                if (kids != null) for (File k : kids) n += deleteNoFollow(k);
+                f.delete();
+                return n;
+            }
+            long len = a.size();
+            f.delete();
+            return len;
+        }
+
+        @JavascriptInterface
+        public String storageStats() {
+            try {
+                long deadline = System.currentTimeMillis() + 900;
+                File files = getFilesDir();
+                SizeStats ws = new SizeStats();
+                walkSize(new File(files, "home/workspace"), 0, 8, new int[]{0}, deadline, ws, true);
+                SizeStats at = new SizeStats();
+                walkAttachments(new File(files, "home/workspace"), 0, 4, new int[]{0}, deadline, at, false);
+                SizeStats ses = new SizeStats();
+                walkSize(new File(files, "home/.pi/chat-sessions"), 0, 4, new int[]{0}, deadline, ses, false);
+                SizeStats ag = new SizeStats();
+                walkSize(new File(files, "home/.pi/agent"), 0, 4, new int[]{0}, deadline, ag, false);
+                SizeStats cache = new SizeStats();
+                walkSize(getCacheDir(), 0, 4, new int[]{0}, deadline, cache, false);
+                SizeStats logs = new SizeStats();
+                walkSize(new File(files, "logs"), 0, 2, new int[]{0}, deadline, logs, false);
+                File crash = new File(files, "last-crash.txt");
+                if (crash.isFile()) { logs.bytes += crash.length(); logs.files++; }
+                SizeStats tmp = new SizeStats();
+                walkSize(new File(files, "tmp"), 0, 3, new int[]{0}, deadline, tmp, false);
+                SizeStats usr = new SizeStats();
+                walkSize(new File(files, "usr"), 0, 3, new int[]{0}, deadline, usr, false);
+
+                StringWriter sw = new StringWriter();
+                JsonWriter w = new JsonWriter(sw);
+                w.beginObject();
+                w.name("ok").value(true);
+                w.name("free").value(files.getUsableSpace());
+                w.name("items").beginArray();
+                storageItem(w, "workspace", "工作区", ws, false, "项目文件（不含附件）");
+                storageItem(w, "sessions", "会话", ses, false, "聊天记录");
+                storageItem(w, "attachments", "附件", at, true, ".pi-attachments");
+                storageItem(w, "cache", "缓存", cache, true, "可安全重建");
+                storageItem(w, "logs", "日志", logs, true, "ui / rpc / 崩溃");
+                storageItem(w, "tmp", "临时文件", tmp, true, "仅清理 24 小时前");
+                storageItem(w, "runtime", "运行时", usr, false, "Node + Pi + 工具");
+                storageItem(w, "agent", "配置与技能", ag, false, "密钥、技能、npm，勿删");
+                w.endArray();
+                w.endObject(); w.close();
+                return sw.toString();
+            } catch (Throwable t) {
+                return fileError(t.getMessage());
+            }
+        }
+
+        private void storageItem(JsonWriter w, String kind, String label, SizeStats st,
+                                 boolean cleanable, String detail) throws IOException {
+            w.beginObject();
+            w.name("kind").value(kind);
+            w.name("label").value(label);
+            w.name("bytes").value(st.bytes);
+            w.name("files").value(st.files);
+            w.name("cleanable").value(cleanable);
+            w.name("truncated").value(st.truncated);
+            w.name("detail").value(detail);
+            w.endObject();
+        }
+
+        @JavascriptInterface
+        public String cleanStorage(final String kind) {
+            String k = kind == null ? "" : kind.trim().toLowerCase(java.util.Locale.US);
+            if (!k.equals("cache") && !k.equals("logs") && !k.equals("tmp") && !k.equals("attachments")) {
+                return fileError("不允许的清理类型");
+            }
+            try {
+                File files = getFilesDir();
+                long freed = 0;
+                if (k.equals("cache")) {
+                    File[] kids = getCacheDir().listFiles();
+                    if (kids != null) for (File f : kids) freed += deleteNoFollow(f);
+                } else if (k.equals("logs")) {
+                    File[] kids = new File(files, "logs").listFiles();
+                    if (kids != null) for (File f : kids) freed += deleteNoFollow(f);
+                    freed += deleteNoFollow(new File(files, "last-crash.txt"));
+                } else if (k.equals("tmp")) {
+                    long cutoff = System.currentTimeMillis() - 24L * 3600 * 1000;
+                    File[] kids = new File(files, "tmp").listFiles();
+                    if (kids != null) for (File f : kids) {
+                        if (f.lastModified() < cutoff) freed += deleteNoFollow(f);
+                    }
+                } else {
+                    SizeStats st = new SizeStats();
+                    walkAttachments(new File(files, "home/workspace"), 0, 4, new int[]{0},
+                            System.currentTimeMillis() + 2000, st, true);
+                    freed = st.bytes;
+                }
+                StringWriter sw = new StringWriter();
+                JsonWriter w = new JsonWriter(sw);
+                w.beginObject();
+                w.name("ok").value(true);
+                w.name("kind").value(k);
+                w.name("freed").value(freed);
+                w.endObject(); w.close();
+                return sw.toString();
+            } catch (Throwable t) {
+                return fileError(t.getMessage());
+            }
+        }
+
+        @JavascriptInterface
+        public String usageHistory(final int daysIn) {
+            final int days = Math.max(1, Math.min(31, daysIn <= 0 ? 14 : daysIn));
+            try {
+                long deadline = System.currentTimeMillis() + 700;
+                java.time.LocalDate today = java.time.LocalDate.now();
+                java.time.LocalDate start = today.minusDays(days - 1);
+                java.util.LinkedHashMap<String, long[]> daily = new java.util.LinkedHashMap<String, long[]>();
+                for (int i = 0; i < days; i++) {
+                    daily.put(start.plusDays(i).toString(), new long[]{0, 0, 0, 0, 0});
+                }
+                java.util.LinkedHashMap<String, long[]> byModel = new java.util.LinkedHashMap<String, long[]>();
+                java.util.LinkedHashMap<String, long[]> bySession = new java.util.LinkedHashMap<String, long[]>();
+                java.util.LinkedHashMap<String, File> sessionFile = new java.util.LinkedHashMap<String, File>();
+                java.util.HashSet<String> seen = new java.util.HashSet<String>();
+                long[] month = new long[]{0, 0, 0, 0};
+                String monthKey = today.toString().substring(0, 7);
+                int files = 0, errors = 0;
+                boolean truncated = false;
+
+                File root = new File(getFilesDir(), "home/.pi/chat-sessions");
+                java.util.List<File> list = new java.util.ArrayList<File>();
+                collectSessionFiles(root, list, 1);
+                java.util.Collections.sort(list, new java.util.Comparator<File>() {
+                    @Override public int compare(File a, File b) { return Long.compare(b.lastModified(), a.lastModified()); }
+                });
+                for (File f : list) {
+                    if (files >= 120 || System.currentTimeMillis() > deadline) { truncated = true; break; }
+                    if (f == null || !f.isFile() || !f.getName().endsWith(".jsonl")) continue;
+                    if (f.lastModified() < System.currentTimeMillis() - (days + 2L) * 86400000L) continue;
+                    files++;
+                    java.io.BufferedReader r = null;
+                    try {
+                        r = new java.io.BufferedReader(new java.io.InputStreamReader(new java.io.FileInputStream(f), "UTF-8"));
+                        String line;
+                        int lines = 0;
+                        while ((line = r.readLine()) != null && lines++ < 20000) {
+                            if (line.length() > 256 * 1024) continue;
+                            if (line.indexOf("\"usage\"") < 0) continue;
+                            org.json.JSONObject o;
+                            try { o = new org.json.JSONObject(line); } catch (Throwable t) { errors++; continue; }
+                            String id = o.optString("id", "");
+                            if (!id.isEmpty() && !seen.add(id)) continue;
+                            org.json.JSONObject usage = o.optJSONObject("usage");
+                            String type = o.optString("type", "");
+                            if (usage == null) {
+                                org.json.JSONObject msg = o.optJSONObject("message");
+                                if (msg != null) usage = msg.optJSONObject("usage");
+                            }
+                            if (usage == null) continue;
+                            String ts = o.optString("timestamp", "");
+                            java.time.LocalDate ld;
+                            try {
+                                ld = java.time.ZonedDateTime.ofInstant(java.time.Instant.parse(ts),
+                                        java.time.ZoneId.systemDefault()).toLocalDate();
+                            } catch (Throwable t) { continue; }
+                            long in = usage.optLong("input", 0), out = usage.optLong("output", 0);
+                            long cr = usage.optLong("cacheRead", 0), cw = usage.optLong("cacheWrite", 0);
+                            long tok = in + out + cr + cw;
+                            if (tok <= 0) continue;
+                            long[] d = daily.get(ld.toString());
+                            if (d != null) { d[0] += in; d[1] += out; d[2] += cr; d[3] += cw; d[4] += tok; }
+                            if (ld.toString().startsWith(monthKey)) {
+                                month[0] += in; month[1] += out; month[2] += cr; month[3] += cw;
+                            }
+                            org.json.JSONObject msg = o.optJSONObject("message");
+                            String model = "";
+                            String provider = "";
+                            if (msg != null) {
+                                model = msg.optString("responseModel", msg.optString("model", ""));
+                                provider = msg.optString("provider", "");
+                            }
+                            if (model.isEmpty()) model = "unknown";
+                            String key = (provider.isEmpty() ? "" : provider + "/") + model;
+                            long[] m = byModel.get(key);
+                            if (m == null) byModel.put(key, m = new long[]{0, 0, 0, 0});
+                            m[0] += in; m[1] += out; m[2] += cr; m[3] += cw;
+                            if (type.equals("message") || type.equals("usage") || type.equals("compaction")) {
+                                String pk = f.getAbsolutePath();
+                                long[] s = bySession.get(pk);
+                                if (s == null) { bySession.put(pk, s = new long[]{0, 0, 0, 0}); sessionFile.put(pk, f); }
+                                s[0] += in; s[1] += out; s[2] += cr; s[3] += cw;
+                            }
+                        }
+                    } catch (Throwable t) {
+                        errors++;
+                    } finally {
+                        try { if (r != null) r.close(); } catch (Throwable ignored) { }
+                    }
+                }
+
+                StringWriter sw = new StringWriter();
+                JsonWriter w = new JsonWriter(sw);
+                w.beginObject();
+                w.name("ok").value(true);
+                w.name("days").value(days);
+                w.name("truncated").value(truncated);
+                w.name("files").value(files);
+                w.name("parseErrors").value(errors);
+                w.name("daily").beginArray();
+                for (java.util.Map.Entry<String, long[]> e : daily.entrySet()) {
+                    long[] v = e.getValue();
+                    w.beginObject();
+                    w.name("day").value(e.getKey());
+                    w.name("input").value(v[0]);
+                    w.name("output").value(v[1]);
+                    w.name("cacheRead").value(v[2]);
+                    w.name("cacheWrite").value(v[3]);
+                    w.name("tokens").value(v[4]);
+                    w.endObject();
+                }
+                w.endArray();
+                w.name("month").beginObject();
+                w.name("input").value(month[0]);
+                w.name("output").value(month[1]);
+                w.name("cacheRead").value(month[2]);
+                w.name("cacheWrite").value(month[3]);
+                w.name("tokens").value(month[0] + month[1] + month[2] + month[3]);
+                w.endObject();
+                w.name("byModel").beginArray();
+                java.util.List<java.util.Map.Entry<String, long[]>> ml =
+                        new java.util.ArrayList<java.util.Map.Entry<String, long[]>>(byModel.entrySet());
+                java.util.Collections.sort(ml, new java.util.Comparator<java.util.Map.Entry<String, long[]>>() {
+                    @Override public int compare(java.util.Map.Entry<String, long[]> a, java.util.Map.Entry<String, long[]> b) {
+                        return Long.compare(b.getValue()[0] + b.getValue()[1] + b.getValue()[2] + b.getValue()[3],
+                                a.getValue()[0] + a.getValue()[1] + a.getValue()[2] + a.getValue()[3]);
+                    }
+                });
+                int mi = 0;
+                for (java.util.Map.Entry<String, long[]> e : ml) {
+                    if (mi++ >= 12) break;
+                    long[] v = e.getValue();
+                    w.beginObject();
+                    w.name("key").value(e.getKey());
+                    w.name("input").value(v[0]);
+                    w.name("output").value(v[1]);
+                    w.name("cacheRead").value(v[2]);
+                    w.name("cacheWrite").value(v[3]);
+                    w.name("tokens").value(v[0] + v[1] + v[2] + v[3]);
+                    w.endObject();
+                }
+                w.endArray();
+                w.name("topSessions").beginArray();
+                java.util.List<java.util.Map.Entry<String, long[]>> sl =
+                        new java.util.ArrayList<java.util.Map.Entry<String, long[]>>(bySession.entrySet());
+                java.util.Collections.sort(sl, new java.util.Comparator<java.util.Map.Entry<String, long[]>>() {
+                    @Override public int compare(java.util.Map.Entry<String, long[]> a, java.util.Map.Entry<String, long[]> b) {
+                        return Long.compare(b.getValue()[0] + b.getValue()[1] + b.getValue()[2] + b.getValue()[3],
+                                a.getValue()[0] + a.getValue()[1] + a.getValue()[2] + a.getValue()[3]);
+                    }
+                });
+                int si = 0;
+                for (java.util.Map.Entry<String, long[]> e : sl) {
+                    if (si++ >= 5) break;
+                    File f = sessionFile.get(e.getKey());
+                    long[] v = e.getValue();
+                    w.beginObject();
+                    w.name("path").value(e.getKey());
+                    w.name("name").value(sessionLabel(f));
+                    w.name("tokens").value(v[0] + v[1] + v[2] + v[3]);
+                    w.endObject();
+                }
+                w.endArray();
+                w.endObject(); w.close();
+                return sw.toString();
+            } catch (Throwable t) {
+                return fileError(t.getMessage());
+            }
+        }
+
+        private String sessionLabel(File f) {
+            if (f == null) return "未命名会话";
+            String custom = getSharedPreferences("pi_session_names", MODE_PRIVATE)
+                    .getString(f.getAbsolutePath(), "");
+            if (custom != null && custom.length() > 0) return custom;
+            String first = firstUserText(f);
+            if (first.length() > 0) return first;
+            return new java.text.SimpleDateFormat("MM-dd HH:mm").format(new java.util.Date(f.lastModified()));
         }
 
         @JavascriptInterface
