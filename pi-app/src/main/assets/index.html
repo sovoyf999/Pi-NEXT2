@@ -3,7 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<meta name="color-scheme" content="dark">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file: 'unsafe-inline'; style-src 'self' file: 'unsafe-inline'; img-src 'self' file: data: blob:; font-src 'self' file: data:; media-src 'self' file: data: blob:; connect-src 'self' file: http://127.0.0.1:* http://localhost:* ws://127.0.0.1:* ws://localhost:*; frame-src 'self' file: data: blob:; child-src 'self' file: data: blob:; base-uri 'none'; form-action 'none'">
+<meta name="color-scheme" content="light dark">
 <title>Pi</title>
 <link rel="stylesheet" href="xterm.css">
 <link rel="stylesheet" href="app.css">
@@ -12,6 +13,7 @@
 <link rel="stylesheet" href="glass-editor.css">
 </head>
 <body class="light native-shell">
+<script>(function(){try{var t=localStorage.getItem('pi.theme')||'system';var dark=t==='dark'||(t==='system'&&window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches);document.body.classList.toggle('dark',dark);document.body.classList.toggle('light',!dark);document.documentElement.classList.toggle('m-theme-dark',dark);document.documentElement.style.backgroundColor=dark?'#111214':'#f2f3f5';}catch(e){}})();</script>
 
 <svg id="icon-sprite" width="0" height="0" aria-hidden="true" style="position:absolute;overflow:hidden">
   <symbol id="i-pi-mark" viewBox="0 0 800 800"><path fill="#F09082" d="M165.29 165.29H517.36V400H400V282.65H165.29Z"/><path fill="#4D9ABF" d="M165.29 282.65H282.65V400H400V517.36H282.65V634.72H165.29Z"/><path fill="#F1BE58" d="M517.36 400H634.72V634.72H517.36Z"/></symbol>
@@ -92,23 +94,25 @@
       </div>
     </div>
   </main>
+  <button id="jumpBottom" class="hidden" aria-label="回到底部">↓ 回到底部</button>
 
   <div id="composerWrap">
-    <div id="statusLine">
-      <canvas id="curveLoader" width="36" height="36" aria-hidden="true"></canvas>
-      <span id="statusDot"></span>
-      <span id="statusText">正在连接 Pi…</span>
-      <span id="modelName"></span>
-      <button id="thinkChip" class="think-chip">思考强度: Auto</button>
-      <button id="artifactsBtn" class="access-chip">产出</button>
-      <button id="accessChip" class="access-chip">工具确认 开</button>
-    </div>
     <div id="attachChips" class="hidden"></div>
     <div id="composer" class="lg-glass lg-glass--card">
-      <button id="attachBtn" class="composer-attach" title="更多"><svg class="icon"><use href="#i-plus"></use></svg></button>
-      <button id="voiceBtn" class="composer-attach" title="语音输入"><svg class="icon"><use href="#i-mic"></use></svg></button>
-      <textarea id="input" rows="1" placeholder="给 Pi 派个活…" enterkeyhint="send" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
-      <button id="sendBtn" class="send" title="发送" disabled>↑</button>
+      <div class="composer-row">
+        <button id="attachBtn" class="composer-attach" title="更多"><svg class="icon"><use href="#i-plus"></use></svg></button>
+        <button id="voiceBtn" class="composer-attach" title="语音输入"><svg class="icon"><use href="#i-mic"></use></svg></button>
+        <textarea id="input" rows="1" placeholder="给 Pi 派个活…" enterkeyhint="send" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
+        <button id="sendBtn" class="send" title="发送" disabled>↑</button>
+      </div>
+      <div id="statusLine">
+        <canvas id="curveLoader" width="36" height="36" aria-hidden="true"></canvas>
+        <span id="statusDot"></span>
+        <span id="statusText">正在连接 Pi…</span>
+        <span id="modelName"></span>
+        <button id="thinkChip" class="think-chip">思考强度: Auto</button>
+        <button id="accessChip" class="access-chip">工具确认 开</button>
+      </div>
     </div>
     <input id="attachInput" type="file" accept="*/*" multiple class="hidden">
     <div id="composerHint">Enter 发送 · Shift+Enter 换行</div>
@@ -184,7 +188,7 @@
   <aside id="drawer" class="hidden" aria-label="会话与工具">
     <div class="dw-top">
       <span class="dw-logo"><svg class="icon pi-mark" aria-hidden="true"><use href="#i-pi-mark"></use></svg></span>
-      <div class="dw-id"><b>Pi</b><small>本地运行 · v1.1.2</small></div>
+      <div class="dw-id"><b>Pi</b><small id="drawerVersion">本地运行 · v1.1.5</small></div>
       <button class="dw-close" id="drawerClose" aria-label="收起"><svg class="icon"><use href="#i-x"></use></svg></button>
     </div>
     <button class="dw-new" id="drawerNew"><span class="dw-plus"><svg class="icon"><use href="#i-plus"></use></svg></span><span>新建对话</span></button>
@@ -227,6 +231,7 @@
       <div class="think-title">思考强度</div>
       <div id="thinkLevels" class="think-levels"></div>
     </div>
+    <div class="model-hint">点 ☆ 设为默认模型，下次启动仍使用</div>
     <div id="modelList"></div>
   </div>
 
@@ -291,8 +296,8 @@
       <input id="customKey" class="login-input" type="password" placeholder="可选">
       <label class="field-label">模型 ID（逗号或换行分隔）</label>
       <textarea id="customModels" class="login-input" rows="2" placeholder="model-a, model-b" autocapitalize="off" spellcheck="false"></textarea>
-      <label class="field-label">上下文窗口（可选）</label>
-      <input id="customCtx" class="login-input" type="number" placeholder="128000">
+      <label class="field-label">上下文窗口（可选，支持 128k / 1m）</label>
+      <input id="customCtx" class="login-input" type="text" inputmode="text" placeholder="128k / 1m / 1024000" autocapitalize="off" spellcheck="false">
       <button id="customSave" class="primary-btn">保存并连接</button>
       <div id="customError" class="auth-status"></div>
     </div>
@@ -499,6 +504,7 @@
       </div>
       <button class="plus-row" id="plusFork"><span><svg class="icon"><use href="#i-timeline"></use></svg></span>编辑历史消息<b>分叉</b></button>
       <button class="plus-row" id="plusNew"><span><svg class="icon"><use href="#i-plus"></use></svg></span>新建会话</button>
+      <button class="plus-row" id="plusArtifacts"><span><svg class="icon"><use href="#i-file"></use></svg></span>产出文件<b id="plusArtifactCount"></b></button>
       <button class="plus-row" data-cmd="/context"><span><svg class="icon"><use href="#i-chart"></use></svg></span>上下文占用<b>/context</b></button>
       <button class="plus-row" data-cmd="/compact"><span><svg class="icon"><use href="#i-compress"></use></svg></span>压缩上下文<b>/compact</b></button>
       <button class="plus-row" data-cmd="/cost"><span><svg class="icon"><use href="#i-dollar"></use></svg></span>花费<b>/cost</b></button>
@@ -515,7 +521,7 @@
   <div id="settingsSheet" class="settings-page hidden">
     <header class="mi-top">
       <button id="settingsClose" class="mi-back" aria-label="返回">‹</button>
-      <div class="mi-top-text"><div class="mi-title">设置</div><div class="mi-sub">Pi Desktop 1.1.2 · Pi 1.9.1</div></div>
+      <div class="mi-top-text"><div class="mi-title">设置</div><div class="mi-sub" id="settingsVersion">Pi Desktop 1.1.5 · Pi 1.9.1</div></div>
     </header>
     <div class="mi-scroll">
       <div class="mi-sec">模型与思考</div>
@@ -527,13 +533,12 @@
           <span class="mi-ico">⇄</span><span class="mi-row-main"><b>接口与 API Key</b><small>切换厂商、填 Key、自定义接口</small></span><span class="mi-chev">›</span>
         </button>
         <div class="mi-row">
-          <span class="mi-ico"><svg class="icon"><use href="#i-cpu"></use></svg></span><span class="mi-row-main"><b>默认思考强度</b><small>新会话使用；模型不支持时自动忽略</small></span>
-          <select id="thinkDefault" class="mi-select">
-            <option value="">Auto</option><option value="off">Off</option><option value="minimal">Minimal</option>
-            <option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option>
-            <option value="xhigh">XHigh</option><option value="max">Max</option>
-          </select>
+          <span class="mi-ico"><svg class="icon"><use href="#i-cpu"></use></svg></span><span class="mi-row-main"><b>默认思考强度</b><small>新会话使用；模型不支持时自动忽略</small></span><span class="mi-val" id="setThinkVal">Auto</span>
         </div>
+        <div class="mi-think-chips" id="setThinkChips"></div>
+        <div class="mi-row"><span class="mi-ico">⧉</span><span class="mi-row-main"><b>并行会话</b><small>最多同时运行几个任务</small></span><span class="mi-acts" id="setParallelChips"></span></div>
+        <div class="mi-row"><span class="mi-ico">⑃</span><span class="mi-row-main"><b>子代理模式</b><small>主 Agent 拆任务，最多派 3 个子代理并行执行</small></span><button class="mi-switch" id="setMultiAgent">开</button></div>
+        <div class="mi-row"><span class="mi-ico">▭</span><span class="mi-row-main"><b>上下文压缩阈值</b><small>达到用量时自动压缩</small></span><span class="mi-acts"><input type="range" id="setCtxThreshold" min="50" max="100" step="5" class="mi-range"><span id="setCtxVal" class="mi-val">90%</span></span></div>
       </div>
 
       <div class="mi-sec">能力</div>
@@ -544,11 +549,18 @@
         <div class="mi-row"><span class="mi-ico">＋</span><span class="mi-row-main"><b>写入文件</b><small>新建或整体覆盖文件</small></span><button class="mi-switch" data-pref="tool_write">开</button></div>
         <div class="mi-row"><span class="mi-ico"><svg class="icon"><use href="#i-apps"></use></svg></span><span class="mi-row-main"><b>技能</b><small>加载 ~/.pi/agent/skills</small></span><button class="mi-switch" data-pref="skills">开</button></div>
         <div class="mi-row"><span class="mi-ico"><svg class="icon"><use href="#i-link"></use></svg></span><span class="mi-row-main"><b>MCP 服务器</b><small>连接 ~/.pi/agent/mcp.json</small></span><button class="mi-switch" data-pref="mcp">开</button></div>
-        <div class="mi-row"><span class="mi-ico"><svg class="icon"><use href="#i-apps"></use></svg></span><span class="mi-row-main"><b>扩展</b><small>加载 Pi 扩展；关闭时工具确认也失效</small></span><button class="mi-switch" data-pref="extensions">开</button></div>
+        <div class="mi-row"><span class="mi-ico"><svg class="icon"><use href="#i-apps"></use></svg></span><span class="mi-row-main"><b>扩展</b><small>加载第三方扩展；工具确认始终生效</small></span><button class="mi-switch" data-pref="extensions">开</button></div>
       </div>
 
       <div class="mi-sec">权限</div>
       <div class="mi-card">
+        <div class="mi-row"><span class="mi-ico"><svg class="icon"><use href="#i-shield"></use></svg></span><span class="mi-row-main"><b>权限等级</b><small>全部拒绝 / 安全放行 / 逐项确认 / 全部放行</small></span></div>
+        <div class="mi-row mi-actions-row" id="setPermLevels">
+          <button class="mi-pill" data-perm="deny">全部拒绝</button>
+          <button class="mi-pill" data-perm="safe">安全放行</button>
+          <button class="mi-pill" data-perm="ask">逐项确认</button>
+          <button class="mi-pill" data-perm="allow">全部放行</button>
+        </div>
         <div class="mi-row"><span class="mi-ico"><svg class="icon"><use href="#i-shield"></use></svg></span><span class="mi-row-main"><b>工具确认</b><small>总开关；关闭等于全部放行</small></span><button class="mi-switch" id="approveTools" data-pref="approve_tools">开</button></div>
         <div class="mi-row"><span class="mi-ico">⌘</span><span class="mi-row-main"><b>bash 前确认</b><small>每次执行命令前询问</small></span><button class="mi-switch" data-pref="approve_bash">开</button></div>
         <div class="mi-row"><span class="mi-ico"><svg class="icon"><use href="#i-pencil"></use></svg></span><span class="mi-row-main"><b>编辑前确认</b><small>每次修改文件前询问</small></span><button class="mi-switch" data-pref="approve_edit">开</button></div>
@@ -567,10 +579,20 @@
 
       <div class="mi-sec">外观</div>
       <div class="mi-card">
-        <div class="mi-row"><span class="mi-ico"><svg class="icon"><use href="#i-sun"></use></svg></span><span class="mi-row-main"><b>主题</b><small>浅色 / 深色</small></span><span class="mi-acts"><button class="mi-pill" id="themeLight">浅色</button><button class="mi-pill" id="themeDark">深色</button></span></div>
-        <div class="mi-row"><span class="mi-ico"><svg class="icon"><use href="#i-sun"></use></svg></span><span class="mi-row-main"><b>强调色</b><small>MIUI 蓝 / 暖橙 / 青绿</small></span><span class="mi-acts"><button class="mi-dot blue" data-accent="#3482ff"></button><button class="mi-dot orange" data-accent="#c25f3f"></button><button class="mi-dot green" data-accent="#2e8b57"></button></span></div>
+        <div class="mi-row"><span class="mi-ico"><svg class="icon"><use href="#i-sun"></use></svg></span><span class="mi-row-main"><b>主题</b><small>浅色 / 深色 / 跟随系统</small></span><span class="mi-acts"><button class="mi-pill" id="themeLight">浅色</button><button class="mi-pill" id="themeDark">深色</button><button class="mi-pill" id="themeAuto">自动</button></span></div>
+        <button class="mi-row" id="openGlassEditor"><span class="mi-ico">◐</span><span class="mi-row-main"><b>液态玻璃</b><small>模糊、透镜、颜色、不透明度</small></span><span class="mi-chev">›</span></button>
+        <div class="mi-row"><span class="mi-ico"><svg class="icon"><use href="#i-sun"></use></svg></span><span class="mi-row-main"><b>强调色</b><small>系统蓝 / 暖橙 / 青绿，或色相轮盘</small></span><span class="mi-acts"><button class="mi-dot blue" data-accent="#3482ff"></button><button class="mi-dot orange" data-accent="#c25f3f"></button><button class="mi-dot green" data-accent="#2e8b57"></button><button class="mi-pill" id="openAccentWheel">轮盘</button></span></div>
         <div class="mi-row"><span class="mi-ico">Aa</span><span class="mi-row-main"><b>聊天字号</b><small>12–22 px</small></span><span class="mi-acts"><button class="mi-pill" id="fontMinus">A−</button><span id="setFont" class="mi-val">15</span><button class="mi-pill" id="fontPlus">A+</button></span></div>
         <div class="mi-row"><span class="mi-ico">▤</span><span class="mi-row-main"><b>紧凑模式</b><small>缩小消息和卡片间距</small></span><button class="mi-switch" id="compactMode">关</button></div>
+        <div class="mi-row"><span class="mi-ico">Aa</span><span class="mi-row-main"><b>界面字号</b><small>整个界面的缩放</small></span><span class="mi-acts"><button class="mi-pill" id="uiScaleSmall">小</button><button class="mi-pill" id="uiScaleNormal">标准</button><button class="mi-pill" id="uiScaleBig">大</button></span></div>
+        <div class="mi-row"><span class="mi-ico">◌</span><span class="mi-row-main"><b>界面动效</b><small>侧栏、菜单、翻页动画</small></span><span class="mi-acts"><button class="mi-pill" id="motionAuto">跟随系统</button><button class="mi-pill" id="motionOn">开</button><button class="mi-pill" id="motionOff">关</button></span></div>
+        <div class="mi-row"><span class="mi-ico">⏎</span><span class="mi-row-main"><b>回车键</b><small id="enterHint">Enter 发送 · Shift+Enter 换行</small></span><span class="mi-acts"><button class="mi-pill" id="enterSend">发送</button><button class="mi-pill" id="enterNewline">换行</button></span></div>
+      </div>
+
+      <div class="mi-sec">后台与电池</div>
+      <div class="mi-card">
+        <div class="mi-row"><span class="mi-ico">电</span><span class="mi-row-main"><b>电池优化白名单</b><small id="setBattery">避免后台任务被系统冻结</small></span><button class="mi-pill" id="setBatteryBtn">去设置</button></div>
+        <button class="mi-row" id="openUsageRow"><span class="mi-ico"><svg class="icon"><use href="#i-chart"></use></svg></span><span class="mi-row-main"><b>用量与花费</b><small>本会话 tokens、缓存与花费</small></span><span class="mi-chev">›</span></button>
       </div>
 
       <div class="mi-sec">数据与关于</div>
@@ -579,7 +601,7 @@
         <button class="mi-row" id="setNewSession"><span class="mi-ico">＋</span><span class="mi-row-main"><b>新建会话</b><small>清空当前上下文，开始新对话</small></span><span class="mi-chev">›</span></button>
         <button class="mi-row" id="applyPiSettings"><span class="mi-ico">⟳</span><span class="mi-row-main"><b>应用设置并重启 Pi</b><small>能力、权限和提示词改动需要重启</small></span><span class="mi-chev">›</span></button>
         <button class="mi-row" id="openGithub"><span class="mi-ico">⌂</span><span class="mi-row-main"><b>GitHub 项目</b><small>sovoyf999/pi-desktop</small></span><span class="mi-chev">›</span></button>
-        <div class="mi-row"><span class="mi-ico">ⓘ</span><span class="mi-row-main"><b>Pi Desktop</b><small>1.1.2 · 本地执行 · 不上传文件</small></span></div>
+        <div class="mi-row"><span class="mi-ico">ⓘ</span><span class="mi-row-main"><b>Pi Desktop</b><small id="aboutVersion">1.1.5 · 本地执行 · 不上传文件</small></span></div>
       </div>
       <div class="mi-foot">Pi 1.9.1 官方运行时 · 调试签名的侧载版本</div>
     </div>
@@ -639,7 +661,7 @@
       </div>
       <div class="w-card w-setting">
         <span class="w-setting-ico"><svg class="icon"><use href="#i-shield"></use></svg></span>
-        <span class="w-setting-main"><b>自启动与后台限制</b><small>部分澎湃 / MIUI 机型需在应用设置里允许自启动</small></span>
+        <span class="w-setting-main"><b>自启动与后台限制</b><small>部分定制系统需在应用设置里允许自启动</small></span>
         <button id="wAppSettingsBtn" class="w-soft-btn small">打开</button>
       </div>
       <div class="w-note">如果锁屏后任务中断，先检查这里；不需要的时候也可以随时撤掉。</div>
@@ -700,6 +722,14 @@
 </script>
 <script src="miuix-settings.js"></script>
 <script src="accent-wheel.js"></script>
+
+<div id="accentWheelSheet" class="hidden" role="dialog" aria-modal="true" aria-label="强调色轮盘">
+  <div class="aw-picker ms-picker">
+    <div class="aw-head"><b>强调色</b><button id="accentWheelClose" type="button" class="icon-btn" aria-label="关闭" onclick="var e=document.getElementById('accentWheelSheet');if(e)e.classList.add('hidden');">×</button></div>
+    <div class="ms-wheel-wrap"><canvas id="msAccentWheel"></canvas><i class="ms-wheel-dot"></i></div>
+    <div class="aw-foot"><button id="accentWheelDone" type="button" class="mi-pill" onclick="var e=document.getElementById('accentWheelSheet');if(e)e.classList.add('hidden');">完成</button></div>
+  </div>
+</div>
 
 <div id="glassEditor" class="ge hidden" role="dialog" aria-modal="true" aria-label="液态玻璃外观">
   <div class="ge-stage" aria-hidden="true">

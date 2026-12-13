@@ -15,3 +15,6 @@ hs_err_*.log
 
 # The local Pi runtime pack is distributed through Releases, not Git.
 pi-app/src/main/assets/usr.zip
+# Python bytecode
+__pycache__/
+*.pyc

@@ -98,8 +98,7 @@ public class OAuthActivity extends Activity {
         ws.setDomStorageEnabled(true);
         ws.setLoadWithOverviewMode(true);
         ws.setUseWideViewPort(true);
-        ws.setUserAgentString("Mozilla/5.0 (Linux; Android 16; Pixel 8) AppleWebKit/537.36 " +
-                "(KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36");
+        try { ws.setUserAgentString(WebSettings.getDefaultUserAgent(this)); } catch (Throwable ignored) { }
         CookieManager.getInstance().setAcceptCookie(true);
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, true);
         web.setWebViewClient(new WebViewClient() {
@@ -191,20 +190,31 @@ public class OAuthActivity extends Activity {
         root.addView(bottom);
 
         setContentView(root);
-        if (startUrl.startsWith("https://") || startUrl.startsWith("http://")) {
+        boolean localHttp = startUrl.startsWith("http://127.0.0.1")
+                || startUrl.startsWith("http://localhost") || startUrl.startsWith("http://[::1]");
+        if (startUrl.startsWith("https://") || localHttp) {
             web.loadUrl(startUrl);
         } else {
-            Toast.makeText(this, "登录地址无效", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, "登录地址必须是 https（本机回环除外）", Toast.LENGTH_SHORT).show();
             finish();
         }
     }
 
     private boolean isCallback(String url) {
         if (url == null) return false;
-        String u = url.toLowerCase();
-        return u.contains("://127.0.0.1") || u.contains("://localhost") ||
-                u.startsWith("dev.pidesktop:") || u.contains("oauth2callback") ||
-                u.contains("/auth/callback");
+        try {
+            Uri u = Uri.parse(url);
+            String scheme = u.getScheme();
+            if (scheme != null && scheme.equalsIgnoreCase("dev.pidesktop")) return true;
+            String host = u.getHost();
+            if (host == null) return false;
+            host = host.toLowerCase(java.util.Locale.ROOT);
+            // Only loopback hosts may hand the code back through the WebView;
+            // a random page containing "oauth2callback" must not be trusted.
+            return host.equals("127.0.0.1") || host.equals("localhost") || host.equals("::1");
+        } catch (Throwable t) {
+            return false;
+        }
     }
 
     private void extractAuthCode() {
@@ -259,5 +269,19 @@ public class OAuthActivity extends Activity {
 
     private int dp(int v) {
         return (int) (v * getResources().getDisplayMetrics().density + 0.5f);
+    }
+
+    @Override
+    protected void onDestroy() {
+        try {
+            if (web != null) {
+                web.stopLoading();
+                web.loadUrl("about:blank");
+                web.destroy();
+                web = null;
+            }
+        } catch (Throwable ignored) {
+        }
+        super.onDestroy();
     }
 }

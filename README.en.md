@@ -61,7 +61,7 @@ APK
 │                     reproducible repository gate
 └─ pi-app/src/main/assets/
    ├─ index.html, app.css, app.js, xterm.js, marked.js, purify.js
-   └─ usr.zip (not committed; ≈ 120 MB, stored uncompressed)
+   └─ usr.zip (not committed; ≈ 131 MB, stored uncompressed)
       ├─ bin/node, bash, rg, fd, git, curl, jq, pi
       ├─ libexec/git-core
       ├─ share/pi/pi-permission.js
@@ -85,8 +85,9 @@ App-private paths:
 
 ## Build
 
-Requires JDK 21 and Android SDK 37. The repository does not carry the ~120 MB local runtime pack
-`pi-app/src/main/assets/usr.zip` (Node, Pi, bash, git, Python, ffmpeg). You can take it from a
+Requires JDK 21 and Android SDK 37. The repository does not carry the ~131 MB local runtime pack
+`pi-app/src/main/assets/usr.zip` (Node, Pi, npm/npx, bash, git, Python/pip, ffmpeg; ~370 MB
+unpacked). You can take it from a
 [release](https://github.com/sovoyf999/pi-desktop/releases/latest) APK:
 
 ```sh

@@ -62,7 +62,7 @@
       pendingPatch = {};
       applyTimer = 0;
       try { bridge && bridge.glassApply(JSON.stringify(p)); } catch (e) {}
-    }, 24);
+    }, 80);
   }
 
   function loadState() {

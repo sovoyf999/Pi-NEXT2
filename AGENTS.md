@@ -12,6 +12,7 @@
 | `pi-app/src/main/java/dev/pidesktop/RuntimeInstaller.java` | 首次启动解压 `assets/usr.zip` | 解压每个 ZipEntry 前必须做路径边界校验以防 Zip Slip |
 | `pi-app/src/main/jni/pty.c` | `forkpty` / `execve` / `SIGWINCH` 原生层 | `forkpty` 子进程中仅调用 async-signal-safe 函数；任何改动必须通过 `clang -fsyntax-only -Wall -Wextra`，并重新生成 `jniLibs/arm64-v8a/libpty.so` |
 | `pi-app/src/main/assets/app.js`, `index.html` | WebView 聊天与终端前端 | 渲染模型输出必须经过 `DOMPurify.sanitize(...)`；禁止引入 `eval` / 未转义 `innerHTML` 拼接不可信文本 |
+| `pi-app/src/main/assets/pi-subagent.js` | 主 Agent 的 `subagent` 工具：并行拉起最多 3 个 Pi RPC 子进程 | 子进程以 `PI_APPROVE_TOOLS=0` 运行，主 Agent 的那一次 `subagent` 确认即覆盖整批；不得让子进程继承 UI 确认或递归加载本扩展 |
 | `.github/workflows/*` | CI、CodeQL、OpenSSF Scorecard 门禁 | 顶层必须显式声明最小 `permissions`；所有第三方 Action 必须锁定 **40 位完整 Commit SHA** 并加 `persist-credentials: false` |
 
 ## 2. 每次提交前的强制验证命令（Deterministic Gates）
@@ -24,6 +25,7 @@ node --check pi-app/src/main/assets/extras.js
 node --check pi-app/src/main/assets/miuix-settings.js
 node --check pi-app/src/main/assets/glass-editor.js
 node --check pi-app/src/main/assets/accent-wheel.js
+node --check pi-app/src/main/assets/pi-permission.js
 node --check permission-extension.js
 node tools/verify-governance.mjs
 gcc -fsyntax-only -Wall -Wextra \
@@ -52,7 +54,7 @@ unzip -p PiDesktop-*.apk assets/usr.zip > pi-app/src/main/assets/usr.zip
    - `Block merges by new contributors`（本仓已接受过外部 bot fork 的 PR，建议开启）。
 
    注意：`tools/verify-governance.mjs` 与被测代码在同一棵树里，**任何 PR 都能改掉门禁本身**；没有 required checks + review 时，AGENTS.md 的红线只是装饰。
-2. **源码与 Release 二进制严格一致**：发布任何 GitHub Release APK 前，必须先将对应版本源码（含 `versionCode` / `versionName` 与构建脚本）合入仓库，并在 Release 说明中附带每个 APK 的 **SHA-256 校验值**。当前基线：`versionCode 75 / versionName 1.1.3`。
+2. **源码与 Release 二进制严格一致**：发布任何 GitHub Release APK 前，必须先将对应版本源码（含 `versionCode` / `versionName` 与构建脚本）合入仓库，并在 Release 说明中附带每个 APK 的 **SHA-256 校验值**。当前基线：`versionCode 77 / versionName 1.1.5`。
 3. **禁止向 Git 提交构建产物与敏感文件**：严禁提交 `.apk`、`.aab`、`.dex`、`.keystore`、`.jks`、`usr.zip` 或任何 API Key / Token。
    仅有两个带源码的例外：`gradle/wrapper/gradle-wrapper.jar`（Gradle 官方 wrapper）与
    `pi-app/src/main/jniLibs/arm64-v8a/libpty.so`（由同目录 `jni/pty.c` 编译，8 KB）。

@@ -3,16 +3,21 @@
 (function () {
   'use strict';
 
-  var PERMISSION_KEYS = ['approve_tools', 'approve_bash', 'approve_edit', 'approve_write'];
+  var PERMISSION_KEYS = ['approve_deny', 'deny_bash', 'deny_edit', 'deny_write',
+    'approve_tools', 'approve_bash', 'approve_edit', 'approve_write'];
   var LEVELS = {
-    // 全部拒绝
-    deny: { approve_tools: '0', approve_bash: '0', approve_edit: '0', approve_write: '0' },
-    // 安全放行：只放行（不拦截）只读工具
-    safe: { approve_tools: '1', approve_bash: '0', approve_edit: '0', approve_write: '0' },
-    // 全部放行
-    allow: { approve_tools: '1', approve_bash: '1', approve_edit: '1', approve_write: '1' },
-    // 自动：当前后端没有 auto_approve，先等同于全部放行
-    auto: { approve_tools: '1', approve_bash: '1', approve_edit: '1', approve_write: '1' }
+    // 全部拒绝：扩展里 PI_APPROVE_DENY=1 直接 block 所有工具
+    deny: { approve_deny: '1', deny_bash: '0', deny_edit: '0', deny_write: '0',
+      approve_tools: '1', approve_bash: '1', approve_edit: '1', approve_write: '1' },
+    // 安全放行：read 允许，bash/edit/write 直接 block（不是自动放行）
+    safe: { approve_deny: '0', deny_bash: '1', deny_edit: '1', deny_write: '1',
+      approve_tools: '1', approve_bash: '1', approve_edit: '1', approve_write: '1' },
+    // 逐项确认：每次 bash/edit/write 都问，read 直接放行
+    ask: { approve_deny: '0', deny_bash: '0', deny_edit: '0', deny_write: '0',
+      approve_tools: '1', approve_bash: '1', approve_edit: '1', approve_write: '1' },
+    // 全部放行：不弹确认
+    allow: { approve_deny: '0', deny_bash: '0', deny_edit: '0', deny_write: '0',
+      approve_tools: '0', approve_bash: '0', approve_edit: '0', approve_write: '0' }
   };
 
   function androidBridge() {
@@ -66,17 +71,17 @@
     } catch (e) {}
   }
 
-  function syncAccessChip(on) {
+  function syncAccessChip(on, deny) {
     try {
       var chip = document.getElementById('accessChip');
       if (chip) {
-        chip.textContent = '工具确认 ' + (on ? '开' : '关');
-        chip.classList.toggle('off', !on);
+        chip.textContent = deny ? '工具确认 拒绝' : ('工具确认 ' + (on ? '开' : '关'));
+        chip.classList.toggle('off', !on && !deny);
       }
       var at = document.getElementById('approveTools');
       if (at) {
-        at.classList.toggle('on', !!on);
-        at.textContent = on ? '开' : '关';
+        at.classList.toggle('on', !!on && !deny);
+        at.textContent = deny ? '拒绝' : (on ? '开' : '关');
       }
     } catch (e) {}
   }
@@ -85,15 +90,8 @@
   // Returns { approve_tools, approve_bash, approve_edit, approve_write } booleans
   // so the Vue settings page can update its switches without a reload.
   window.piSetPermissionLevel = function (level) {
-    var map = LEVELS[level] || LEVELS.allow;
+    var map = LEVELS[level] || LEVELS.ask;
     var applied = {};
-
-    if (level === 'auto') {
-      var settings = readSettings();
-      if (Object.prototype.hasOwnProperty.call(settings, 'auto_approve')) {
-        map = Object.assign({}, map, { auto_approve: '1' });
-      }
-    }
 
     Object.keys(map).forEach(function (key) {
       setPiPref(key, map[key]);
@@ -102,8 +100,15 @@
     PERMISSION_KEYS.forEach(function (key) {
       setLegacySwitch(key, applied[key] === true);
     });
-    syncAccessChip(applied.approve_tools === true);
+    syncAccessChip(applied.approve_tools === true && applied.approve_deny !== true,
+      applied.approve_deny === true);
     return applied;
+  };
+
+  // Keep the reply/status chip honest when the setting is loaded from native.
+  window.piSyncAccessChip = function () {
+    var settings = readSettings();
+    syncAccessChip(settings.approve_tools !== false, settings.approve_deny === true);
   };
 
   // ---- context progress bar ----
@@ -393,7 +398,7 @@
   }
 })();
 
-/* parallel slots: 1-4, injected into the settings 模型与思考 card */
+/* parallel slots: 1-5, injected into the settings 模型与思考 card */
 (function () {
   if (window.piParallelInstalled) return;
   window.piParallelInstalled = true;
@@ -402,7 +407,7 @@
     + '.ms-parallel{display:flex;flex-direction:column;gap:10px;padding:14px 16px 16px;border-top:.5px solid rgba(127,127,127,.12)}'
     + '.ms-parallel-head{display:flex;align-items:center;gap:8px;font-size:15px;font-weight:600;color:var(--m-color-on-surface,#111)}'
     + '.ms-parallel-head small{margin-left:auto;font-weight:400;font-size:11.5px;color:var(--m-color-on-surface-variant-summary,#888)}'
-    + '.ms-parallel-chips{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}'
+    + '.ms-parallel-chips{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}'
     + '.ms-parallel-chips button{height:40px;border:.5px solid rgba(127,127,127,.18);border-radius:999px;background:rgba(127,127,127,.08);color:var(--m-color-on-surface,#111);font-size:14px}'
     + '.ms-parallel-chips button.on{background:#3482ff;border-color:#3482ff;color:#fff;font-weight:600}';
   document.head.appendChild(style);
@@ -415,7 +420,7 @@
       if (s && s.parallel_slots) n = parseInt(s.parallel_slots, 10) || 1;
     } catch (e) {}
     try { var ls = localStorage.getItem('pi.parallelSlots'); if (ls) n = parseInt(ls, 10) || n; } catch (e) {}
-    return Math.max(1, Math.min(4, n));
+    return Math.max(1, Math.min(5, n));
   }
 
   function paint(row, n) {
@@ -424,7 +429,7 @@
   }
 
   function setSlots(n) {
-    n = Math.max(1, Math.min(4, n | 0));
+    n = Math.max(1, Math.min(5, n | 0));
     try { localStorage.setItem('pi.parallelSlots', String(n)); } catch (e) {}
     try {
       if (window.piSettingsBridge && window.piSettingsBridge.setParallelSlots) window.piSettingsBridge.setParallelSlots(n);
@@ -457,7 +462,7 @@
     head.innerHTML = '<span>并行会话</span><small>最多同时跑几个任务</small>';
     var chips = document.createElement('div');
     chips.className = 'ms-parallel-chips';
-    [1, 2, 3, 4].forEach(function (k) {
+    [1, 2, 3, 4, 5].forEach(function (k) {
       var b = document.createElement('button');
       b.type = 'button';
       b.setAttribute('data-n', String(k));
@@ -471,7 +476,7 @@
     var mh = document.createElement('div');
     mh.className = 'ms-parallel-head';
     mh.style.marginTop = '12px';
-    mh.innerHTML = '<span>子代理模式</span><small>同一句话同时派给多个空闲会话</small>';
+    mh.innerHTML = '<span>子代理模式</span><small>主 Agent 拆任务，最多派 3 个子代理并行执行</small>';
     var mc = document.createElement('div');
     mc.className = 'ms-parallel-chips';
     ['off', 'on'].forEach(function (k) {
@@ -493,6 +498,15 @@
     paint(row, n);
   }
 
-  try { new MutationObserver(function () { inject(); }).observe(document.body, { childList: true, subtree: true }); } catch (e) {}
+  // The legacy Miuix settings page is hidden in this build; watch just long
+// enough to inject once, then disconnect so streaming DOM churn is free.
+  try {
+    var mo = new MutationObserver(function () {
+      inject();
+      var root = document.getElementById('miuixSettingsRoot');
+      if (root && root.querySelector('.ms-parallel')) { try { mo.disconnect(); } catch (e) {} }
+    });
+    mo.observe(document.body, { childList: true, subtree: true });
+  } catch (e) {}
   inject();
 })();

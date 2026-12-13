@@ -7,6 +7,7 @@
 //     降级为 warning，可用 SKIP_PIN_CHECK=1 关闭。
 import fs from "node:fs";
 import path from "node:path";
+import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
@@ -53,13 +54,30 @@ const vc = gradleApp.match(/versionCode\s*=\s*(\d+)/);
 const vn = gradleApp.match(/versionName\s*=\s*"([^"]+)"/);
 must(!!vc && !!vn, "pi-app/build.gradle.kts: 缺少 versionCode / versionName");
 if (vc && vn) {
-  must(Number(vc[1]) >= 75, `versionCode 必须单调递增（当前 ${vc[1]}，基线 75）`);
+  must(Number(vc[1]) >= 77, `versionCode 必须单调递增（当前 ${vc[1]}，基线 77）`);
+  // Derive the semver floor from the highest local tag when available; a
+  // shallow CI clone falls back to the checked-in baseline.
+  let base = [1, 1, 5];
+  try {
+    const tags = execFileSync("git", ["tag", "--list", "v*"], {
+      cwd: root, encoding: "utf8", env: gitEnv(),
+    }).split("\n");
+    for (const t of tags) {
+      const m = t.trim().match(/^v(\d+)\.(\d+)\.(\d+)$/);
+      if (!m) continue;
+      const v = [Number(m[1]), Number(m[2]), Number(m[3])];
+      if (v[0] > base[0]
+        || (v[0] === base[0] && (v[1] > base[1]
+          || (v[1] === base[1] && v[2] > base[2])))) base = v;
+    }
+  } catch (e) {
+    warn(`无法从 git tag 推导版本基线，使用 ${base.join(".")}`);
+  }
   const sem = vn[1].split(".").map((n) => Number(n) || 0);
-  const base = [1, 1, 3];
   const newer = sem[0] > base[0]
     || (sem[0] === base[0] && (sem[1] > base[1]
       || (sem[1] === base[1] && sem[2] >= base[2])));
-  must(newer, `versionName 落后于基线 1.1.3（当前 ${vn[1]}）`);
+  must(newer, `versionName 落后于基线 ${base.join(".")}（当前 ${vn[1]}）`);
 }
 
 // 2. workflow 供应链卫生
@@ -200,7 +218,7 @@ function verifyPins(tasks) {
 
 // 3. 禁止提交编译产物 / 密钥库（zip 里含 assets/usr.zip）
 verifyPins(pinTasks);
-const forbiddenExt = /\.(apk|aab|ap_|dex|jar|aar|so|so\.\d+|dll|dylib|zip|tgz|gz|keystore|jks|jks\d*|pem|p12|pfx)$/i;
+const forbiddenExt = /\.(apk|aab|ap_|dex|jar|aar|so|so\.\d+|dll|dylib|zip|tgz|gz|pyc|pyo|class|o|keystore|jks|jks\d*|pem|p12|pfx)$/i;
 // 两个带源码的例外：Gradle 官方 wrapper 与由 pi-app/src/main/jni/pty.c 编译出的
 // 8 KB JNI 库。其余二进制一律不入库（usr.zip 走 Release）。
 const allowedBinary = new Set([
@@ -223,6 +241,24 @@ for (const f of tracked) {
   must(!forbiddenExt.test(f) || allowedBinary.has(f), `仓库中跟踪了禁止的二进制/密钥文件: ${f}`);
 }
 
+// Pin the Gradle wrapper itself; a swapped wrapper.jar is a supply-chain hole
+// that the existing Action SHA checks would not catch.
+const wrapperJar = "gradle/wrapper/gradle-wrapper.jar";
+if (tracked.includes(wrapperJar)) {
+  try {
+    const sha = createHash("sha256")
+      .update(fs.readFileSync(path.join(root, wrapperJar)))
+      .digest("hex");
+    must(sha === "497c8c2a7e5031f6aa847f88104aa80a93532ec32ee17bdb8d1d2f67a194a9c7",
+      `gradle-wrapper.jar 哈希不在白名单: ${sha}`);
+  } catch (e) {
+    must(false, `无法校验 ${wrapperJar}: ${e.message}`);
+  }
+  const props = read("gradle/wrapper/gradle-wrapper.properties");
+  must(/gradle-9\.5\.0-bin\.zip/.test(props),
+    "gradle-wrapper.properties: distributionUrl 不是预期的 Gradle 9.5.0");
+}
+
 function walk(dir, rel) {
   const acc = [];
   for (const name of fs.readdirSync(dir)) {
@@ -243,13 +279,12 @@ function gitEnv() {
 //    usr/share/pi/pi-permission.js，否则确认门禁会在设备上静默失效。
 const piSvc = read("pi-app/src/main/java/dev/pidesktop/PiService.java");
 if (piSvc) {
-  const mounted = [...piSvc.matchAll(/new File\(usr,\s*"([^"]*pi-permission[^"]*)"\)/g)].map((m) => m[1]);
-  must(mounted.length >= 2, "PiService.java: TUI 与 RPC 两条路径都应挂载 pi-permission.js，检测到的挂载点数量异常");
-  for (const p of mounted) {
-    must(p === "share/pi/pi-permission.js", `PiService.java: 意外的权限扩展挂载路径 ${p}`);
-  }
+  const mounts = (piSvc.match(/--extension/g) || []).length;
+  must(mounts >= 2, "PiService.java: TUI 与 RPC 两条路径都应显式挂载 pi-permission.js");
+  must(/permissionExtensionFile\s*\(/.test(piSvc),
+    "PiService.java: 缺少 permissionExtensionFile()，权限扩展应优先使用 APK assets 的可更新副本");
   if (/approveExt\.isFile\(\)\s*&&\s*pref\("extensions",\s*true\)/.test(piSvc)) {
-    warn("PiService.java: pi-permission.js 仍受 extensions 开关控制（已知风险，见 AGENTS.md 第 4 节）");
+    must(false, "PiService.java: pi-permission.js 不允许再受 extensions 开关控制");
   }
 } else {
   must(false, "缺少 pi-app/src/main/java/dev/pidesktop/PiService.java");

@@ -16,8 +16,9 @@ Pi Desktop code.
 | jq | MIT | https://jqlang.github.io/jq/ |
 | ripgrep | MIT / Unlicense | https://github.com/BurntSushi/ripgrep |
 | fd | MIT / Apache-2.0 | https://github.com/sharkdp/fd |
-| Python 3.14 | PSF-2.0 | https://www.python.org |
-| FFmpeg / ffprobe | LGPL-2.1-or-later (build enables GPL components) | https://ffmpeg.org |
+| Python 3.14 + pip/ensurepip | PSF-2.0 | https://www.python.org |
+| npm / npx | Artistic-2.0 | https://www.npmjs.com |
+| FFmpeg / ffprobe | GPL-3.0-or-later (`-buildconf`: `--enable-gpl --enable-version3`, with libass/libbluray) | https://ffmpeg.org · corresponding source available from the Termux build recipes and on request |
 | SQLite | Public domain | https://sqlite.org |
 | Termux packages and their dependencies | respective upstream licenses | https://termux.dev |
 

@@ -1919,7 +1919,7 @@ body.light .dock-item.on .dock-label { color: color-mix(in srgb, var(--accent) 5
 /* 强调色：浅色底用深色字，深色底用白字 */
 .ms-swatches { grid-template-columns: repeat(4, 1fr); }
 .ms-swatch { width: 44px; height: 44px; }
-.ms-think-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.ms-think-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
 .ms-think-grid button { min-height: 40px; padding: 0 8px; }
 .ms-picker-done, .ms-think-grid button.on, .ms-swatch-check { color: var(--m-color-on-primary, var(--on-accent, #fff)); }
 .think-btn.on, .send, .accent-btn, .ms-picker-done { color: var(--on-accent, #fff); }
@@ -2828,14 +2828,9 @@ body.native-shell #bookmarkList { padding-bottom: 180px !important; }
 #curveLoader.on { display: block; }
 #statusLine.busy #statusDot { display: none; }
 
-/* Empty state: one quiet staged entrance, not a repeated scroll reveal. */
-#empty .big-logo { animation: riseIn .55s var(--ease-out) both; }
-#empty .empty-title { animation: riseIn .55s var(--ease-out) .05s both; }
-#empty .empty-sub { animation: riseIn .55s var(--ease-out) .1s both; }
-#empty .hint { animation: riseIn .5s var(--ease-out) both; }
-#empty .hint:nth-child(1) { animation-delay: .16s; }
-#empty .hint:nth-child(2) { animation-delay: .21s; }
-#empty .hint:nth-child(3) { animation-delay: .26s; }
+/* Empty state paints immediately: a delayed entrance on a cold WebView is
+   exactly the "freeze, then flash" the launcher used to show. */
+#empty .big-logo, #empty .empty-title, #empty .empty-sub, #empty .hint { animation: none !important; }
 @keyframes riseIn {
   from { opacity: 0; transform: translateY(10px) scale(.985); }
   to { opacity: 1; transform: none; }
@@ -2901,7 +2896,12 @@ body.light #ambient, body.dark #ambient { background: var(--bg) !important; }
 /* native composer glass — the WebView paints no page background, the native
    layer behind it (same Kyant backdrop material as the dock) shows through
    #composer, while the HTML textarea/buttons stay live on top. */
-html.native-shell, body.native-shell { background: transparent !important; }
+/* Paint the theme colour in the WebView itself. The native surface behind it
+   can still be one frame stale after a theme change; an opaque canvas means
+   startup never flashes the opposite colour behind dim text. */
+html.native-shell { background: #f2f3f5; }
+html.native-shell.m-theme-dark { background: #111214; }
+body.native-shell { background: transparent !important; }
 body.native-shell #ambient { background: transparent !important; }
 body.native-shell #composer {
   background: transparent !important;
@@ -4401,3 +4401,455 @@ body.native-shell #statusLine .access-chip,
 body.native-shell .access-chip {
   background: color-mix(in srgb, var(--bg) 84%, transparent) !important;
 }
+
+/* One thinking card per turn; each model iteration is a labelled round. */
+.think-round + .think-round {
+  margin-top: 10px;
+  padding-top: 9px;
+  border-top: .5px solid color-mix(in srgb, var(--fg) 10%, transparent);
+}
+.think-round-title {
+  margin-bottom: 4px;
+  color: var(--fg3);
+  font-family: var(--mono);
+  font-size: 10.5px;
+  letter-spacing: .02em;
+}
+.think-round-body { white-space: pre-wrap; }
+
+/* ── artifacts: text action in the reply row + card list ─────────── */
+.msg-act.has-label {
+  width: auto; min-width: 0; padding: 0 10px;
+  display: inline-flex; align-items: center; gap: 5px; border-radius: 999px;
+}
+.msg-act.has-label span { font-size: 11px; white-space: nowrap; }
+
+.artifact-empty {
+  display: flex; flex-direction: column; gap: 6px;
+  padding: 30px 18px; align-items: center; text-align: center; color: var(--fg3);
+}
+.artifact-empty b { color: var(--fg2); font-size: 14px; font-weight: 500; }
+.artifact-empty span { font-size: 12px; line-height: 1.6; }
+
+#artifactSheet .artifact-list { padding: 2px 12px 6px; max-height: calc(70vh - 60px); overflow-y: auto; }
+.artifact-card {
+  display: flex; align-items: center; gap: 12px; width: 100%;
+  padding: 12px; border: 0; border-radius: 16px; text-align: left;
+  background: color-mix(in srgb, var(--fg) 5%, transparent); color: var(--fg);
+}
+.artifact-card + .artifact-card { margin-top: 8px; }
+.artifact-card:active { background: color-mix(in srgb, var(--fg) 10%, transparent); }
+.artifact-card-ico {
+  position: relative; flex: 0 0 auto; width: 42px; height: 42px; border-radius: 12px;
+  display: flex; align-items: center; justify-content: center;
+  background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent);
+}
+.artifact-card-ico .icon { width: 21px; height: 21px; }
+.artifact-card-ico::after {
+  content: attr(data-ext); position: absolute; right: 4px; bottom: 2px;
+  font-family: var(--mono); font-size: 6.5px; opacity: .65;
+}
+.artifact-card-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.artifact-card-main b { font-size: 13.5px; font-weight: 550; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.artifact-card-main small { font-family: var(--mono); font-size: 10px; color: var(--fg3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.artifact-card-kind {
+  flex: 0 0 auto; font-family: var(--mono); font-size: 9px; color: var(--fg3);
+  border: .5px solid color-mix(in srgb, var(--fg) 12%, transparent);
+  border-radius: 6px; padding: 2px 5px;
+}
+.artifact-card-chev { flex: 0 0 auto; color: var(--fg3); font-size: 18px; }
+
+/* original settings: new controls keep the MIUI row look */
+#setPermLevels { flex-wrap: wrap; justify-content: flex-start; }
+#setPermLevels .mi-pill { flex: 1 1 42%; text-align: center; }
+#setParallelChips { display: flex; gap: 6px; }
+#setParallelChips .mi-pill { padding: 5px 10px; min-width: 30px; text-align: center; }
+#setParallelChips .mi-pill.on { color: #fff; background: var(--accent); border-color: transparent; }
+.mi-range { width: 112px; accent-color: var(--accent); }
+
+/* drawer footer controls stay text/icon only, no square plates */
+#drawer .dw-path,
+#drawer .dw-actions button {
+  background: transparent !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+/* restore the original settings row icons and descriptions */
+.settings-page .mi-ico { display: flex !important; }
+.settings-page .mi-row-main small { display: block !important; }
+body.native-shell .mi-scroll { padding-bottom: calc(128px + var(--safe-b)) !important; }
+
+/* drawer footer blends into the panel; no white plate / square buttons */
+#drawer .dw-bottom {
+  background: transparent !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  border-top: 0 !important;
+  box-shadow: none !important;
+}
+
+/* accent wheel sheet (restored alongside the original settings page) */
+#accentWheelSheet {
+  position: fixed; inset: 0; z-index: 140;
+  background: rgba(0, 0, 0, .55);
+  display: flex; align-items: center; justify-content: center;
+  padding: 24px;
+}
+#accentWheelSheet.hidden { display: none; }
+.aw-picker {
+  width: min(88vw, 360px); background: var(--bg2); color: var(--fg);
+  border-radius: 24px; padding: 16px; box-shadow: 0 18px 60px rgba(0,0,0,.35);
+}
+.aw-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; font-size: 16px; }
+.ms-wheel-wrap { position: relative; width: 100%; aspect-ratio: 1; }
+#msAccentWheel { width: 100%; height: 100%; border-radius: 50%; display: block; touch-action: none; }
+.ms-wheel-dot {
+  position: absolute; width: 16px; height: 16px; border-radius: 50%;
+  border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.4);
+  transform: translate(-50%, -50%); pointer-events: none;
+}
+.ms-accent-fields { display: flex; align-items: center; gap: 10px; margin-top: 12px; }
+.ms-accent-hex {
+  width: 92px; border: .5px solid var(--line); border-radius: 9px;
+  background: var(--bg3); color: var(--fg); padding: 7px 8px;
+  font-family: var(--mono); font-size: 12px;
+}
+.ms-accent-alpha { flex: 1; accent-color: var(--accent); }
+.ms-accent-alpha-val { width: 42px; text-align: right; color: var(--fg3); font-family: var(--mono); font-size: 11px; }
+
+/* performance: no live full-width blur under the composer while scrolling */
+body.native-shell #composer,
+body.native-shell #composer:focus-within,
+body.dark.native-shell #composer,
+body.dark.native-shell #composer:focus-within {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+body.native-shell #composer { background: rgba(250, 250, 252, .94) !important; }
+body.dark.native-shell #composer { background: rgba(24, 25, 28, .95) !important; }
+
+/* long tool histories: skip layout/paint for off-screen cards */
+.tool { content-visibility: auto; contain-intrinsic-size: auto 46px; }
+
+/* settings: opaque cards, no live blur (scrolling sliders no longer flickers) */
+.settings-page .mi-card,
+.settings-page .mi-top,
+#accentWheelSheet .aw-picker {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+.settings-page .mi-card { background: var(--bg2) !important; }
+
+/* top conversation chips: newest first, long names ellipsized */
+.pi-slot-chip { max-width: 172px; }
+.pi-slot-chip .nm { max-width: 108px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.aw-foot { display: flex; justify-content: flex-end; margin-top: 12px; }
+
+/* ── conversation shortcuts / drawer state ─────────────────────────
+   Blue means a task is running. Idle rows stay neutral so the running
+   one is obvious at a glance. */
+.dw-item.on { background: color-mix(in srgb, var(--fg) 7%, transparent) !important; }
+.dw-item.on .dw-item-txt b { color: var(--fg) !important; }
+.dw-item.on .dw-item-dot:not(.spin) { background: var(--fg2); opacity: .85; box-shadow: none !important; }
+.dw-item.running { background: color-mix(in srgb, var(--accent) 8%, transparent) !important; }
+.dw-item.running .dw-item-txt b { color: var(--accent) !important; }
+.dw-item-dot.spin {
+  position: relative; width: 8px; height: 8px; border-radius: 50%;
+  /* .thinking is also the thinking-card class, whose dark background rule
+     uses !important — keep the drawer spinner unmistakably accent-coloured. */
+  background: var(--accent) !important; opacity: 1 !important;
+  box-shadow: 0 0 7px color-mix(in srgb, var(--accent) 62%, transparent);
+  animation: piDotBreath 1.7s ease-in-out infinite;
+}
+.dw-item-dot.spin::after {
+  content: ""; position: absolute; left: -3px; top: -3px; width: 12px; height: 12px;
+  border-radius: 50%;
+  border: 1.5px solid color-mix(in srgb, var(--accent) 22%, transparent);
+  border-top-color: var(--accent);
+  border-right-color: color-mix(in srgb, var(--accent) 70%, transparent);
+  animation: piSpin .82s linear infinite;
+}
+@keyframes piSpin { to { transform: rotate(360deg); } }
+@keyframes piDotBreath {
+  0%, 100% { box-shadow: 0 0 6px color-mix(in srgb, var(--accent) 45%, transparent); }
+  50% { box-shadow: 0 0 14px color-mix(in srgb, var(--accent) 80%, transparent); }
+}
+
+/* drawer footer: one liquid-glass tray; the controls inside stay clean */
+#drawer .dw-bottom {
+  margin: 10px 0 2px !important;
+  padding: 10px !important;
+  border-radius: 20px !important;
+  border: .5px solid color-mix(in srgb, var(--fg) 13%, transparent) !important;
+  background:
+    linear-gradient(160deg, rgba(255,255,255,.10), rgba(255,255,255,.015)),
+    color-mix(in srgb, var(--bg2) 58%, transparent) !important;
+  -webkit-backdrop-filter: blur(26px) saturate(1.7);
+  backdrop-filter: blur(26px) saturate(1.7);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.28), inset 0 -1px 0 rgba(0,0,0,.08),
+              0 4px 18px rgba(0,0,0,.12);
+}
+body.light #drawer .dw-bottom {
+  background: linear-gradient(160deg, rgba(255,255,255,.78), rgba(255,255,255,.42)) !important;
+  border-color: rgba(0,0,0,.08) !important;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.95), 0 6px 18px rgba(40,50,70,.10);
+}
+#drawer .dw-bottom .dw-path {
+  background: transparent !important;
+  border: 0 !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  box-shadow: none !important;
+  padding: 2px 6px 8px !important;
+}
+#drawer .dw-actions button {
+  background: color-mix(in srgb, var(--fg) 6%, transparent) !important;
+  border: .5px solid color-mix(in srgb, var(--fg) 9%, transparent) !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+body.light #drawer .dw-actions button {
+  background: rgba(255,255,255,.55) !important;
+  border-color: rgba(0,0,0,.07) !important;
+}
+
+/* ── tool calls folded into one "工作记录" row ───────────────────── */
+.tool-group {
+  border: 1px solid var(--tool-line);
+  border-radius: 12px;
+  background: var(--tool-bg);
+  overflow: hidden;
+}
+.tool-group-body { display: none; flex-direction: column; gap: 6px; padding: 6px; }
+.tool-group.open .tool-group-body { display: flex; }
+.tool-group-body .tool { border-radius: 9px; background: color-mix(in srgb, var(--fg) 4%, transparent); }
+.tg-head {
+  display: flex; align-items: center; gap: 9px; width: 100%;
+  border: 0; background: transparent; color: var(--fg2);
+  padding: 9px 11px; text-align: left; font-family: var(--sans, sans-serif);
+  -webkit-tap-highlight-color: transparent;
+}
+.tg-head:active { background: color-mix(in srgb, var(--fg) 5%, transparent); }
+.tg-ico { position: relative; width: 7px; height: 7px; border-radius: 50%; background: var(--fg3); opacity: .7; flex: none; }
+.tool-group.running .tg-ico {
+  background: var(--accent); opacity: 1;
+  box-shadow: 0 0 7px color-mix(in srgb, var(--accent) 60%, transparent);
+}
+.tool-group.running .tg-ico::after {
+  content: ""; position: absolute; left: -3px; top: -3px; width: 11px; height: 11px;
+  border-radius: 50%; border: 1.3px solid transparent;
+  border-top-color: var(--accent);
+  border-right-color: color-mix(in srgb, var(--accent) 35%, transparent);
+  animation: piSpin .82s linear infinite;
+}
+.tool-group.err .tg-ico { background: var(--err, #ff453a); opacity: 1; }
+.tg-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.tg-title { font-size: 12px; font-weight: 600; color: var(--fg); letter-spacing: -.01em; }
+.tg-now {
+  font-family: var(--mono); font-size: 10.5px; color: var(--fg3);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.tg-count {
+  flex: none; padding: 2px 7px; border-radius: 999px;
+  background: color-mix(in srgb, var(--fg) 7%, transparent);
+  font-family: var(--mono); font-size: 10px; color: var(--fg3);
+}
+.tg-chev {
+  flex: none; color: var(--fg3); font-size: 14px; line-height: 1;
+  transition: transform .18s ease;
+}
+.tool-group.open .tg-chev { transform: rotate(90deg); }
+
+/* theme pills: show which mode is active (light / dark / auto) */
+#settingsSheet .mi-acts .mi-pill.on {
+  background: var(--accent) !important;
+  border-color: transparent !important;
+  color: var(--on-accent, #fff) !important;
+}
+
+/* thinking levels: five equal chips, never leave "最大" alone on a row */
+.think-levels {
+  display: grid !important;
+  grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
+  gap: 6px !important;
+  width: 100%;
+}
+.think-levels .think-btn {
+  width: 100% !important;
+  min-width: 0;
+  padding-left: 2px;
+  padding-right: 2px;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* settings page entrance: it used to appear with a hard cut */
+@keyframes settingsPageIn {
+  from { opacity: 0; transform: translateY(16px) scale(.992); }
+  to { opacity: 1; transform: none; }
+}
+#settingsSheet.settings-page:not(.hidden) {
+  animation: settingsPageIn .28s cubic-bezier(.22, 1, .36, 1) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  #settingsSheet.settings-page:not(.hidden) { animation: none; }
+}
+
+/* model list: each row gets an explicit "default" star */
+.model-row { display: flex; align-items: center; gap: 4px; }
+.model-row .model-item { flex: 1 1 auto; min-width: 0; }
+.model-star {
+  flex: none; width: 38px; height: 38px; border: 0; border-radius: 10px;
+  background: transparent; color: var(--fg3); font-size: 18px; line-height: 1;
+  display: grid; place-items: center;
+}
+.model-star.on { color: var(--accent); }
+.model-star:active { background: color-mix(in srgb, var(--fg) 7%, transparent); }
+
+/* performance: message cards sit on a flat native background; their per-card
+   backdrop blur bought no visible glass but cost one render surface each. */
+body.native-shell .msg.user .bubble,
+body.native-shell .msg.bot .body,
+body.native-shell .hint {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+/* images produced (or read) by a tool, inline in the reply */
+.chat-artifact-imgs {
+  display: flex; gap: 8px; overflow-x: auto; padding: 2px 0 4px;
+  scrollbar-width: none;
+}
+.chat-artifact-imgs::-webkit-scrollbar { display: none; }
+.chat-artifact-img {
+  flex: none; width: 104px; height: 104px; padding: 0; overflow: hidden;
+  border: 1px solid var(--line); border-radius: 12px; background: var(--bg2);
+  -webkit-tap-highlight-color: transparent;
+}
+.chat-artifact-img img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.chat-artifact-img:active { transform: scale(.97); }
+
+/* attachment chips: show the actual picture, not just a filename */
+.attach-img-chip {
+  position: relative; max-width: 230px; padding: 3px 7px 3px 3px; gap: 6px;
+}
+.attach-thumb {
+  width: 40px; height: 40px; border-radius: 8px; object-fit: cover;
+  display: block; flex: none; background: var(--bg3);
+}
+.attach-name {
+  max-width: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.model-hint {
+  padding: 2px 16px 8px; font-size: 11.5px; color: var(--fg3);
+}
+
+/* ── one composer card: input row + status row inside the same glass ── */
+#composer {
+  flex-direction: column !important;
+  align-items: stretch !important;
+  gap: 0 !important;
+  padding: 6px 8px 2px !important;
+}
+.composer-row {
+  display: flex; align-items: flex-end; gap: 8px;
+  width: 100%; min-width: 0; padding: 0 1px;
+}
+.composer-row #input { flex: 1 1 auto; min-width: 0; }
+.composer-row .composer-attach { flex: none; margin-bottom: 2px; }
+#composer #statusLine {
+  margin: 0 !important;
+  padding: 3px 4px 3px 2px !important;
+  min-height: 16px;
+  width: 100%;
+  box-sizing: border-box;
+  background: transparent !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+#composer #statusLine .think-chip,
+#composer #statusLine .access-chip {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+#composer #statusLine { overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+#composer #statusLine::-webkit-scrollbar { display: none; }
+
+/* long-press session menu */
+.sheet-scrim {
+  position: fixed; inset: 0; z-index: 65; background: rgba(0, 0, 0, .38);
+}
+.session-menu {
+  position: fixed; left: 14px; right: 14px;
+  bottom: calc(18px + var(--safe-b)); z-index: 66;
+  background: var(--bg2); border: .5px solid var(--line);
+  border-radius: 22px; padding: 8px;
+  display: flex; flex-direction: column; gap: 2px;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, .38);
+}
+.session-menu-title {
+  padding: 10px 12px 6px; font-size: 12px; color: var(--fg3);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.session-menu button {
+  border: 0; background: transparent; color: var(--fg);
+  text-align: left; padding: 13px 12px; border-radius: 14px; font-size: 15px;
+}
+.session-menu button:active { background: color-mix(in srgb, var(--fg) 7%, transparent); }
+.session-menu button.danger { color: var(--err); }
+
+/* motion preference: keep final states, remove the travel time */
+body.no-motion *, body.no-motion *::before, body.no-motion *::after {
+  animation-duration: .001ms !important;
+  animation-delay: 0ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: .001ms !important;
+  scroll-behavior: auto !important;
+}
+
+.usage-grid { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; }
+.usage-export {
+  margin: 12px 0 4px; align-self: flex-start;
+  border: 1px solid var(--line); background: var(--bg2); color: var(--fg2);
+  border-radius: 10px; padding: 8px 14px; font-size: 12.5px;
+}
+
+/* default thinking level: a modern segmented grid, not a system <select> */
+.mi-think-chips {
+  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px; padding: 0 14px 14px;
+}
+.mi-think-chip {
+  height: 38px; border: .5px solid var(--line); border-radius: 11px;
+  background: color-mix(in srgb, var(--fg) 4%, transparent);
+  color: var(--fg2); font-size: 12.5px; line-height: 1;
+}
+.mi-think-chip:active { transform: scale(.97); }
+.mi-think-chip.on {
+  background: var(--accent); border-color: transparent !important;
+  color: var(--on-accent, #fff) !important; font-weight: 600;
+}
+
+/* jump back to the live output */
+#jumpBottom {
+  position: fixed; right: 16px;
+  bottom: calc(var(--chat-pad, 220px) - 14px);
+  z-index: 40;
+  height: 36px; padding: 0 14px;
+  border-radius: 999px; border: .5px solid var(--line);
+  background: var(--bg2); color: var(--accent);
+  font-size: 12.5px; font-weight: 500;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, .28);
+  display: inline-flex; align-items: center; gap: 4px;
+  -webkit-tap-highlight-color: transparent;
+}
+#jumpBottom.hidden { display: none !important; }
+#jumpBottom:active { transform: scale(.96); }

@@ -14,8 +14,8 @@ android {
         applicationId = "dev.pidesktop"
         minSdk = 26
         targetSdk = 28
-        versionCode = 76
-        versionName = "1.1.4"
+        versionCode = 77
+        versionName = "1.1.5"
     }
 
     signingConfigs {
@@ -69,8 +69,8 @@ kotlin {
 }
 
 dependencies {
-    implementation("io.github.kyant0:backdrop:1.0.6")
-    implementation("io.github.kyant0:shapes:1.2.0")
+    implementation(libs.backdrop)
+    implementation(libs.shapes)
     implementation(platform(libs.compose.bom))
     implementation(libs.activity.compose)
     implementation(libs.compose.ui)

@@ -85,6 +85,8 @@ object NativeDock {
             setContent { DockContent(handle) }
         }
         compose.setOnApplyWindowInsetsListener { v, insets ->
+            // Bars are visible and transparent: keep the dock above the gesture
+            // indicator instead of letting it sit under the system bar.
             val bottom = try {
                 if (android.os.Build.VERSION.SDK_INT >= 30) {
                     insets.getInsets(android.view.WindowInsets.Type.systemBars()).bottom
@@ -164,6 +166,17 @@ object NativeDock {
             selected.intValue = index.coerceIn(0, 3)
         }
 
+        fun setVisibleNow(v: Boolean) {
+            visible = v
+            if (!this::composeView.isInitialized) return
+            val cv = composeView
+            cv.animate().cancel()
+            cv.alpha = if (v) 1f else 0f
+            cv.translationY = 0f
+            cv.visibility = if (v) View.VISIBLE else View.GONE
+            if (v) refreshLater(60)
+        }
+
         fun setVisible(v: Boolean) {
             if (visible == v) return
             visible = v
@@ -221,7 +234,15 @@ object NativeDock {
                 val scale = 0.7f
                 val bw = (w * scale).toInt().coerceIn(1, 4096)
                 val bh = (h * scale).toInt().coerceIn(1, 2048)
-                val bmp = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888)
+                // Reuse the surface across captures; allocating a fresh
+                // full-width bitmap on every scroll frame was the source of
+                // the GC churn and heat behind the dock.
+                val old = pageBitmap.value
+                val bmp = if (old != null && !old.isRecycled && old.width == bw && old.height == bh) {
+                    old
+                } else {
+                    Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888)
+                }
                 val canvas = android.graphics.Canvas(bmp)
                 canvas.drawColor(pageBg)
                 canvas.scale(scale, scale)
@@ -305,6 +326,14 @@ object NativeDock {
                 if (st.accentColor != accentThis) { st.accentColor = accentThis; changed = true }
             }
             if (changed) style.value = st
+        }
+
+        fun setAccentColor(color: Int) {
+            val st = style.value.copy()
+            st.accentColor = color
+            st.autoColors = false
+            style.value = st
+            refreshLater(60)
         }
 
         fun setPageBg(color: Int) {

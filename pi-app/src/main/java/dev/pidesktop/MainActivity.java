@@ -73,7 +73,9 @@ public class MainActivity extends ComponentActivity implements PiService.Listene
     private View pageBgView;
     private FrameLayout contentRoot;
     private boolean predictiveBackOn = true;
-    private int lastBg = 0xFF111214;
+    private int lastBg = 0xFFF2F3F5;
+    private boolean immersive = true;
+    private boolean themeLight = true;
     private PiService service;
     private boolean bound;
     private volatile boolean pageReady;
@@ -92,13 +94,24 @@ public class MainActivity extends ComponentActivity implements PiService.Listene
     private volatile boolean voiceWanted;
     private static final int REQ_PICK_FILE = 1001;
     private static final int REQ_CAMERA = 1002;
+    private static final int REQ_PICK_ATTACH = 1003;
     private static final int REQ_AUDIO = 1003;
     private static final int REQ_NOTIF = 1004;
     private final java.util.ArrayList<String> outQueue = new java.util.ArrayList<String>();
     private boolean outScheduled;
     private final Handler uiHandler = new Handler(Looper.getMainLooper());
     private static final java.util.concurrent.ExecutorService LOG_EXEC =
-            java.util.concurrent.Executors.newSingleThreadExecutor();
+            new java.util.concurrent.ThreadPoolExecutor(
+                    1, 1, 0L, java.util.concurrent.TimeUnit.MILLISECONDS,
+                    new java.util.concurrent.ArrayBlockingQueue<Runnable>(256),
+                    new java.util.concurrent.ThreadFactory() {
+                        @Override public Thread newThread(Runnable r) {
+                            Thread t = new Thread(r, "pi-ui-log");
+                            t.setDaemon(true);
+                            return t;
+                        }
+                    },
+                    new java.util.concurrent.ThreadPoolExecutor.DiscardOldestPolicy());
 
     private final ServiceConnection conn = new ServiceConnection() {
         @Override
@@ -145,17 +158,24 @@ public class MainActivity extends ComponentActivity implements PiService.Listene
         d("onCreate");
         installCrashCatcher();
         try {
-            lastBg = getSharedPreferences("pi_ui", MODE_PRIVATE).getInt("bg", 0xFF111214);
+            android.content.SharedPreferences uiPrefs = getSharedPreferences("pi_ui", MODE_PRIVATE);
+            // The HTML shell paints its saved theme before app.js runs; the
+            // native surface behind it must start on the same side.
+            boolean lastLight = uiPrefs.getBoolean("light", true);
+            lastBg = uiPrefs.getInt("bg", lastLight ? 0xFFF2F3F5 : 0xFF111214);
         } catch (Throwable ignored) { }
         getWindow().setBackgroundDrawable(new ColorDrawable(lastBg));
 
         web = new WebView(this);
-        try { web.setFitsSystemWindows(true); } catch (Throwable ignored) { }
+        try { web.setFitsSystemWindows(false); } catch (Throwable ignored) { }
+        try { web.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false); } catch (Throwable ignored) { }
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
         s.setAllowFileAccess(true);
-        s.setAllowContentAccess(false);
+        // DocumentPicker returns content:// URIs; the renderer must be able to read
+        // them or FileReader fails silently and attachments vanish.
+        s.setAllowContentAccess(true);
         s.setSupportZoom(false);
         s.setBuiltInZoomControls(false);
         s.setDisplayZoomControls(false);
@@ -263,6 +283,11 @@ public class MainActivity extends ComponentActivity implements PiService.Listene
             public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
                 d("WebView render process gone, restarting activity");
                 try {
+                    view.stopLoading();
+                    view.destroy();
+                } catch (Throwable ignored) { }
+                web = null;
+                try {
                     Intent i = new Intent(MainActivity.this, MainActivity.class);
                     i.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_NEW_TASK);
                     startActivity(i);
@@ -279,9 +304,13 @@ public class MainActivity extends ComponentActivity implements PiService.Listene
                 flushDiag();
                 d("page finished: " + url);
                 try {
+                    float dd = getResources().getDisplayMetrics().density;
                     view.evaluateJavascript(
                         "document.documentElement.classList.add('native-shell');" +
-                        "document.body&&document.body.classList.add('native-shell');", null);
+                        "document.body&&document.body.classList.add('native-shell');" +
+                        "document.documentElement.style.setProperty('--safe-t','" + (lastSafeTop / dd) + "px');" +
+                        "document.documentElement.style.setProperty('--safe-b','" + (lastSafeBottom / dd) + "px');" +
+                        "document.documentElement.style.setProperty('--ime-b','" + (lastIme / dd) + "px');", null);
                 } catch (Throwable ignored) { }
                 try { view.setBackgroundColor(Color.TRANSPARENT); } catch (Throwable ignored) { }
                 if (dock != null) dock.refreshLater(900);
@@ -303,19 +332,27 @@ public class MainActivity extends ComponentActivity implements PiService.Listene
         FrameLayout root = new FrameLayout(this);
         root.setOnApplyWindowInsetsListener(new View.OnApplyWindowInsetsListener() {
             @Override public android.view.WindowInsets onApplyWindowInsets(View v, android.view.WindowInsets insets) {
-                int top = 0, bottom = 0;
+                int top = 0, bottom = 0, ime = 0;
                 try {
                     if (Build.VERSION.SDK_INT >= 30) {
-                        android.graphics.Insets i = insets.getInsets(android.view.WindowInsets.Type.systemBars());
-                        top = i.top; bottom = i.bottom;
+                        android.graphics.Insets bars = insets.getInsets(android.view.WindowInsets.Type.systemBars());
+                        android.graphics.Insets cut = insets.getInsets(android.view.WindowInsets.Type.displayCutout());
+                        android.graphics.Insets kb = insets.getInsets(android.view.WindowInsets.Type.ime());
+                        top = Math.max(bars.top, cut.top);
+                        bottom = bars.bottom;
+                        ime = kb.bottom;
                     } else {
                         top = insets.getSystemWindowInsetTop();
                         bottom = insets.getSystemWindowInsetBottom();
                     }
                 } catch (Throwable ignored) { }
+                lastSafeTop = top; lastSafeBottom = bottom;
+                lastIme = ime;
                 float d = getResources().getDisplayMetrics().density;
                 js("document.documentElement.style.setProperty('--safe-t','" + (top / d) + "px');" +
-                   "document.documentElement.style.setProperty('--safe-b','" + (bottom / d) + "px');");
+                   "document.documentElement.style.setProperty('--safe-b','" + (bottom / d) + "px');" +
+                   "document.documentElement.style.setProperty('--ime-b','" + (ime / d) + "px');" +
+                   "window.piImeInset && window.piImeInset();");
                 return insets;
             }
         });
@@ -328,7 +365,11 @@ public class MainActivity extends ComponentActivity implements PiService.Listene
         root.addView(content, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
         setContentView(root);
+        applyImmersive();
         contentRoot = content;
+        new Thread(new Runnable() {
+            @Override public void run() { ensureModelReasoning(); }
+        }, "pi-model-reasoning").start();
         installBackHandler();
         showLastCrash();
         try { dock = NativeDock.attach(this, root, web); }
@@ -450,6 +491,106 @@ public class MainActivity extends ComponentActivity implements PiService.Listene
             if (cb != null) cb.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(resultCode, data));
             return;
         }
+        if (requestCode == REQ_PICK_ATTACH) {
+            if (resultCode != RESULT_OK || data == null) return;
+            final java.util.ArrayList<Uri> uris = new java.util.ArrayList<Uri>();
+            try {
+                if (data.getClipData() != null) {
+                    int n = data.getClipData().getItemCount();
+                    for (int i = 0; i < n; i++) uris.add(data.getClipData().getItemAt(i).getUri());
+                } else if (data.getData() != null) {
+                    uris.add(data.getData());
+                }
+            } catch (Throwable ignored) { }
+            if (uris.isEmpty()) return;
+            new Thread(new Runnable() {
+                @Override public void run() {
+                    StringWriter sw = new StringWriter();
+                    try {
+                        JsonWriter w = new JsonWriter(sw);
+                        w.beginArray();
+                        long total = 0;
+                        for (Uri u : uris) {
+                            String name = "attachment";
+                            String mime = null;
+                            long size = 0;
+                            try {
+                                mime = getContentResolver().getType(u);
+                                android.database.Cursor c = getContentResolver().query(u,
+                                        new String[]{android.provider.OpenableColumns.DISPLAY_NAME,
+                                                android.provider.OpenableColumns.SIZE}, null, null, null);
+                                if (c != null) {
+                                    if (c.moveToFirst()) {
+                                        int ni = c.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME);
+                                        int si = c.getColumnIndex(android.provider.OpenableColumns.SIZE);
+                                        if (ni >= 0) name = c.getString(ni);
+                                        if (si >= 0 && !c.isNull(si)) size = c.getLong(si);
+                                    }
+                                    c.close();
+                                }
+                            } catch (Throwable ignored) { }
+                            if (size > 20L * 1024 * 1024 || total > 40L * 1024 * 1024) continue;
+                            java.io.InputStream in = null;
+                            java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
+                            try {
+                                in = getContentResolver().openInputStream(u);
+                                if (in == null) continue;
+                                byte[] buf = new byte[8192];
+                                int n;
+                                while ((n = in.read(buf)) > 0) {
+                                    bo.write(buf, 0, n);
+                                    if (bo.size() > 20 * 1024 * 1024) break;
+                                }
+                            } finally {
+                                try { if (in != null) in.close(); } catch (Throwable ignored) { }
+                            }
+                            byte[] bytes = bo.toByteArray();
+                            // Keep evaluateJavascript payloads sane: phone photos are
+                            // often 5-10 MB, which becomes a 30 MB base64 string.
+                            if (mime != null && mime.startsWith("image/") && bytes.length > 1200 * 1024) {
+                                try {
+                                    android.graphics.Bitmap bm = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.length);
+                                    if (bm != null) {
+                                        int longest = Math.max(bm.getWidth(), bm.getHeight());
+                                        float sc = longest > 1600 ? 1600f / longest : 1f;
+                                        if (sc < 1f) {
+                                            android.graphics.Bitmap small = android.graphics.Bitmap.createScaledBitmap(bm,
+                                                    Math.max(1, Math.round(bm.getWidth() * sc)),
+                                                    Math.max(1, Math.round(bm.getHeight() * sc)), true);
+                                            if (small != bm) bm.recycle();
+                                            bm = small;
+                                        }
+                                        java.io.ByteArrayOutputStream jb = new java.io.ByteArrayOutputStream();
+                                        bm.compress(android.graphics.Bitmap.CompressFormat.JPEG, 85, jb);
+                                        bm.recycle();
+                                        bytes = jb.toByteArray();
+                                        mime = "image/jpeg";
+                                    }
+                                } catch (Throwable ignored) { }
+                            }
+                            total += bytes.length;
+                            w.beginObject();
+                            w.name("name").value(name == null ? "attachment" : name);
+                            w.name("mime").value(mime == null ? "application/octet-stream" : mime);
+                            w.name("size").value(bytes.length);
+                            w.name("data").value(Base64.encodeToString(bytes, Base64.NO_WRAP));
+                            w.endObject();
+                        }
+                        w.endArray();
+                        w.close();
+                        final String b64 = Base64.encodeToString(sw.toString().getBytes("UTF-8"), Base64.NO_WRAP);
+                        runOnUiThread(new Runnable() {
+                            @Override public void run() {
+                                js("window.piPickedFiles && window.piPickedFiles('" + b64 + "')");
+                            }
+                        });
+                    } catch (Throwable t) {
+                        d("pickAttachment failed: " + t);
+                    }
+                }
+            }, "pi-pick-attach").start();
+            return;
+        }
         if (requestCode == REQ_CAMERA) {
             if (resultCode == RESULT_OK && data != null) {
                 Object o = data.getExtras() == null ? null : data.getExtras().get("data");
@@ -479,12 +620,9 @@ public class MainActivity extends ComponentActivity implements PiService.Listene
         if (service != null) {
             service.setListener(null);
         }
-        if (!pageReady) {
-            try {
-                stopService(new Intent(this, PiService.class));
-            } catch (Throwable ignored) {
-            }
-        }
+        // Never stop the service because the Activity is being recreated
+        // (rotation, cold start, OEM reclaim): RPC sessions may still be booting.
+        // PiService stops itself once every session and slot is idle.
         if (bound) {
             try {
                 unbindService(conn);
@@ -498,9 +636,57 @@ public class MainActivity extends ComponentActivity implements PiService.Listene
         super.onDestroy();
     }
 
+    private int lastSafeTop = 0, lastSafeBottom = 0, lastIme = 0;
+
+    // Immersive full screen: the page owns the whole display; a swipe from an
+    // edge brings the transient system bars back.
+    private void applyImmersive() {
+        // Immersive, not "hidden bars": the status/gesture bars stay visible,
+        // transparent, and the page paints edge-to-edge behind them.
+        try {
+            if (Build.VERSION.SDK_INT >= 30) {
+                android.view.WindowInsetsController c = getWindow().getInsetsController();
+                if (c != null) {
+                    c.show(android.view.WindowInsets.Type.statusBars()
+                            | android.view.WindowInsets.Type.navigationBars());
+                    int mask = android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+                            | android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+                    c.setSystemBarsAppearance(themeLight ? mask : 0, mask);
+                }
+            } else {
+                int flags = View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                        | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                        | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION;
+                if (themeLight) flags |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+                getWindow().getDecorView().setSystemUiVisibility(flags);
+            }
+            if (Build.VERSION.SDK_INT >= 29) {
+                getWindow().setNavigationBarContrastEnforced(false);
+            }
+        } catch (Throwable ignored) { }
+    }
+
+    @Override
+    public void onConfigurationChanged(android.content.res.Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        applyImmersive();
+        if (pageReady) {
+            js("window.piSystemThemeChanged && window.piSystemThemeChanged()");
+        }
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus) applyImmersive();
+    }
+
     @Override
     protected void onResume() {
         super.onResume();
+        applyImmersive();
+        PiService.appForeground = true;
+        try { if (web != null) web.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false); } catch (Throwable ignored) { }
         if (service != null) {
             service.wake();
         }
@@ -508,6 +694,15 @@ public class MainActivity extends ComponentActivity implements PiService.Listene
             js("window.piFit()");
             js("window.piOnResume && window.piOnResume()");
         }
+    }
+
+    @Override
+    protected void onPause() {
+        PiService.appForeground = false;
+        // Keep JS timers alive (background RPC events still need to be parsed),
+        // but let the system demote the renderer while we are not visible.
+        try { if (web != null) web.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_BOUND, true); } catch (Throwable ignored) { }
+        super.onPause();
     }
 
     public void nativeTab(final int index) {
@@ -534,6 +729,80 @@ public class MainActivity extends ComponentActivity implements PiService.Listene
                 if (dock != null) dock.setVisible(visible);
             }
         });
+    }
+
+    void nativeDockVisibleNow(final boolean visible) {
+        runOnUiThread(new Runnable() {
+            @Override public void run() {
+                if (dock != null) dock.setVisibleNow(visible);
+            }
+        });
+    }
+
+    /**
+     * Older custom-provider entries were written without `reasoning`, so Pi
+     * clamped every thinking level to "off". Add the flag and a level map once;
+     * the user can still switch thinking off per turn.
+     */
+    @SuppressWarnings("unchecked")
+    private void ensureModelReasoning() {
+        try {
+            File f = new File(getFilesDir(), "home/.pi/agent/models.json");
+            if (!f.isFile() || f.length() <= 2 || f.length() > 4L * 1024 * 1024) return;
+            Object parsed;
+            JsonReader r = new JsonReader(new InputStreamReader(new FileInputStream(f), "UTF-8"));
+            try { parsed = readJson(r); } finally { r.close(); }
+            if (!(parsed instanceof Map)) return;
+            Map<String, Object> root = (Map<String, Object>) parsed;
+            Object pobj = root.get("providers");
+            if (!(pobj instanceof Map)) return;
+            boolean changed = false;
+            for (Object pv : ((Map<?, ?>) pobj).values()) {
+                if (!(pv instanceof Map)) continue;
+                Object mobj = ((Map<?, ?>) pv).get("models");
+                if (!(mobj instanceof java.util.List)) continue;
+                for (Object mv : (java.util.List<?>) mobj) {
+                    if (!(mv instanceof Map)) continue;
+                    Map<String, Object> m = (Map<String, Object>) mv;
+                    if (!(m.get("reasoning") instanceof Boolean)) {
+                        m.put("reasoning", true);
+                        changed = true;
+                    }
+                    if (!(m.get("thinkingLevelMap") instanceof Map)) {
+                        Map<String, Object> tm = new LinkedHashMap<String, Object>();
+                        tm.put("off", "none");
+                        tm.put("minimal", "minimal");
+                        tm.put("low", "low");
+                        tm.put("medium", "medium");
+                        tm.put("high", "high");
+                        tm.put("xhigh", "xhigh");
+                        tm.put("max", "max");
+                        m.put("thinkingLevelMap", tm);
+                        changed = true;
+                    }
+                }
+            }
+            if (!changed) return;
+            File tmp = new File(f.getParentFile(), "models.json.tmp");
+            JsonWriter w = new JsonWriter(new OutputStreamWriter(new FileOutputStream(tmp), "UTF-8"));
+            w.setIndent("  ");
+            try { writeJson(w, root); } finally { w.close(); }
+            if (!tmp.renameTo(f)) {
+                FileInputStream in = new FileInputStream(tmp);
+                FileOutputStream out = new FileOutputStream(f);
+                try {
+                    byte[] buf = new byte[8192];
+                    int n;
+                    while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+                } finally {
+                    in.close();
+                    out.close();
+                }
+                tmp.delete();
+            }
+        } catch (Throwable t) {
+            d("model reasoning migration failed: " + t);
+        }
     }
 
     private void installCrashCatcher() {
@@ -770,10 +1039,10 @@ public class MainActivity extends ComponentActivity implements PiService.Listene
         LOG_EXEC.execute(new Runnable() {
             @Override public void run() {
                 try {
-                    File dir = new File(getFilesDir(), "home");
+                    File dir = new File(getFilesDir(), "logs");
                     if (!dir.isDirectory()) dir.mkdirs();
                     File f = new File(dir, "pi-ui.log");
-                    if (f.length() > 2L * 1024 * 1024) f.delete();
+                    if (f.length() > 512L * 1024L) f.delete();
                     FileOutputStream out = new FileOutputStream(f, true);
                     try { out.write(line.getBytes("UTF-8")); } finally { out.close(); }
                 } catch (Throwable ignored) {
@@ -786,9 +1055,8 @@ public class MainActivity extends ComponentActivity implements PiService.Listene
                 diag.delete(0, diag.length() - 12000);
             }
         }
-        if (pageLoaded) {
-            js("window.piLog && window.piLog(" + quote(s) + ")");
-        }
+        // No per-line evaluateJavascript: the old window.piLog call had no
+        // handler and forced a WebView round-trip for every diagnostic line.
     }
 
     private static Object readJson(JsonReader r) throws IOException {
@@ -865,6 +1133,10 @@ public class MainActivity extends ComponentActivity implements PiService.Listene
 
     private void openExternalUrl(String url) {
         try {
+            // Only hand real web/mail links to the system. A page or an
+            // extension could otherwise fire intent://, market://, tel: …
+            String low = url == null ? "" : url.trim().toLowerCase(java.util.Locale.US);
+            if (!(low.startsWith("http://") || low.startsWith("https://") || low.startsWith("mailto:"))) return;
             Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
             i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             startActivity(i);
@@ -935,6 +1207,9 @@ public class MainActivity extends ComponentActivity implements PiService.Listene
         public void dockVisible(final boolean visible) { nativeDockVisible(visible); }
 
         @JavascriptInterface
+        public void dockVisibleNow(final boolean visible) { nativeDockVisibleNow(visible); }
+
+        @JavascriptInterface
         public void dockRefresh() {
             runOnUiThread(new Runnable() {
                 @Override public void run() {
@@ -976,6 +1251,34 @@ public class MainActivity extends ComponentActivity implements PiService.Listene
                 @Override public void run() {
                     if (dock != null) dock.setThemeDark(dark);
                     if (composer != null) composer.setThemeDark(dark);
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void setDefaultModel(final String provider, final String modelId) {
+            getSharedPreferences("pi_settings", MODE_PRIVATE).edit()
+                    .putString("default_provider", provider == null ? "" : provider.trim())
+                    .putString("default_model", modelId == null ? "" : modelId.trim())
+                    .apply();
+        }
+
+        @JavascriptInterface
+        public void setDockAccent(final String color) {
+            final int accent;
+            try {
+                String s = color == null ? "" : color.trim().replace("#", "");
+                // CSS writes #RRGGBBAA; Android wants #AARRGGBB.
+                if (s.length() == 8) s = s.substring(6, 8) + s.substring(0, 6);
+                else if (s.length() == 6) s = "FF" + s;
+                if (s.length() != 8) return;
+                accent = (int) Long.parseLong(s, 16);
+            } catch (Throwable t) {
+                return;
+            }
+            runOnUiThread(new Runnable() {
+                @Override public void run() {
+                    if (dock != null) dock.setAccentColor(accent);
                 }
             });
         }
@@ -1234,6 +1537,7 @@ public class MainActivity extends ComponentActivity implements PiService.Listene
                 while ((line = br.readLine()) != null && lines++ < 600 && chars < 262144) {
                     chars += line.length();
                     int rm = line.indexOf("\"role\":\"user\"");
+                    if (rm < 0) rm = line.indexOf("\"role\": \"user\"");
                     if (rm < 0) continue;
                     int ti = line.indexOf("\"text\":\"", rm);
                     if (ti < 0) ti = line.indexOf("\"content\":\"", rm);
@@ -1272,9 +1576,9 @@ public class MainActivity extends ComponentActivity implements PiService.Listene
         public String listSessions() {
             try {
                 File dir = new File(getFilesDir(), "home/.pi/chat-sessions");
-                File[] files = dir.listFiles();
-                if (files == null) return "[]";
-                Arrays.sort(files, new Comparator<File>() {
+                java.util.List<File> files = new java.util.ArrayList<File>();
+                collectSessionFiles(dir, files, 1);
+                java.util.Collections.sort(files, new Comparator<File>() {
                     @Override
                     public int compare(File a, File b) {
                         return Long.compare(b.lastModified(), a.lastModified());
@@ -1314,9 +1618,13 @@ public class MainActivity extends ComponentActivity implements PiService.Listene
                         java.text.SimpleDateFormat fmt = new java.text.SimpleDateFormat("MM-dd HH:mm");
                         label = "新会话 · " + fmt.format(new java.util.Date(f.lastModified()));
                     }
+                    int slot = sessionSlot(f, dir);
+                    // Keep the label identical to the top slot chip. The slot
+                    // number travels separately so the drawer can badge it.
                     w.beginObject();
                     w.name("path").value(f.getAbsolutePath());
                     w.name("name").value(label);
+                    w.name("slot").value(slot);
                     w.name("time").value(f.lastModified());
                     w.name("size").value(f.length());
                     w.endObject();
@@ -1395,11 +1703,48 @@ public class MainActivity extends ComponentActivity implements PiService.Listene
                     return "{\"ok\":false,\"error\":\"路径不在会话目录里\"}";
                 }
                 if (!f.delete()) return "{\"ok\":false,\"error\":\"删除失败\"}";
+                // Pi keeps sidecar artifacts next to the .jsonl under the same
+                // basename; deleting only the file left those directories forever.
+                String base = f.getName();
+                if (base.endsWith(".jsonl")) base = base.substring(0, base.length() - 6);
+                File side = new File(f.getParentFile(), base);
+                if (side.isDirectory()) deleteTree(side);
                 getSharedPreferences("pi_session_names", MODE_PRIVATE).edit().remove(f.getAbsolutePath()).apply();
                 return "{\"ok\":true}";
             } catch (Throwable t) {
                 return "{\"ok\":false,\"error\":\"删除失败\"}";
             }
+        }
+
+        private static void collectSessionFiles(File dir, java.util.List<File> out, int depth) {
+            File[] fs = dir.listFiles();
+            if (fs == null) return;
+            for (File f : fs) {
+                if (f.isFile() && f.getName().endsWith(".jsonl")) out.add(f);
+                else if (f.isDirectory() && depth > 0 && !f.getName().startsWith(".")) {
+                    collectSessionFiles(f, out, depth - 1);
+                }
+            }
+        }
+
+        private static int sessionSlot(File f, File root) {
+            try {
+                String parent = f.getParentFile().getName();
+                if (parent.startsWith("parallel-")) {
+                    return Integer.parseInt(parent.substring("parallel-".length()));
+                }
+            } catch (Throwable ignored) {
+            }
+            return 0;
+        }
+
+        private static void deleteTree(File f) {
+            if (f == null || !f.exists()) return;
+            if (f.isDirectory()) {
+                File[] kids = f.listFiles();
+                if (kids != null) for (File k : kids) deleteTree(k);
+            }
+            f.delete();
         }
 
         private File workspaceRoot() {
@@ -1478,6 +1823,45 @@ public class MainActivity extends ComponentActivity implements PiService.Listene
                 return sw.toString();
             } catch (Throwable t) {
                 return "[]";
+            }
+        }
+
+        @JavascriptInterface
+        public String imageThumb(final String rel, final int maxPx) {
+            try {
+                File f = safeWorkspaceFile(rel);
+                if (f == null || !f.isFile()) return fileError("文件不存在");
+                int max = Math.max(64, Math.min(maxPx <= 0 ? 360 : maxPx, 1024));
+                android.graphics.BitmapFactory.Options bounds = new android.graphics.BitmapFactory.Options();
+                bounds.inJustDecodeBounds = true;
+                android.graphics.BitmapFactory.decodeFile(f.getAbsolutePath(), bounds);
+                if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return fileError("不是图片");
+                int sample = 1;
+                while (bounds.outWidth / (sample * 2) >= max && bounds.outHeight / (sample * 2) >= max) sample *= 2;
+                android.graphics.BitmapFactory.Options opts = new android.graphics.BitmapFactory.Options();
+                opts.inSampleSize = sample;
+                android.graphics.Bitmap src = android.graphics.BitmapFactory.decodeFile(f.getAbsolutePath(), opts);
+                if (src == null) return fileError("解码失败");
+                float scale = Math.min(1f, (float) max / Math.max(src.getWidth(), src.getHeight()));
+                int w = Math.max(1, Math.round(src.getWidth() * scale));
+                int h = Math.max(1, Math.round(src.getHeight() * scale));
+                android.graphics.Bitmap out = android.graphics.Bitmap.createScaledBitmap(src, w, h, true);
+                if (out != src) src.recycle();
+                java.io.ByteArrayOutputStream bout = new java.io.ByteArrayOutputStream();
+                out.compress(android.graphics.Bitmap.CompressFormat.JPEG, 82, bout);
+                out.recycle();
+                StringWriter sw = new StringWriter();
+                JsonWriter wj = new JsonWriter(sw);
+                wj.beginObject();
+                wj.name("ok").value(true);
+                wj.name("mime").value("image/jpeg");
+                wj.name("width").value(w);
+                wj.name("height").value(h);
+                wj.name("data").value(Base64.encodeToString(bout.toByteArray(), Base64.NO_WRAP));
+                wj.endObject(); wj.close();
+                return sw.toString();
+            } catch (Throwable t) {
+                return fileError("缩略图失败：" + t.getMessage());
             }
         }
 
@@ -1694,6 +2078,18 @@ public class MainActivity extends ComponentActivity implements PiService.Listene
                     m.put("id", mid);
                     m.put("name", mid);
                     if (contextWindow > 0) m.put("contextWindow", contextWindow);
+                    // Custom endpoints were silently clamped to "off" because Pi
+                    // only offers thinking levels for models marked reasoning.
+                    m.put("reasoning", true);
+                    Map<String, Object> tmap = new LinkedHashMap<String, Object>();
+                    tmap.put("off", "none");
+                    tmap.put("minimal", "minimal");
+                    tmap.put("low", "low");
+                    tmap.put("medium", "medium");
+                    tmap.put("high", "high");
+                    tmap.put("xhigh", "xhigh");
+                    tmap.put("max", "max");
+                    m.put("thinkingLevelMap", tmap);
                     models.add(m);
                 }
                 prov.put("models", models);
@@ -1880,6 +2276,26 @@ public class MainActivity extends ComponentActivity implements PiService.Listene
             });
         }
 
+        // A native picker that returns the bytes to JS. The WebView <input type=file>
+// path depends on onShowFileChooser and silently does nothing on some ROMs;
+// this works everywhere and lets the composer show image thumbnails.
+        @JavascriptInterface
+        public void pickAttachment() {
+            runOnUiThread(new Runnable() {
+                @Override public void run() {
+                    try {
+                        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                        i.addCategory(Intent.CATEGORY_OPENABLE);
+                        i.setType("*/*");
+                        i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+                        startActivityForResult(i, REQ_PICK_ATTACH);
+                    } catch (Throwable t) {
+                        toast("打不开文件选择器：" + t.getMessage());
+                    }
+                }
+            });
+        }
+
         @JavascriptInterface
         public void takePhoto() {
             runOnUiThread(new Runnable() {
@@ -1901,7 +2317,8 @@ public class MainActivity extends ComponentActivity implements PiService.Listene
                 StringWriter sw = new StringWriter();
                 JsonWriter w = new JsonWriter(sw);
                 w.beginObject();
-                for (String k : new String[]{"approve_tools", "approve_bash", "approve_edit", "approve_write",
+                for (String k : new String[]{"approve_tools", "approve_deny", "approve_bash", "approve_edit", "approve_write",
+                        "deny_bash", "deny_edit", "deny_write", "deny_read", "subagent_mode",
                         "tool_bash", "tool_read", "tool_edit", "tool_write", "skills", "mcp", "extensions"}) {
                     w.name(k).value(p.getBoolean(k, true));
                 }
@@ -1919,7 +2336,7 @@ public class MainActivity extends ComponentActivity implements PiService.Listene
         }
 
         @JavascriptInterface
-        public void setPiPref(final String key, final String value) {
+        public boolean setPiPref(final String key, final String value) {
             android.content.SharedPreferences.Editor e = getSharedPreferences("pi_settings", MODE_PRIVATE).edit();
             if ("think_default".equals(key)) {
                 String v = value == null ? "" : value.trim();
@@ -1930,10 +2347,18 @@ public class MainActivity extends ComponentActivity implements PiService.Listene
                 if (n < 1) n = 1;
                 if (n > PiService.MAX_SLOTS) n = PiService.MAX_SLOTS;
                 e.putInt(key, n);
-            } else if (key != null && key.matches("(approve|tool)_(tools|bash|edit|write|read)|skills|mcp|extensions")) {
-                e.putBoolean(key, "1".equals(value) || "true".equalsIgnoreCase(value));
+            } else if (key != null && key.matches("(approve|tool|deny)_(tools|bash|edit|write|read|deny)|skills|mcp|extensions|subagent_mode")) {
+                String v = value == null ? "" : value.trim().toLowerCase(java.util.Locale.ROOT);
+                boolean b;
+                if ("1".equals(v) || "true".equals(v) || "on".equals(v) || "yes".equals(v)) b = true;
+                else if ("0".equals(v) || "false".equals(v) || "off".equals(v) || "no".equals(v)) b = false;
+                else return false;
+                e.putBoolean(key, b);
+            } else {
+                return false;
             }
             e.apply();
+            return true;
         }
 
         @JavascriptInterface
@@ -1942,12 +2367,20 @@ public class MainActivity extends ComponentActivity implements PiService.Listene
         }
 
         @JavascriptInterface
+        public boolean getPermissionDeny() {
+            return getSharedPreferences("pi_settings", MODE_PRIVATE).getBoolean("approve_deny", false);
+        }
+
+        @JavascriptInterface
         public void setSchedules(final String json) {
             try {
-                File dir = new File(getFilesDir(), "home");
+                // Keep the schedule outside HOME: the agent can write HOME, and a
+        // scheduled prompt there would be a persistence backdoor.
+                File dir = getFilesDir();
                 if (!dir.isDirectory()) dir.mkdirs();
-                File f = new File(dir, "pi-schedules.json");
-                File tmp = new File(dir, "pi-schedules.json.tmp");
+                File f = new File(dir, "schedules.json");
+                File tmp = new File(dir, "schedules.json.tmp");
+                File legacy = new File(new File(dir, "home"), "pi-schedules.json");
                 FileOutputStream out = new FileOutputStream(tmp);
                 try { out.write((json == null ? "[]" : json).getBytes("UTF-8")); } finally { out.close(); }
                 if (!tmp.renameTo(f)) {
@@ -1960,6 +2393,7 @@ public class MainActivity extends ComponentActivity implements PiService.Listene
                     } finally { in.close(); o2.close(); }
                     tmp.delete();
                 }
+                try { if (legacy.isFile()) legacy.delete(); } catch (Throwable ignored) { }
                 ScheduleReceiver.rescheduleAll(MainActivity.this);
             } catch (Throwable t) {
                 Log.e("PiDesktop", "setSchedules failed", t);
@@ -1977,12 +2411,14 @@ public class MainActivity extends ComponentActivity implements PiService.Listene
                 @Override
                 public void run() {
                     int bg = light ? 0xFFF2F3F5 : 0xFF111214;
+                    themeLight = light;
                     int fg = light ? 0xFF191A1C : 0xFFF2F3F5;
                     try {
                         lastBg = bg;
-                        getSharedPreferences("pi_ui", MODE_PRIVATE).edit().putInt("bg", bg).apply();
-                        getWindow().setStatusBarColor(bg);
-                        getWindow().setNavigationBarColor(bg);
+                        getSharedPreferences("pi_ui", MODE_PRIVATE).edit()
+                                .putInt("bg", bg).putBoolean("light", light).apply();
+                        getWindow().setStatusBarColor(Color.TRANSPARENT);
+                        getWindow().setNavigationBarColor(Color.TRANSPARENT);
                         // keep the WebView transparent so the native glass layers show through
                         if (web != null) web.setBackgroundColor(Color.TRANSPARENT);
                         if (pageBgView != null) pageBgView.setBackgroundColor(bg);
@@ -1994,6 +2430,7 @@ public class MainActivity extends ComponentActivity implements PiService.Listene
                         if (light) flags |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
                         else flags &= ~(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
                         getWindow().getDecorView().setSystemUiVisibility(flags);
+                        applyImmersive();
                     } catch (Throwable ignored) {
                     }
                 }
@@ -2084,9 +2521,9 @@ public class MainActivity extends ComponentActivity implements PiService.Listene
                 String q = query == null ? "" : query.trim().toLowerCase(Locale.ROOT);
                 if (q.length() < 2) return "[]";
                 File dir = new File(getFilesDir(), "home/.pi/chat-sessions");
-                File[] files = dir.listFiles();
-                if (files == null) return "[]";
-                Arrays.sort(files, new Comparator<File>() {
+                java.util.List<File> files = new java.util.ArrayList<File>();
+                collectSessionFiles(dir, files, 1);
+                java.util.Collections.sort(files, new Comparator<File>() {
                     @Override public int compare(File a, File b) { return Long.compare(b.lastModified(), a.lastModified()); }
                 });
                 StringWriter sw = new StringWriter();
@@ -2506,9 +2943,10 @@ public class MainActivity extends ComponentActivity implements PiService.Listene
         }
 
         private File piConfigFile(String name) {
-            // Only the editable text configs; never expose auth.json or API keys to page JS.
-            if (!"mcp.json".equals(name) && !"models.json".equals(name)
-                    && !"AGENTS.md".equals(name) && !"APPEND_SYSTEM.md".equals(name)) return null;
+            // Editable text configs only. models.json contains plaintext API keys
+            // and is never exposed to page JS; auth.json stays private as well.
+            if (!"mcp.json".equals(name) && !"AGENTS.md".equals(name)
+                    && !"APPEND_SYSTEM.md".equals(name)) return null;
             return new File(new File(getFilesDir(), "home/.pi/agent"), name);
         }
 

@@ -57,13 +57,20 @@ public class PiService extends Service implements RuntimeInstaller.Progress {
     private static final String CHANNEL = "pi.session";
     private static final int NOTIF_ID = 101;
 
+    /** Set by MainActivity; background replies still need a notification. */
+    public static volatile boolean appForeground = false;
+
     /** Parallel chat slots: each one is an independent Pi RPC process. */
-    public static final int MAX_SLOTS = 4;
+    public static final int MAX_SLOTS = 5;
 
     private final IBinder binder = new LocalBinder();
     private final Object lock = new Object();
     private final Object runtimeLock = new Object();
     private volatile Listener listener;
+    private final Object pendingLock = new Object();
+    @SuppressWarnings("unchecked")
+    private final java.util.ArrayDeque<String>[] pendingLines =
+            new java.util.ArrayDeque[MAX_SLOTS];
     private Session session;
     private final RpcSession[] rpcSlots = new RpcSession[MAX_SLOTS];
     private volatile boolean ttyShell;
@@ -80,6 +87,7 @@ public class PiService extends Service implements RuntimeInstaller.Progress {
     public void onCreate() {
         super.onCreate();
         CURRENT = this;
+        for (int i = 0; i < pendingLines.length; i++) pendingLines[i] = new java.util.ArrayDeque<String>();
         createChannel();
     }
 
@@ -138,6 +146,22 @@ public class PiService extends Service implements RuntimeInstaller.Progress {
             if (r != null) r.setListener(l);
         }
         if (a != null) a.setListener(l);
+        if (l != null) {
+            // Replay lines that arrived while the Activity was gone (rotation,
+            // WebView restart). Without this a turn resumed with missing text.
+            synchronized (pendingLock) {
+                for (int i = 0; i < pendingLines.length; i++) {
+                    java.util.ArrayDeque<String> q = pendingLines[i];
+                    while (q != null && !q.isEmpty()) {
+                        String line = q.poll();
+                        try {
+                            l.onRpcLine(i, Base64.encodeToString(line.getBytes("UTF-8"), Base64.NO_WRAP));
+                        } catch (Throwable ignored) {
+                        }
+                    }
+                }
+            }
+        }
     }
 
     public void ensureStarted(int cols, int rows) {
@@ -145,7 +169,7 @@ public class PiService extends Service implements RuntimeInstaller.Progress {
         cols = clampCols(cols);
         rows = clampRows(rows);
         stopAuthSession();
-        closeRpcSlots(takeAllRpc(), 1500);
+        // Opening the terminal must not kill running chat slots.
         Session s;
         synchronized (lock) {
             s = session;
@@ -176,14 +200,11 @@ public class PiService extends Service implements RuntimeInstaller.Progress {
         cols = clampCols(cols);
         rows = clampRows(rows);
         stopAuthSession();
-        RpcSession[] oldRpcs;
         Session old;
         synchronized (lock) {
-            oldRpcs = takeAllRpcLocked();
             old = session;
             session = null;
         }
-        closeRpcSlots(oldRpcs, 1000);
         if (old != null) { old.close(); old.join(1500); }
         try {
             startForeground(NOTIF_ID, buildNotification("Shell 正在启动…"));
@@ -312,8 +333,10 @@ public class PiService extends Service implements RuntimeInstaller.Progress {
         Session oldTty;
         RpcSession oldRpc;
         synchronized (lock) {
-            oldTty = session;
-            session = null;
+            // Only slot 0 shares the traditional TUI slot; starting parallel
+            // chat 2/3 must not kick the terminal the user is reading.
+            oldTty = (slot == 0) ? session : null;
+            if (slot == 0) session = null;
             oldRpc = rpcSlots[slot];
             rpcSlots[slot] = null;
         }
@@ -493,17 +516,66 @@ public class PiService extends Service implements RuntimeInstaller.Progress {
         catch (Throwable t) { return ""; }
     }
 
+    /**
+     * Extensions ship as APK assets so they can be updated without repacking
+     * the 120 MB runtime zip. Falls back to a runtime copy when one exists.
+     */
+    private File extensionAsset(String assetName, File usr, String fallbackRel) {
+        File target = new File(getFilesDir(), "home/" + assetName);
+        try {
+            File parent = target.getParentFile();
+            if (parent != null) parent.mkdirs();
+            java.io.InputStream in = getAssets().open(assetName);
+            FileOutputStream out = new FileOutputStream(target);
+            try {
+                byte[] buf = new byte[8192];
+                int n;
+                while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+            } finally {
+                try { in.close(); } catch (Throwable ignored) { }
+                try { out.close(); } catch (Throwable ignored) { }
+            }
+            if (target.isFile() && target.length() > 0) return target;
+        } catch (Throwable ignored) {
+        }
+        if (fallbackRel != null) {
+            File fallback = new File(usr, fallbackRel);
+            if (fallback.isFile()) return fallback;
+        }
+        return null;
+    }
+
+    private File permissionExtensionFile(File usr) {
+        return extensionAsset("pi-permission.js", usr, "share/pi/pi-permission.js");
+    }
+
+    private File subagentExtensionFile(File usr) {
+        return extensionAsset("pi-subagent.js", usr, null);
+    }
+
+    /** The user may already have the pi-subagents package installed; loading
+     *  our own copy then fails with a duplicate tool name and kills Pi. */
+    private boolean installedSubagentPackage() {
+        File f = new File(getFilesDir(), "home/.pi/agent/npm/node_modules/pi-subagents");
+        return f.isDirectory();
+    }
+
     private void addPiFlags(java.util.List<String> cmd) {
         boolean b = pref("tool_bash", true), r = pref("tool_read", true),
                 e = pref("tool_edit", true), w = pref("tool_write", true);
         if (!(b && r && e && w)) {
-            java.util.List<String> keep = new java.util.ArrayList<String>();
-            if (b) keep.add("bash");
-            if (r) keep.add("read");
-            if (e) keep.add("edit");
-            if (w) keep.add("write");
-            if (keep.isEmpty()) cmd.add("--no-tools");
-            else { cmd.add("--tools"); cmd.add(joinComma(keep)); }
+            // --tools with bare names REPLACES the whole tool set and hides
+            // extension/MCP tools (subagent, web_search, motus...). Remove only
+            // the disabled built-ins instead.
+            java.util.List<String> off = new java.util.ArrayList<String>();
+            if (!b) off.add("bash");
+            if (!r) off.add("read");
+            if (!e) off.add("edit");
+            if (!w) off.add("write");
+            if (!off.isEmpty()) {
+                cmd.add("--exclude-tools");
+                cmd.add(joinComma(off));
+            }
         }
         if (!pref("skills", true)) cmd.add("--no-skills");
         if (!pref("mcp", true)) cmd.add("--no-mcp");
@@ -512,6 +584,17 @@ public class PiService extends Service implements RuntimeInstaller.Progress {
         if ("off".equals(th) || "minimal".equals(th) || "low".equals(th) || "medium".equals(th) || "high".equals(th) || "xhigh".equals(th) || "max".equals(th)) {
             cmd.add("--thinking");
             cmd.add(th);
+        }
+        android.content.SharedPreferences ps = getSharedPreferences("pi_settings", MODE_PRIVATE);
+        String dm = ps.getString("default_model", "");
+        if (dm != null && dm.length() > 0 && dm.length() < 200) {
+            String dp = ps.getString("default_provider", "");
+            if (dp != null && dp.length() > 0 && dp.length() < 120) {
+                cmd.add("--provider");
+                cmd.add(dp);
+            }
+            cmd.add("--model");
+            cmd.add(dm);
         }
     }
 
@@ -548,9 +631,20 @@ public class PiService extends Service implements RuntimeInstaller.Progress {
                 "SSL_CERT_DIR=" + new File(usr, "etc/tls/certs").getAbsolutePath(),
                 "OPENSSL_MODULES=" + new File(usr, "lib/ossl-modules").getAbsolutePath(),
                 "PI_APPROVE_TOOLS=" + (!backgroundRun && pref("approve_tools", true) ? "1" : "0"),
+                "PI_APPROVE_DENY=" + ((backgroundRun || pref("approve_deny", false)) ? "1" : "0"),
                 "PI_APPROVE_BASH=" + (pref("approve_bash", true) ? "1" : "0"),
                 "PI_APPROVE_EDIT=" + (pref("approve_edit", true) ? "1" : "0"),
                 "PI_APPROVE_WRITE=" + (pref("approve_write", true) ? "1" : "0"),
+                "PI_DENY_BASH=" + (pref("deny_bash", false) ? "1" : "0"),
+                "PI_DENY_EDIT=" + (pref("deny_edit", false) ? "1" : "0"),
+                "PI_DENY_WRITE=" + (pref("deny_write", false) ? "1" : "0"),
+                "PI_DENY_READ=" + (pref("deny_read", false) ? "1" : "0"),
+                "PI_SUBAGENT_MODE=" + (pref("subagent_mode", true) ? "1" : "0"),
+                "GIT_CONFIG_SYSTEM=/dev/null",
+                "GIT_CONFIG_NOSYSTEM=1",
+                "PAGER=cat",
+                "GIT_PAGER=cat",
+                "NO_COLOR=1",
                 "PYTHONHOME=" + usr.getAbsolutePath(),
                 "PYTHONIOENCODING=utf-8",
                 "PYTHONDONTWRITEBYTECODE=1",
@@ -610,6 +704,12 @@ public class PiService extends Service implements RuntimeInstaller.Progress {
     private void postRpcLine(int slot, String line) {
         String type = jsonTopType(line);
         String extId = "extension_ui_request".equals(type) ? jsonTopId(line) : null;
+        // The WebView is frozen once the app is in the background, so a reply
+        // notification posted from JS never arrives. Emit exactly one native
+        // notification per settled turn instead.
+        if ("agent_settled".equals(type) && !appForeground) {
+            notifyReplyDone(slot, line.indexOf("\"aborted\":true") >= 0);
+        }
         // Nobody can see a confirmation when the UI is gone or a scheduled run is headless:
         // cancel it at once instead of letting the tool call sit for 120 s.
         if ("extension_ui_request".equals(type) && (listener == null || (backgroundRun && slot == 0))) {
@@ -633,6 +733,13 @@ public class PiService extends Service implements RuntimeInstaller.Progress {
             try {
                 l.onRpcLine(slot, Base64.encodeToString(line.getBytes("UTF-8"), Base64.NO_WRAP));
             } catch (Throwable ignored) {
+            }
+        } else if (line.length() < 200000) {
+            synchronized (pendingLock) {
+                java.util.ArrayDeque<String> q = pendingLines[slot];
+                if (q == null) q = pendingLines[slot] = new java.util.ArrayDeque<String>();
+                q.addLast(line);
+                while (q.size() > 240) q.pollFirst();
             }
         }
     }
@@ -669,18 +776,69 @@ public class PiService extends Service implements RuntimeInstaller.Progress {
         }}, "pi-scheduled-stop").start();
     }
 
-    private void postRpcLog(int slot, String line) {
+    private void notifyReplyDone(int slot, boolean aborted) {
         try {
-            File dir = new File(getFilesDir(), "home");
-            if (!dir.isDirectory()) dir.mkdirs();
-            File f = new File(dir, "pi-rpc.log");
-            if (f.length() > 2L * 1024 * 1024) f.delete();
-            FileOutputStream out = new FileOutputStream(f, true);
-            try {
-                out.write((new java.text.SimpleDateFormat("MM-dd HH:mm:ss").format(new java.util.Date()) + " " + line + "\n").getBytes("UTF-8"));
-            } finally {
-                out.close();
+            NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+            if (nm == null) return;
+            if (android.os.Build.VERSION.SDK_INT >= 26) {
+                NotificationChannel ch = new NotificationChannel(
+                        "pi_done", "Pi 回复完成", NotificationManager.IMPORTANCE_DEFAULT);
+                ch.setDescription("Pi 完成一次回复时提醒");
+                nm.createNotificationChannel(ch);
             }
+            Intent i = new Intent(this, MainActivity.class);
+            i.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            int flags = PendingIntent.FLAG_UPDATE_CURRENT;
+            if (android.os.Build.VERSION.SDK_INT >= 23) flags |= PendingIntent.FLAG_IMMUTABLE;
+            PendingIntent pi = PendingIntent.getActivity(this, 9000 + slot, i, flags);
+            Notification.Builder b = android.os.Build.VERSION.SDK_INT >= 26
+                    ? new Notification.Builder(this, "pi_done")
+                    : new Notification.Builder(this);
+            b.setSmallIcon(android.R.drawable.stat_notify_chat)
+                    .setContentTitle("Pi 回复完成")
+                    .setContentText("会话 " + (slot + 1) + (aborted ? " 已停止" : " 已经生成回复"))
+                    .setAutoCancel(true)
+                    .setContentIntent(pi);
+            nm.notify(9000 + slot, b.build());
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static final java.util.concurrent.ExecutorService RPC_LOG =
+            new java.util.concurrent.ThreadPoolExecutor(
+                    1, 1, 0L, java.util.concurrent.TimeUnit.MILLISECONDS,
+                    new java.util.concurrent.ArrayBlockingQueue<Runnable>(512),
+                    new java.util.concurrent.ThreadFactory() {
+                        @Override public Thread newThread(Runnable r) {
+                            Thread t = new Thread(r, "pi-rpc-log");
+                            t.setDaemon(true);
+                            return t;
+                        }
+                    },
+                    new java.util.concurrent.ThreadPoolExecutor.DiscardOldestPolicy());
+
+    private void postRpcLog(final int slot, final String line) {
+        // Never block the RPC reader on disk I/O; keep the log out of HOME so
+        // the agent cannot read or grow it unboundedly.
+        try {
+            RPC_LOG.execute(new Runnable() {
+                @Override public void run() {
+                    try {
+                        File dir = new File(getFilesDir(), "logs");
+                        if (!dir.isDirectory()) dir.mkdirs();
+                        File f = new File(dir, "pi-rpc.log");
+                        if (f.length() > 512L * 1024L) f.delete();
+                        FileOutputStream out = new FileOutputStream(f, true);
+                        try {
+                            out.write((new java.text.SimpleDateFormat("MM-dd HH:mm:ss")
+                                    .format(new java.util.Date()) + " " + line + "\n").getBytes("UTF-8"));
+                        } finally {
+                            out.close();
+                        }
+                    } catch (Throwable ignored) {
+                    }
+                }
+            });
         } catch (Throwable ignored) {
         }
         Listener l = listener;
@@ -903,7 +1061,7 @@ public class PiService extends Service implements RuntimeInstaller.Progress {
                 if (!node.isFile()) throw new IOException("缺少 node: " + node);
                 if (!cli.isFile()) throw new IOException("缺少 pi: " + cli);
 
-                File approveExt = new File(usr, "share/pi/pi-permission.js");
+                File approveExt = permissionExtensionFile(usr);
                 java.util.List<String> tuiCmd = new java.util.ArrayList<String>();
                 if (shell) {
                     tuiCmd.add(new File(usr, "bin/bash").getAbsolutePath());
@@ -911,9 +1069,18 @@ public class PiService extends Service implements RuntimeInstaller.Progress {
                 } else {
                     tuiCmd.add(node.getAbsolutePath());
                     tuiCmd.add(cli.getAbsolutePath());
-                    if (approveExt.isFile() && pref("extensions", true)) {
+                    // The approval gate must survive the third-party extensions
+                    // toggle; Pi still honours an explicit --extension path
+                    // together with --no-extensions.
+                    if (approveExt != null) {
                         tuiCmd.add("--extension");
                         tuiCmd.add(approveExt.getAbsolutePath());
+                    }
+                    File subExt = (pref("subagent_mode", true) && !installedSubagentPackage())
+                            ? subagentExtensionFile(usr) : null;
+                    if (subExt != null) {
+                        tuiCmd.add("--extension");
+                        tuiCmd.add(subExt.getAbsolutePath());
                     }
                     addPiFlags(tuiCmd);
                 }
@@ -979,10 +1146,14 @@ public class PiService extends Service implements RuntimeInstaller.Progress {
             if (!closed && !failed) {
                 postState("exited", String.valueOf(code));
             }
+            boolean last;
             synchronized (lock) {
                 if (session == this) session = null;
+                // A finished TUI/terminal must not take the parallel chat slots
+                // down with it.
+                last = rpcIdleLocked() && session == null && auth == null;
             }
-            if (!closed) {
+            if (!closed && last) {
                 try {
                     stopForeground(true);
                 } catch (Throwable ignored) {
@@ -1047,14 +1218,12 @@ public class PiService extends Service implements RuntimeInstaller.Progress {
             closed = true;
             int p = pid;
             if (p > 0) {
-                try {
-                    android.os.Process.sendSignal(p, 1);
-                } catch (Throwable ignored) {
-                }
-                try {
-                    android.os.Process.sendSignal(p, 15);
-                } catch (Throwable ignored) {
-                }
+                // pty.c puts the child in its own session, so -pid reaches the
+                // whole shell/node tree instead of leaving orphans.
+                try { android.os.Process.sendSignal(-p, 1); } catch (Throwable ignored) { }
+                try { android.os.Process.sendSignal(-p, 15); } catch (Throwable ignored) { }
+                try { android.os.Process.sendSignal(p, 1); } catch (Throwable ignored) { }
+                try { android.os.Process.sendSignal(p, 15); } catch (Throwable ignored) { }
             }
             closeIo();
         }
@@ -1069,6 +1238,7 @@ public class PiService extends Service implements RuntimeInstaller.Progress {
                 if (t.isAlive()) {
                     int p = pid;
                     if (p > 0) {
+                        try { android.os.Process.sendSignal(-p, 9); } catch (Throwable ignored) { }
                         try { android.os.Process.sendSignal(p, 9); } catch (Throwable ignored) { }
                     }
                     try { t.join(600); } catch (InterruptedException ignored) { }
@@ -1158,10 +1328,16 @@ public class PiService extends Service implements RuntimeInstaller.Progress {
                 rpcCmd.add("--continue");
                 rpcCmd.add("--session-dir");
                 rpcCmd.add(sessionDir.getAbsolutePath());
-                File approveExt = new File(usr, "share/pi/pi-permission.js");
-                if (approveExt.isFile() && pref("extensions", true)) {
+                File approveExt = permissionExtensionFile(usr);
+                if (approveExt != null) {
                     rpcCmd.add("--extension");
                     rpcCmd.add(approveExt.getAbsolutePath());
+                }
+                File subExt = (pref("subagent_mode", true) && !installedSubagentPackage())
+                        ? subagentExtensionFile(usr) : null;
+                if (subExt != null) {
+                    rpcCmd.add("--extension");
+                    rpcCmd.add(subExt.getAbsolutePath());
                 }
                 addPiFlags(rpcCmd);
                 ProcessBuilder pb = new ProcessBuilder(rpcCmd);
@@ -1270,7 +1446,49 @@ public class PiService extends Service implements RuntimeInstaller.Progress {
             }
             Process p = process;
             if (p != null) {
+                // ProcessBuilder does not create a process group, and Android's
+                // Process has no descendants(): walk /proc to reap node's
+                // bash/tool children before killing the node process itself.
+                int rootPid = pidOf(p);
+                final java.util.List<Integer> tree = new java.util.ArrayList<Integer>();
+                if (rootPid > 0) collectChildPids(rootPid, tree, 0);
+                for (int cp : tree) {
+                    try { android.os.Process.sendSignal(cp, 15); } catch (Throwable ignored) { }
+                }
                 try { p.destroy(); } catch (Throwable ignored) { }
+                new Thread(new Runnable() {
+                    @Override public void run() {
+                        try { Thread.sleep(500); } catch (InterruptedException ignored) { }
+                        for (int cp : tree) {
+                            try { android.os.Process.sendSignal(cp, 9); } catch (Throwable ignored) { }
+                        }
+                        try { p.destroyForcibly(); } catch (Throwable ignored) { }
+                    }
+                }, "pi-rpc-reap").start();
+            }
+        }
+
+        private void collectChildPids(int pid, java.util.List<Integer> out, int depth) {
+            if (pid <= 0 || depth > 8 || out.size() > 128) return;
+            try {
+                File f = new File("/proc/" + pid + "/task/" + pid + "/children");
+                if (!f.isFile()) return;
+                byte[] b = new byte[512];
+                FileInputStream in = new FileInputStream(f);
+                int n;
+                try { n = in.read(b); } finally { in.close(); }
+                if (n <= 0) return;
+                String s = new String(b, 0, n, "UTF-8").trim();
+                if (s.length() == 0) return;
+                for (String tok : s.split("\\s+")) {
+                    try {
+                        int cp = Integer.parseInt(tok);
+                        out.add(cp);
+                        collectChildPids(cp, out, depth + 1);
+                    } catch (Throwable ignored) {
+                    }
+                }
+            } catch (Throwable ignored) {
             }
         }
 
@@ -1414,14 +1632,12 @@ public class PiService extends Service implements RuntimeInstaller.Progress {
             closed = true;
             int p = pid;
             if (p > 0) {
-                try {
-                    android.os.Process.sendSignal(p, 1);
-                } catch (Throwable ignored) {
-                }
-                try {
-                    android.os.Process.sendSignal(p, 15);
-                } catch (Throwable ignored) {
-                }
+                // pty.c puts the child in its own session, so -pid reaches the
+                // whole shell/node tree instead of leaving orphans.
+                try { android.os.Process.sendSignal(-p, 1); } catch (Throwable ignored) { }
+                try { android.os.Process.sendSignal(-p, 15); } catch (Throwable ignored) { }
+                try { android.os.Process.sendSignal(p, 1); } catch (Throwable ignored) { }
+                try { android.os.Process.sendSignal(p, 15); } catch (Throwable ignored) { }
             }
             closeIo();
         }
@@ -1436,6 +1652,7 @@ public class PiService extends Service implements RuntimeInstaller.Progress {
                 if (t.isAlive()) {
                     int p = pid;
                     if (p > 0) {
+                        try { android.os.Process.sendSignal(-p, 9); } catch (Throwable ignored) { }
                         try { android.os.Process.sendSignal(p, 9); } catch (Throwable ignored) { }
                     }
                     try { t.join(600); } catch (InterruptedException ignored) { }

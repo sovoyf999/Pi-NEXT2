@@ -1,0 +1,49 @@
+/**
+ * Pi Desktop tool confirmation.
+ *
+ * 模式（环境变量，优先级从高到低）：
+ *   PI_APPROVE_DENY=1   → 拒绝所有工具调用（权限等级「全部拒绝」/ 后台定时任务）
+ *   PI_APPROVE_TOOLS=1  → 对副作用工具弹确认；PI_APPROVE_<TOOL>=0 的单个工具
+ *                         不询问（旧版「逐项确认 / 全部放行」开关的语义）
+ *   其余                → 不询问，直接放行（工具确认关闭）
+ *
+ * 未知工具名按拒绝处理（fail-closed）。
+ */
+export default function (pi) {
+  pi.on("tool_call", async (event, ctx) => {
+    const name = event && event.toolName;
+
+    if (process.env.PI_APPROVE_DENY === "1") {
+      return { block: true, reason: "权限等级为全部拒绝" };
+    }
+    if (!name) {
+      return { block: true, reason: "未知工具，已拒绝" };
+    }
+    // "安全放行" blocks the side-effecting tools but still allows read-only.
+    if (process.env["PI_DENY_" + String(name).toUpperCase()] === "1") {
+      return { block: true, reason: "该工具已被权限等级禁止" };
+    }
+    if (process.env.PI_APPROVE_TOOLS !== "1") return;
+    if (name === "read") return;
+
+    const perTool = process.env["PI_APPROVE_" + String(name).toUpperCase()];
+    if (perTool === "0") return;
+
+    const input = (event && event.input) || {};
+    let detail = "";
+    if (name === "bash") detail = String(input.command || "");
+    else if (name === "edit" || name === "write") detail = String(input.path || input.file_path || "");
+    else {
+      try { detail = JSON.stringify(input); } catch { detail = String(input); }
+    }
+
+    const ok = await ctx.ui.confirm(
+      "允许 Pi 使用「" + name + "」？",
+      String(detail).slice(0, 800),
+      { timeout: 120000 }
+    );
+    if (!ok) {
+      return { block: true, reason: "用户在 Pi Desktop 里拒绝了这次工具调用" };
+    }
+  });
+}

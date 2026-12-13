@@ -114,7 +114,11 @@ public class ScheduleReceiver extends BroadcastReceiver {
 
     private static List<Item> read(Context ctx) {
         List<Item> out = new ArrayList<Item>();
-        File f = new File(ctx.getFilesDir(), "home/pi-schedules.json");
+        File f = new File(ctx.getFilesDir(), "schedules.json");
+        if (!f.isFile()) {
+            // Pre-1.1.5 location; migrated on the next save.
+            f = new File(ctx.getFilesDir(), "home/pi-schedules.json");
+        }
         if (!f.isFile()) return out;
         JsonReader r = null;
         try {

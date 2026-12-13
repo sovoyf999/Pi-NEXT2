@@ -48,12 +48,12 @@ Pi Desktop 反过来——运行时、文件、会话、密钥全部在设备本
 **并行会话**
 - 同时运行 1–4 个独立任务，顶栏槽位切换；
 - 切走不会打断正在跑的那一轮，新对话自动落在空闲槽；
-- 可以开启多 Agent 模式，把同一句话同时派给多个会话对比结果。
+- 子代理模式默认开启：主 Agent 作为主理人，把任务拆给最多 3 个子代理并行执行，再汇总结果；可在设置里关闭。
 
 **本地工作区**
 - 文件浏览、预览、编辑、新建、分享；
 - 项目切换：不同子目录各自一套文件和终端；
-- 「产出」面板自动收集本轮写过的文件，一键打开预览。
+- 每条回复的复制/收藏按钮旁有「产出文件」，自动收集本轮写过的文件，一键打开预览。
 
 **终端**
 - 真正的 bash（PTY + xterm），以及 Pi 的 TUI 模式，可随时切换；
@@ -77,11 +77,12 @@ Pi Desktop 反过来——运行时、文件、会话、密钥全部在设备本
 ## 使用技巧
 
 - **长任务**：直接让它跑，切到别的会话或退出应用，完成后会收到通知。
-- **多个任务**：设置里把并行会话调到 2–4，用顶栏的「+」开新槽；每个槽有自己的会话历史。
+- **多个任务**：默认并行 2 个，可在设置里调到 1–4；用顶栏的「+」开新槽，每个槽有自己的会话历史。
+- **子代理**：让主 Agent 把调研、改代码、跑测试拆成 2–3 个独立子任务；它会用 `subagent` 工具并行执行，再把结果汇总给你。
 - **改代码**：先在项目里选好目录，让 agent 读取文件、提出修改，确认卡片里能看到具体命令和路径。
 - **省 token**：把压缩阈值调到 70–80%，长对话会自动摘要，不会一直吃满上下文。
 - **查历史**：抽屉里按今天 / 昨天 / 本周分组，搜索框可以搜标题；收藏按钮把重要回答钉住。
-- **装机必备**：Python、ffmpeg、git、rg、fd 都已经在本地，直接让 agent 用即可。
+- **装机必备**：Node/npm、Python/pip、ffmpeg、git、rg、fd 都已经在本地，agent 可以直接 `npm install` / `pip install`，不用另装运行时。
 
 ## 架构
 
@@ -100,9 +101,9 @@ pi-app/src/main
 
 ## 构建
 
-需要 JDK 21 与 Android SDK 37。仓库不包含体积约 120 MB 的本地运行时包
-`pi-app/src/main/assets/usr.zip`（内含 Node、Pi、bash、git、Python、ffmpeg 等），
-可直接从 [Releases](https://github.com/sovoyf999/pi-desktop/releases/latest) 的 APK 里取出：
+需要 JDK 21 与 Android SDK 37。仓库不包含体积约 131 MB 的本地运行时包
+`pi-app/src/main/assets/usr.zip`（内含 Node、Pi、npm/npx、bash、git、Python/pip、ffmpeg 等，
+解压后约 370 MB），可直接从 [Releases](https://github.com/sovoyf999/pi-desktop/releases/latest) 的 APK 里取出：
 
 ```sh
 unzip -p PiDesktop-*.apk assets/usr.zip > pi-app/src/main/assets/usr.zip
