@@ -424,6 +424,7 @@
         if (oldQ) oldQ.unshift(oldExt.ev);
       }
     }
+    hideSlashMenu();
     try { if (input && input.value) saveDraft(); } catch (e) {}
     try { clearTimeout(draftTimer); } catch (e) {}
     captureSlot(slots[activeSlot]);
@@ -808,6 +809,7 @@
   function setSendStop(stop) {
     var was = S.streaming;
     S.streaming = !!stop;
+    try { updateQueueHint(); } catch (e) {}
     if (!isVisibleSlot()) return;
     sendBtn.innerHTML = icon(stop ? 'stop' : 'arrow-up');
     sendBtn.classList.toggle('stop', !!stop);
@@ -1840,7 +1842,8 @@
   function refreshThinkSummary(view) {
     if (!view || !view.thinkCard) return;
     var s = view.thinkCard.querySelector('summary');
-    if (s) s.textContent = (view.thinkRounds || 0) > 1 ? ('思考 · ' + view.thinkRounds + ' 轮') : '思考';
+    if (s) s.innerHTML = (view.thinkRoundActive ? '<span class="think-spin"></span>' : '') +
+      ((view.thinkRounds || 0) > 1 ? ('思考 · ' + view.thinkRounds + ' 轮') : '思考');
   }
   function ensureThinkCard(view) {
     if (view.thinkCard && view.thinkCard.isConnected) return view.thinkCard;
@@ -2321,6 +2324,7 @@
         slots[slot].turnState = 'busy';
         renderSlotChips();
         try { syncDrawerRunningMarks(); } catch (e) {}
+        try { updateQueueHint(); } catch (e) {}
         setStatus('busy', '正在干活…');
         setSendStop(true);
         // The first prompt creates the session file; fetch its path so this
@@ -2337,6 +2341,10 @@
         // still arrive when the WebView is frozen in the background.
         if (slot === activeSlot) {
           slots[slot].turnState = 'idle';
+          if (!ev.aborted && !slots[slot].sawAssistant) {
+            addNotice('Pi 本轮没有返回内容。可能是接口报错、模型不可用或上下文过长，请检查接口与日志。');
+            setStatus('err', '没有回复');
+          }
           try { document.dispatchEvent(new CustomEvent('pi:assistant-done')); } catch (e) {}
         } else {
           slots[slot].turnState = 'done';
@@ -2344,6 +2352,7 @@
         renderSlotChips();
         try { syncDrawerRunningMarks(); } catch (e) {}
         setSendStop(false);
+        try { updateQueueHint(); } catch (e) {}
         try { if (slot === activeSlot) refreshChatImages(slots[slot].container); } catch (e) {}
         try { sendCmdTo(slot, 'get_state'); } catch (e) {}
         setTimeout(function () { syncSlotTitlesFromSessions(true); }, 350);
@@ -2356,7 +2365,10 @@
         if (slot === activeSlot) setTimeout(enforceThink, 260);
         break;
       case 'message_start':
-        if (ev.message && ev.message.role === 'assistant') startAssistant();
+        if (ev.message && ev.message.role === 'assistant') {
+          try { slots[slot].sawAssistant = true; } catch (e) {}
+          startAssistant();
+        }
         break;
       case 'message_update':
         handleMessageUpdate(ev);
@@ -5316,6 +5328,84 @@
     }
     try { bridge.copyText(md); toast('已复制，可粘贴分享'); } catch (e) { toast('分享失败'); }
   }
+var slashCache = { at: 0, prompts: [] };
+  function slashItems() {
+    var items = [
+      { cmd: '/compact', desc: '压缩上下文', run: function () { runPlusCommand('/compact'); } },
+      { cmd: '/context', desc: '查看上下文占用', run: function () { runPlusCommand('/context'); } },
+      { cmd: '/cost', desc: '查看花费', run: function () { runPlusCommand('/cost'); } },
+      { cmd: '/usage', desc: '用量统计', run: function () { runPlusCommand('/usage'); } },
+      { cmd: '/new', desc: '新建会话', run: function () { newSession(); } },
+      { cmd: '/model', desc: '选择模型与思考强度', run: function () { openSheet(); } },
+      { cmd: '/settings', desc: '打开设置', run: function () { openSettings(); } },
+      { cmd: '/files', desc: '浏览工作区文件', run: function () { openFiles(); } },
+      { cmd: '/outline', desc: '当前会话大纲', run: function () { openOutline(); } },
+      { cmd: '/notices', desc: '通知中心', run: function () { openNotices(); } },
+      { cmd: '/storage', desc: '存储与清理', run: function () { openStorage(); } },
+      { cmd: '/help', desc: '帮助与手势', run: function () { openHelp(); } }
+    ];
+    if (Date.now() - slashCache.at > 30000 && bridge && bridge.listPiExtensions) {
+      slashCache.at = Date.now();
+      try {
+        var d = JSON.parse(bridge.listPiExtensions() || '{}');
+        slashCache.prompts = Array.isArray(d.prompts) ? d.prompts : [];
+      } catch (e) { slashCache.prompts = []; }
+    }
+    slashCache.prompts.forEach(function (name) {
+      var cmd = '/' + String(name).replace(/\.md$/i, '');
+      items.push({ cmd: cmd, desc: '提示词模板' });
+    });
+    return items;
+  }
+  function hideSlashMenu() {
+    var box = $('slashMenu');
+    if (box) box.classList.add('hidden');
+  }
+  function chooseSlash(item, box) {
+    hideSlashMenu();
+    if (!item) return;
+    input.value = '';
+    autoGrow();
+    updateSendBtn();
+    if (item.run) { item.run(); return; }
+    input.value = item.cmd + ' ';
+    autoGrow();
+    updateSendBtn();
+    try { input.focus(); } catch (e) {}
+  }
+  function updateSlashMenu() {
+    var box = $('slashMenu');
+    if (!box || !input) return;
+    var v = String(input.value || '');
+    if (!v || v.charAt(0) !== '/' || v.indexOf(' ') >= 0) { box.classList.add('hidden'); return; }
+    var q = v.toLowerCase();
+    var arr = slashItems().filter(function (x) {
+      return x.cmd.toLowerCase().indexOf(q) === 0;
+    }).slice(0, 12);
+    if (!arr.length) { box.classList.add('hidden'); return; }
+    box.innerHTML = '';
+    arr.forEach(function (it) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'slash-item';
+      var c = document.createElement('b');
+      c.textContent = it.cmd;
+      var d = document.createElement('span');
+      d.textContent = it.desc;
+      b.appendChild(c); b.appendChild(d);
+      b.addEventListener('click', function () { chooseSlash(it, box); });
+      box.appendChild(b);
+    });
+    box.classList.remove('hidden');
+  }
+  function updateQueueHint() {
+    var b = $('queueMode');
+    if (!b) return;
+    var active = !!(S.streaming || S.turnOpen || (slots[activeSlot] && slots[activeSlot].turnState === 'busy'));
+    b.classList.toggle('hidden', !active);
+    if (active) b.textContent = currentSendMode() === 'followUp' ? '排队下一轮' : '插入当前轮';
+  }
+
   function runPlusCommand(cmd) {
     closePlus();
     if (cmd === '/config') { openSettings(); return; }
@@ -5341,6 +5431,14 @@
       addNotice('子代理：直接在对话里让 Pi 把任务分派给子代理即可；详细记录在 Pi 会话目录里。');
       return;
     }
+    if (cmd === '/new') { newSession(); return; }
+    if (cmd === '/model') { openSheet(); return; }
+    if (cmd === '/settings') { openSettings(); return; }
+    if (cmd === '/files') { openFiles(); return; }
+    if (cmd === '/help') { openHelp(); return; }
+    if (cmd === '/outline') { openOutline(); return; }
+    if (cmd === '/notices') { openNotices(); return; }
+    if (cmd === '/storage') { openStorage(); return; }
     sendCmd('prompt', { message: cmd });
   }
 
@@ -7029,6 +7127,7 @@
   }
 
   function submit() {
+    hideSlashMenu();
     var text = input.value.trim();
     var imgs = (S.images || []).slice();
     if (!text && !imgs.length) return;
@@ -7048,11 +7147,15 @@
     if (imgs.length) {
       extra.images = imgs.map(function (x) { return { type: 'image', data: x.data, mimeType: x.mimeType }; });
     }
+    if (S.streaming) {
+      toast(currentSendMode() === 'followUp' ? '已排队，本轮结束后发送' : '已插入当前轮');
+    }
     var promptSlot = renderSlot;
     var sentAt = Date.now();
     try {
       var sp = slots[promptSlot];
       sp.sawActivity = false;
+      sp.sawAssistant = false;
       sp.fresh = false;
       // Keep the full title; the chip ellipsizes with CSS and the drawer uses
       // the same text, so the two never disagree.
@@ -7241,6 +7344,12 @@
     $('voiceBtn').addEventListener('click', toggleVoice);
     var jumpBtn = $('jumpBottom');
     if (jumpBtn) jumpBtn.addEventListener('click', jumpToBottom);
+    var qm = $('queueMode');
+    if (qm) qm.addEventListener('click', function () {
+      applySendMode(currentSendMode() === 'followUp' ? 'steer' : 'followUp');
+      updateQueueHint();
+      toast(currentSendMode() === 'followUp' ? '发送后排队，本轮结束再执行' : '发送会插入当前轮');
+    });
     var hr = $('homeResume');
     if (hr) hr.addEventListener('click', function () {
       if (hr._session) switchSession(hr._session); else newSession();
@@ -7302,11 +7411,17 @@
     input.addEventListener('input', function () {
       autoGrow();
       updateSendBtn();
+      updateSlashMenu();
       if (draftTimer) clearTimeout(draftTimer);
       draftTimer = setTimeout(saveDraft, 250);
     });
     input.addEventListener('keydown', function (ev) {
       if (ev.key !== 'Enter' || ev.isComposing) return;
+      var slashBox = $('slashMenu');
+      if (slashBox && !slashBox.classList.contains('hidden')) {
+        var first = slashBox.querySelector('.slash-item');
+        if (first) { ev.preventDefault(); first.click(); return; }
+      }
       var wantsSend = enterSends() ? !ev.shiftKey : (ev.ctrlKey || ev.metaKey);
       if (!wantsSend) return; // let the textarea insert a newline
       ev.preventDefault();
@@ -7960,6 +8075,7 @@
     syncComposerPosition();
     syncChatPadding();
     setSendStop(false);
+    try { updateQueueHint(); } catch (e) {}
     try { bridge.ready(80, 24); } catch (e) { }
     try { window.piTakeShare(); } catch (e) {}
     if (showOnboarding) {

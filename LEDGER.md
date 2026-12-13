@@ -17,3 +17,7 @@
 | 11 | 文件页目录与文件混排，没有按目录优先、名称排序 | 已修复：目录优先 + 中文名称排序 | `node --check`；BUILD_OK |
 | 12 | 文件页没有面包屑，深层目录只能一层层返回 | 已修复：工作区/每一级目录都是可点击 crumb，目录优先排序 | `node --check`；BUILD_OK |
 | 13 | `refreshChatImages` 每个会话 settled 时重读全部 slot 的缩略图，并行时浪费 IO | 已修复：settled 只刷新 active slot，切槽时刷新目标槽 | `node --check`；BUILD_OK |
+| 14 | 思考卡只显示“思考 · N 轮”，看不出正在思考 | 已修复：思考进行中在 summary 加旋转图标 | jsdom：UI_CHECK_PASS |
+| 15 | 输入 `/` 没有命令候选 | 已修复：斜杠菜单，内置命令 + `~/.pi/agent/prompts` 模板，回车选第一项 | jsdom：SLASH_MENU open=true count=12 |
+| 16 | API/模型无返回时没有提示 | 已修复：本轮无 assistant 消息且未 abort 时提示“Pi 本轮没有返回内容”并置错误状态 | `node --check`；BUILD_OK |
+| 17 | 思考中发消息看不出是插入还是排队 | 已修复：输入卡内显示“插入当前轮/排队下一轮”，可点击切换，发送时 toast 确认 | jsdom：QUEUE_HINT text=插入当前轮 |
