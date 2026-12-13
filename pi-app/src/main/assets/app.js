@@ -779,8 +779,11 @@
     if (!chatScroll) return;
     chatScroll.addEventListener('scroll', function () {
       var st = chatScroll.scrollTop;
-      if (st < lastScrollTop - 2) followBottom = false;
-      else if (chatScroll.scrollHeight - st - chatScroll.clientHeight < 24) followBottom = true;
+      var dist = chatScroll.scrollHeight - st - chatScroll.clientHeight;
+      // A 2px jiggle used to pop the button. Only stop following after the
+      // reader has clearly moved away from the bottom.
+      if (dist < 80) followBottom = true;
+      else if (dist > 140 && st < lastScrollTop - 2) followBottom = false;
       lastScrollTop = st;
       updateJumpButton();
     }, { passive: true });
@@ -795,11 +798,13 @@
     el._follow = true;
     el._followLastTop = el.scrollTop || 0;
     el.addEventListener('scroll', function () {
-      var near = el.scrollHeight - el.scrollTop - el.clientHeight < 24;
-      if (near) el._follow = true;
-      else if (el.scrollTop < el._followLastTop - 2) el._follow = false;
+      var dist = el.scrollHeight - el.scrollTop - el.clientHeight;
+      if (dist < 24) el._follow = true;
+      else if (dist > 80 && el.scrollTop < el._followLastTop - 2) el._follow = false;
       el._followLastTop = el.scrollTop;
-      updateJumpButton();
+      var card = el.closest ? el.closest('.thinking') : null;
+      var jb = card && card.querySelector('.think-jump');
+      if (jb) jb.classList.toggle('hidden', el._follow !== false);
     }, { passive: true });
   }
   function followScrollEl(el) {
@@ -816,16 +821,14 @@
   function updateJumpButton() {
     var b = $('jumpBottom');
     if (!b) return;
-    b.classList.toggle('hidden', followBottom && !anyInnerAway());
+    b.classList.toggle('hidden', followBottom);
   }
   function jumpToBottom() {
+    // Chat-level only; the thinking window has its own arrow so the two never
+    // fight over what "回到底部" means.
     followBottom = true;
     scrollHeightSeen = 0;
     lastScrollTop = chatScroll ? chatScroll.scrollTop : 0;
-    Array.prototype.forEach.call(document.querySelectorAll('.think-body'), function (el) {
-      el._follow = true;
-      el.scrollTop = el.scrollHeight;
-    });
     scrollBottom(true);
     updateJumpButton();
   }
@@ -1695,12 +1698,23 @@
     if (view.thinkCard && view.thinkCard.isConnected) return view.thinkCard;
     var det = document.createElement('details');
     det.className = 'thinking';
-    det.innerHTML = '<summary>思考</summary><div class="think-body"></div>';
+    det.innerHTML = '<summary>思考</summary><div class="think-body"></div>' +
+      '<button type="button" class="think-jump hidden" aria-label="回到思考底部">↓</button>';
     det.open = false;
     view.body.appendChild(det);
     view.thinkCard = det;
     view.thinkBody = det.querySelector('.think-body');
     installScrollFollow(view.thinkBody);
+    var tj = det.querySelector('.think-jump');
+    if (tj) tj.addEventListener('click', function (e) {
+      e.preventDefault();
+      e.stopPropagation();
+      var box = view.thinkBody;
+      if (!box) return;
+      box._follow = true;
+      box.scrollTop = box.scrollHeight;
+      tj.classList.add('hidden');
+    });
     view.thinkRounds = 0;
     view.thinkRoundBody = null;
     view.thinkRoundEl = null;

@@ -4853,3 +4853,23 @@ body.no-motion *, body.no-motion *::before, body.no-motion *::after {
 }
 #jumpBottom.hidden { display: none !important; }
 #jumpBottom:active { transform: scale(.96); }
+
+/* jump controls: compact circles, never a wide bar over the text */
+#jumpBottom {
+  width: 38px; height: 38px; padding: 0;
+  border-radius: 50%; font-size: 18px; font-weight: 600;
+  right: 14px;
+  bottom: calc(var(--chat-pad, 220px) - 18px);
+  justify-content: center;
+}
+.thinking { position: relative; }
+.think-jump {
+  position: absolute; right: 10px; bottom: 8px;
+  width: 30px; height: 30px; padding: 0;
+  border-radius: 50%; border: .5px solid var(--line);
+  background: var(--bg3); color: var(--accent);
+  font-size: 15px; line-height: 1; z-index: 5;
+  display: grid; place-items: center;
+}
+.think-jump.hidden { display: none !important; }
+.thinking:not([open]) .think-jump { display: none !important; }
