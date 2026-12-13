@@ -21,3 +21,7 @@
 | 15 | 输入 `/` 没有命令候选 | 已修复：斜杠菜单，内置命令 + `~/.pi/agent/prompts` 模板，回车选第一项 | jsdom：SLASH_MENU open=true count=12 |
 | 16 | API/模型无返回时没有提示 | 已修复：本轮无 assistant 消息且未 abort 时提示“Pi 本轮没有返回内容”并置错误状态 | `node --check`；BUILD_OK |
 | 17 | 思考中发消息看不出是插入还是排队 | 已修复：输入卡内显示“插入当前轮/排队下一轮”，可点击切换，发送时 toast 确认 | jsdom：QUEUE_HINT text=插入当前轮 |
+| 18 | 输入 `/` 时菜单跑到屏幕顶部（键盘打开时 `--chat-pad` 不是视口偏移） | 已修复：菜单改为 composerWrap 内 absolute，锚在 `bottom:100%` | jsdom SLASH_MENU open；构建 OK |
+| 19 | 产出文件点击仍报“文件不存在”（相对路径/换项目后路径失效） | 已修复：新增 native `resolveFile`，依次尝试 raw、项目根、workspace、同名最新文件；预览/缩略图统一解析 | 编译 BUILD_OK |
+| 20 | 没有后台任务/子代理面板 | 已新增抽屉“任务”：按槽显示运行状态、当前工具、subagent 子任务；badge 显示运行数 | jsdom 无异常；构建 OK |
+| 21 | 性能只有代码优化，没有真机数据 | 已新增 rAF 帧监视：诊断页显示 fps、卡顿次数、最长帧，打开诊断时重置 | 诊断页代码路径 BUILD_OK |

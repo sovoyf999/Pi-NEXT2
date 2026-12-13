@@ -218,6 +218,7 @@
       <button class="dw-tool" id="drawerBookmarks"><svg class="icon"><use href="#i-bookmark"></use></svg><span>收藏</span></button>
       <button class="dw-tool" id="drawerOutline"><svg class="icon"><use href="#i-timeline"></use></svg><span>大纲</span></button>
       <button class="dw-tool" id="drawerNotices"><svg class="icon"><use href="#i-bell"></use></svg><span>通知</span><i class="dw-badge hidden" id="noticeBadge"></i></button>
+      <button class="dw-tool" id="drawerTasks"><svg class="icon"><use href="#i-bolt"></use></svg><span>任务</span><i class="dw-badge hidden" id="taskBadge"></i></button>
       <button class="dw-tool" id="drawerSettings"><svg class="icon"><use href="#i-sun"></use></svg><span>设置</span></button>
       <button class="dw-tool" id="drawerLogin"><svg class="icon"><use href="#i-key"></use></svg><span>登录</span></button>
       <button class="dw-tool" id="drawerAbout"><svg class="icon"><use href="#i-book"></use></svg><span>关于</span></button>
@@ -494,6 +495,16 @@
       </div>
       <div class="storage-note">工作区、会话、运行时和配置不会被清理。</div>
     </div>
+  </div>
+
+  <div id="taskScrim" class="hidden sheet-scrim"></div>
+  <div id="taskSheet" class="app-sheet hidden">
+    <div class="sheet-handle"></div>
+    <div class="sheet-head">
+      <div class="sheet-title">后台任务与子代理</div>
+      <button id="taskClose" class="icon-btn"><svg class="icon"><use href="#i-x"></use></svg></button>
+    </div>
+    <div id="taskList" class="task-list"></div>
   </div>
 
   <div id="helpScrim" class="hidden sheet-scrim"></div>

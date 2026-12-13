@@ -1983,6 +1983,49 @@ public class MainActivity extends ComponentActivity implements PiService.Listene
         }
 
         @JavascriptInterface
+        public String resolveFile(final String raw) {
+            try {
+                String p = raw == null ? "" : raw.trim();
+                if (p.startsWith("file://")) p = p.substring(7);
+                if (p.startsWith("~/")) p = p.substring(2);
+                File f = safeWorkspaceFile(p);
+                if (f != null && f.isFile()) return f.getCanonicalPath();
+                // A relative path may have been recorded against the project
+                // root while the file browser now points at another project.
+                f = safeWorkspaceFile(p.startsWith("./") ? p.substring(2) : p);
+                if (f != null && f.isFile()) return f.getCanonicalPath();
+                File ws = new File(getFilesDir(), "home/workspace");
+                f = safeWorkspaceFile(new File(ws, p).getAbsolutePath());
+                if (f != null && f.isFile()) return f.getCanonicalPath();
+                // Last resort: newest file with the same basename.
+                String base = new File(p).getName();
+                if (base.length() > 0) {
+                    java.util.List<File> found = new java.util.ArrayList<File>();
+                    findByName(ws, base, 0, 4, found);
+                    if (!found.isEmpty()) {
+                        java.util.Collections.sort(found, new java.util.Comparator<File>() {
+                            @Override public int compare(File a, File b) { return Long.compare(b.lastModified(), a.lastModified()); }
+                        });
+                        return found.get(0).getCanonicalPath();
+                    }
+                }
+                return "";
+            } catch (Throwable t) {
+                return "";
+            }
+        }
+
+        private static void findByName(File dir, String name, int depth, int maxDepth, java.util.List<File> out) {
+            if (dir == null || depth > maxDepth || out.size() > 200) return;
+            File[] kids = dir.listFiles();
+            if (kids == null) return;
+            for (File k : kids) {
+                if (k.isFile() && k.getName().equals(name)) out.add(k);
+                else if (k.isDirectory() && !k.getName().startsWith(".")) findByName(k, name, depth + 1, maxDepth, out);
+            }
+        }
+
+        @JavascriptInterface
         public String readFile(final String rel) {
             try {
                 File f = safeWorkspaceFile(rel);
