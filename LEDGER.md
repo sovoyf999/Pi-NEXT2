@@ -37,3 +37,4 @@
 | 31 | 新增会话不切过去且不会启动；会话标签按活跃时间重排导致位置乱跳；通知刷屏；TTS 长文静默失败；清理跟随符号链接 | 已修复：标签稳定按槽位排序并露出当前项，切换即启动 RPC；通知按文本 60s 合并并过滤已知噪声；TTS 按引擎上限分段；清理拒绝符号链接；用量去重顺序 | SLOT_CREATE count=4 active=新对话 started=[0,3]；BUILD SUCCESSFUL；APK SHA256 4c3d5242… |
 | 32 | TTS 长文超过引擎 4000 字静默失败；用量去重吞记录；存储统计后几类恒为 0；会话启动失败无重试 | 已修复：TTS 按 getMaxSpeechInputLength 分段并串行播报；去重移到确认 usage 后；存储每类独立时间预算；启动 10s 超时重试；新会话未启动时排队 pendingNew | 强制重编 BUILD SUCCESSFUL（50/50 任务）；APK SHA256 13857e93… |
 | 33 | 切换会话时同步解码全部缩略图，新增会话首次启动没有重试，通知仍在聊天里刷 | 已修复：缩略图延后 90ms 且只刷新最近 12 张；启动 10s 超时重试；通知合并与噪声过滤；任务卡去掉重模糊 | 强制全量 BUILD SUCCESSFUL 50/50；UI_CHECK_PASS；APK SHA256 ef4112b4… |
+| 34 | 历史通知仍保留大量重复；强调色圆点看不出当前选择 | 已修复：读取通知时合并同文本并丢弃会话切换噪声；强调色圆点显示选中环 | UI_CHECK_PASS ACCENT_INK；BUILD SUCCESSFUL 50/50；APK SHA256 720df2d1… |
