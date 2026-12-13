@@ -180,6 +180,9 @@ public class MainActivity extends ComponentActivity implements PiService.Listene
             // native surface behind it must start on the same side.
             boolean lastLight = uiPrefs.getBoolean("light", true);
             lastBg = uiPrefs.getInt("bg", lastLight ? 0xFFF2F3F5 : 0xFF111214);
+            // Bars and the native dock must start on the saved side too; waiting
+            // for the first JS setThemeChrome lets a white dock flash first.
+            themeLight = lastLight;
         } catch (Throwable ignored) { }
         getWindow().setBackgroundDrawable(new ColorDrawable(lastBg));
 

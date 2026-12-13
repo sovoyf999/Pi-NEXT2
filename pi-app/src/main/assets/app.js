@@ -126,6 +126,7 @@
       turnState: 'idle',
       turnStartedAt: 0,
       subagentRunId: null,
+      backgroundTasks: null,
       started: false,
       pendingUi: [],
       sawActivity: false,
@@ -473,6 +474,7 @@
     sl.currentTool = '';
     sl.subagentTasks = null;
     sl.subagentRunId = null;
+    sl.backgroundTasks = null;
     sl.turnStartedAt = 0;
     if (i === renderSlot) S.sessionFile = null;
     renderSlotChips();
@@ -1556,36 +1558,86 @@
     if (!chat.querySelector('.msg')) setEmptyVisible(true);
   }
 
-  function toolSummaryArg(name, args) {
-    if (!args) return '';
-    if (args.command) return String(args.command);
-    if (args.path) return String(args.path);
-    if (args.file_path) return String(args.file_path);
-    if (args.query) return String(args.query);
-    if (args.pattern) return String(args.pattern);
-    if (args.url) return String(args.url);
-    return '';
+  function cleanToolSummary(raw, max) {
+    var s = String(raw || '').replace(/\s+/g, ' ').trim();
+    // Commands launched by the async subagent plugin are prefixed with
+    // NAME="…json…" assignments. Never show that wall of JSON in a chip.
+    for (var i = 0; i < 8; i++) {
+      var m = s.match(/^[A-Za-z_][A-Za-z0-9_]*=(?:"[^"]*"|'[^']*'|\S+)\s+/);
+      if (!m) break;
+      s = s.slice(m[0].length);
+    }
+    s = s.replace(/PI_[A-Z0-9_]+:\s*/g, '');
+    var j = s.indexOf('{"');
+    if (j > 0) s = s.slice(0, j);
+    var k = s.indexOf('PI_SUBAGENT_ASYNC_JSON');
+    if (k > 0) s = s.slice(0, k);
+    return s.trim().slice(0, max || 88);
+  }
+  function isSubagentTool(name) {
+    return String(name || '').toLowerCase().indexOf('subagent') === 0;
+  }
+  function isBackgroundTool(name, args) {
+    var n = String(name || '').toLowerCase();
+    if (isSubagentTool(n)) return false;
+    if (/background|async|silent|detached|cron|schedule|task/.test(n)) return true;
+    // A shell command explicitly sent to the background is a silent task even
+    // though the tool is still called "bash".
+    if (/bash|shell|exec|command/.test(n) && args && args.command) {
+      return /(^|[;&|]\s*)(nohup|setsid|disown)\b|&\s*$/.test(String(args.command));
+    }
+    return false;
+  }
+  function groupKindFor(name, args) {
+    return isSubagentTool(name) ? 'subagent' : isBackgroundTool(name, args) ? 'background' : 'work';
   }
 
-  // One assistant message can run dozens of tools. Group them behind a single
-// "工作记录" row instead of printing a wall of cards; the row shows the latest
-// action and count while streaming, and expands on tap.
-  function toolGroupFor(host) {
+  function toolSummaryArg(name, args) {
+    if (!args) return '';
+    var raw = '';
+    if (Array.isArray(args.tasks) && args.tasks.length) raw = '共 ' + args.tasks.length + ' 个子任务';
+    else if (args.command) raw = String(args.command);
+    else if (args.path) raw = String(args.path);
+    else if (args.file_path) raw = String(args.file_path);
+    else if (args.query) raw = String(args.query);
+    else if (args.pattern) raw = String(args.pattern);
+    else if (args.url) raw = String(args.url);
+    else if (args.title) raw = String(args.title);
+    else if (args.prompt) raw = String(args.prompt);
+    return cleanToolSummary(raw, 88);
+  }
+
+  // One assistant message can run dozens of tools. Keep three visually
+  // separate streams the way the user reads them: ordinary work, sub-agents,
+  // and background jobs. Each collapses on its own.
+  function toolGroupFor(host, kind) {
     if (!host) return null;
-    var g = host._piToolGroup;
+    kind = kind === 'subagent' || kind === 'background' ? kind : 'work';
+    var key = kind === 'subagent' ? '_piSubagentGroup' : kind === 'background' ? '_piBgGroup' : '_piToolGroup';
+    var g = host[key];
     if (g && g.parentNode === host) return g;
+    var label = kind === 'subagent' ? '子代理' : kind === 'background' ? '后台任务' : '工作记录';
     g = document.createElement('div');
-    g.className = 'tool-group';
+    g.className = 'tool-group' + (kind === 'subagent' ? ' subagent-group' : kind === 'background' ? ' bg-group' : '');
+    g.dataset.kind = kind;
     g.innerHTML =
       '<button type="button" class="tg-head" aria-expanded="false">' +
         '<span class="tg-ico" aria-hidden="true"></span>' +
-        '<span class="tg-main"><b class="tg-title">工作记录</b><small class="tg-now">准备中…</small></span>' +
-        '<span class="tg-count">0 步</span>' +
+        '<span class="tg-main"><b class="tg-title">' + label + '</b><small class="tg-now">准备中…</small></span>' +
+        '<span class="tg-count">0 ' + (kind === 'subagent' ? '批' : '步') + '</span>' +
         '<span class="tg-chev" aria-hidden="true">›</span>' +
       '</button>' +
       '<div class="tool-group-body"></div>';
-    host.appendChild(g);
-    host._piToolGroup = g;
+    // Keep a stable reading order: work log, background jobs, sub-agents.
+    var rank = { work: 0, background: 1, subagent: 2 };
+    var before = null;
+    Array.prototype.forEach.call(host.children, function (ch) {
+      if (!ch.classList || !ch.classList.contains('tool-group')) return;
+      var r = rank[ch.dataset.kind || 'work'];
+      if (r !== undefined && r > rank[kind] && !before) before = ch;
+    });
+    host.insertBefore(g, before);
+    host[key] = g;
     var head = g.querySelector('.tg-head');
     head.addEventListener('click', function () {
       var open = g.classList.toggle('open');
@@ -1597,9 +1649,10 @@
   function refreshToolGroup(card) {
     var g = card && card.el ? card.el.closest('.tool-group') : null;
     if (!g) return;
+    var isSub = g.classList.contains('subagent-group');
     var tools = g.querySelectorAll('.tool');
     var count = g.querySelector('.tg-count');
-    if (count) count.textContent = tools.length + ' 步';
+    if (count) count.textContent = tools.length + (isSub ? ' 批' : ' 步');
     var running = false, error = false;
     Array.prototype.forEach.call(tools, function (t) {
       var st = t.querySelector('.tool-state');
@@ -1609,11 +1662,25 @@
     });
     g.classList.toggle('running', running);
     g.classList.toggle('err', error);
-    if (card && card.nameEl && card.argEl) {
+    if (isSub) {
+      var sl = slots[renderSlot];
+      var act = sl && (sl.subagentTasks || []).filter(taskActive);
       var now = g.querySelector('.tg-now');
       if (now) {
+        if (act && act.length) {
+          var t0 = act.filter(function (x) { return x.state === 'running'; })[0] || act[0];
+          now.textContent = '运行中 · ' + String(t0.detail || t0.title || '').slice(0, 60);
+        } else {
+          now.textContent = running ? '子代理运行中…' : '已完成';
+        }
+      }
+      return;
+    }
+    if (card && card.nameEl && card.argEl) {
+      var nowEl = g.querySelector('.tg-now');
+      if (nowEl) {
         var arg = card.argEl.textContent || '';
-        now.textContent = (card.nameEl.textContent || 'tool') + (arg ? ' · ' + arg : '');
+        nowEl.textContent = (card.nameEl.textContent || 'tool') + (arg ? ' · ' + arg : '');
       }
     }
     // Never force the group open when a new tool starts or fails: the user
@@ -1634,7 +1701,7 @@
     var host = parent || (S.current && S.current.body) || chat;
     // Without an assistant bubble there is no natural turn to fold into; a
     // group hung directly on the scroll container would swallow later turns.
-    var group = host === chat ? null : toolGroupFor(host);
+    var group = host === chat ? null : toolGroupFor(host, groupKindFor(name, args));
     if (group) group.querySelector('.tool-group-body').appendChild(el);
     else host.appendChild(el);
     card = {
@@ -1682,7 +1749,20 @@
       if (tsl) {
         var isSub = String(name || '').toLowerCase() === 'subagent';
         if (stateText === '运行中') {
-          tsl.currentTool = String(name || 'tool') + (toolSummaryArg(name, args) ? ' · ' + toolSummaryArg(name, args) : '');
+          var sm = toolSummaryArg(name, args);
+          tsl.currentTool = cleanToolSummary(String(name || 'tool') + (sm ? ' · ' + sm : ''), 100);
+          if (isBackgroundTool(name, args)) {
+            var bl = tsl.backgroundTasks;
+            if (!bl) bl = tsl.backgroundTasks = [];
+            var bHit = null;
+            bl.forEach(function (x) { if (x.id === id) bHit = x; });
+            if (!bHit) {
+              bl.push({ id: id, name: String(name || 'task'), title: sm || String(name || '后台任务'), detail: '运行中', startedAt: Date.now() });
+            } else {
+              if (sm) bHit.title = sm;
+              bHit.detail = '运行中';
+            }
+          }
           if (isSub && args && Array.isArray(args.tasks)) {
             if (!tsl.subagentTasks || !tsl.subagentTasks.length) {
               tsl.subagentTasks = args.tasks.map(function (t, i) {
@@ -1700,6 +1780,9 @@
           }
         } else {
           tsl.currentTool = '';
+          if (isBackgroundTool(name, args) && tsl.backgroundTasks) {
+            tsl.backgroundTasks = tsl.backgroundTasks.filter(function (x) { return x.id !== id; });
+          }
         }
         // Partial tool updates carry the extension's structured details:
         // runId plus per-child state/pid/progress. Merge them by index so the
@@ -2431,6 +2514,7 @@
         asl.currentTool = '';
         asl.subagentTasks = null;
         asl.subagentRunId = null;
+        asl.backgroundTasks = null;
         renderSlotChips();
         try { syncDrawerRunningMarks(); } catch (e) {}
         try { updateQueueHint(); } catch (e) {}
@@ -2453,6 +2537,7 @@
         fsl.currentTool = '';
         fsl.subagentTasks = null;
         fsl.subagentRunId = null;
+        fsl.backgroundTasks = null;
         // Reply-done notifications are emitted natively in PiService so they
         // still arrive when the WebView is frozen in the background.
         if (slot === activeSlot) {
@@ -2860,6 +2945,7 @@
       slots[di].currentTool = '';
       slots[di].subagentTasks = null;
       slots[di].subagentRunId = null;
+      slots[di].backgroundTasks = null;
       slots[di].turnStartedAt = 0;
     }
     S.rpcRunning = false;
@@ -6345,32 +6431,33 @@ var slashCache = { at: 0, prompts: [] };
     var out = [];
     for (var i = 0; i < visibleSlotCount(); i++) {
       var sl = slots[i];
-      var busy = slotBusy(sl);
+      // Only real background work belongs here: sub-agent jobs and tools the
+      // runtime marks as background. A chat turn that is merely streaming is
+      // not a background task and must not show up as one.
       var subs = (sl.subagentTasks || []).filter(taskActive);
-      if (subs.length) {
-        subs.forEach(function (t) {
-          out.push({
-            key: 's' + i + '-' + t.index,
-            kind: 'sub',
-            slot: i,
-            index: t.index,
-            runId: t.runId || sl.subagentRunId || '',
-            title: t.title || ('子任务 ' + (t.index + 1)),
-            detail: t.state === 'stopping' ? '正在停止…' : (t.detail || '运行中'),
-            startedAt: t.startedAt || sl.turnStartedAt || Date.now(),
-            stopping: t.state === 'stopping'
-          });
-        });
-      } else if (busy) {
+      subs.forEach(function (t) {
         out.push({
-          key: 'r' + i,
-          kind: 'run',
+          key: 's' + i + '-' + t.index,
+          kind: 'sub',
           slot: i,
-          title: sl.title || ('对话 ' + (i + 1)),
-          detail: sl.currentTool || '思考中…',
-          startedAt: sl.turnStartedAt || Date.now()
+          index: t.index,
+          runId: t.runId || sl.subagentRunId || '',
+          title: cleanToolSummary(t.title, 64) || ('子任务 ' + (t.index + 1)),
+          detail: t.state === 'stopping' ? '正在停止…' : (cleanToolSummary(t.detail, 96) || '运行中'),
+          startedAt: t.startedAt || sl.turnStartedAt || Date.now(),
+          stopping: t.state === 'stopping'
         });
-      }
+      });
+      (sl.backgroundTasks || []).forEach(function (t) {
+        out.push({
+          key: 'b' + i + '-' + t.id,
+          kind: 'bg',
+          slot: i,
+          title: cleanToolSummary(t.title, 64) || t.name || '后台任务',
+          detail: cleanToolSummary(t.detail, 96) || '运行中',
+          startedAt: t.startedAt || Date.now()
+        });
+      });
     }
     return out;
   }
@@ -6404,10 +6491,10 @@ var slashCache = { at: 0, prompts: [] };
 
   function taskRowEl(it, compact) {
     var row = document.createElement('div');
-    row.className = 'tp-row' + (it.kind === 'sub' ? ' sub' : '') + (it.stopping ? ' stopping' : '');
+    row.className = 'tp-row' + (it.kind === 'sub' ? ' sub' : it.kind === 'bg' ? ' bg' : '') + (it.stopping ? ' stopping' : '');
     var kind = document.createElement('span');
     kind.className = 'tp-kind';
-    kind.textContent = it.kind === 'sub' ? '子代理' : '会话';
+    kind.textContent = it.kind === 'sub' ? '子代理' : it.kind === 'bg' ? '后台' : '会话';
     var main = document.createElement('span');
     main.className = 'tp-main';
     var name = document.createElement('span');
@@ -6441,6 +6528,15 @@ var slashCache = { at: 0, prompts: [] };
     return row;
   }
 
+  var taskHideTimer = null;
+  function paintTaskTimes(strip, items) {
+    var rows = strip.querySelectorAll('.tp-row');
+    for (var i = 0; i < rows.length && i < items.length; i++) {
+      var t = rows[i].querySelector('.tp-time');
+      if (t) t.textContent = fmtElapsed(Date.now() - items[i].startedAt);
+    }
+  }
+
   function renderTaskStrip(force) {
     var strip = $('taskStrip');
     if (!strip) return;
@@ -6448,22 +6544,37 @@ var slashCache = { at: 0, prompts: [] };
     var sheet = $('taskSheet');
     var sheetOpen = sheet && !sheet.classList.contains('hidden');
     if (!items.length) {
-      if (taskStripSig !== '') { strip.innerHTML = ''; strip.classList.add('hidden'); taskStripSig = ''; }
       if (taskTickTimer) { clearInterval(taskTickTimer); taskTickTimer = null; }
       updateTaskBadge();
-      if (sheetOpen) renderTaskList();
+      // Keep the card for a beat: starting the next sub-agent or tool flips
+      // the item list empty for one frame, which otherwise reads as a blink.
+      if (taskHideTimer) return;
+      taskHideTimer = setTimeout(function () {
+        taskHideTimer = null;
+        if (collectTaskItems().length) return;
+        strip.innerHTML = '';
+        strip.classList.add('hidden');
+        taskStripSig = '';
+        if (sheetOpen) renderTaskList();
+      }, 700);
       return;
     }
+    if (taskHideTimer) { clearTimeout(taskHideTimer); taskHideTimer = null; }
     if (!taskTickTimer) {
       taskTickTimer = setInterval(function () {
         try { renderTaskStrip(false); } catch (e) {}
       }, 1000);
     }
     var collapsed = taskCollapsed();
+    // Elapsed time is painted in place; only structural changes rebuild the
+    // panel, so it does not repaint (and flicker) once per second.
     var sig = collapsed + '|' + items.map(function (it) {
-      return it.key + ':' + it.title + ':' + it.detail + ':' + Math.floor((Date.now() - it.startedAt) / 1000);
+      return it.key + ':' + it.title + ':' + it.detail;
     }).join('|');
-    if (!force && sig === taskStripSig) return;
+    if (sig === taskStripSig) {
+      paintTaskTimes(strip, items);
+      return;
+    }
     taskStripSig = sig;
     strip.innerHTML = '';
     var panel = document.createElement('div');
@@ -6490,6 +6601,7 @@ var slashCache = { at: 0, prompts: [] };
     panel.appendChild(rows);
     strip.appendChild(panel);
     strip.classList.remove('hidden');
+    paintTaskTimes(strip, items);
     updateTaskBadge();
     if (sheetOpen) renderTaskList();
   }
@@ -8282,6 +8394,7 @@ var slashCache = { at: 0, prompts: [] };
         slots[slot].currentTool = '';
         slots[slot].subagentTasks = null;
         slots[slot].subagentRunId = null;
+        slots[slot].backgroundTasks = null;
         setSendStop(false, slot);
         setStatus('err', '聊天进程已退出');
         var er = document.createElement('div');
@@ -8298,6 +8411,7 @@ var slashCache = { at: 0, prompts: [] };
         slots[slot].currentTool = '';
         slots[slot].subagentTasks = null;
         slots[slot].subagentRunId = null;
+        slots[slot].backgroundTasks = null;
         setSendStop(false, slot);
         setStatus('err', '启动失败');
         var er2 = document.createElement('div');

@@ -4663,6 +4663,26 @@ body.light #drawer .dw-actions button {
 }
 .tool-group.open .tg-chev { transform: rotate(90deg); }
 
+/* sub-agents and background jobs are separate streams, not mixed into work log */
+.tool-group.subagent-group {
+  border-color: color-mix(in srgb, var(--accent) 24%, var(--tool-line));
+  background: color-mix(in srgb, var(--accent) 5%, var(--tool-bg));
+}
+.tool-group.subagent-group .tg-title { color: var(--accent); }
+.tool-group.subagent-group .tg-count {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+.tool-group.bg-group {
+  border-color: color-mix(in srgb, var(--warn) 26%, var(--tool-line));
+  background: color-mix(in srgb, var(--warn) 5%, var(--tool-bg));
+}
+.tool-group.bg-group .tg-title { color: var(--warn); }
+.tool-group.bg-group .tg-count {
+  color: var(--warn);
+  background: color-mix(in srgb, var(--warn) 14%, transparent);
+}
+
 /* theme pills: show which mode is active (light / dark / auto) */
 #settingsSheet .mi-acts .mi-pill.on {
   background: var(--accent) !important;
@@ -5129,7 +5149,6 @@ body.app-hidden *, body.app-hidden *::before, body.app-hidden *::after {
   -webkit-backdrop-filter: blur(18px) saturate(1.2);
   backdrop-filter: blur(18px) saturate(1.2);
   box-shadow: 0 8px 24px rgba(0, 0, 0, .16);
-  animation: tpIn .18s ease;
 }
 .tp-head {
   -webkit-appearance: none; appearance: none;
@@ -5178,6 +5197,10 @@ body.app-hidden *, body.app-hidden *::before, body.app-hidden *::after {
   color: var(--accent);
   background: color-mix(in srgb, var(--accent) 12%, transparent);
 }
+.tp-row.bg .tp-kind {
+  color: var(--warn);
+  background: color-mix(in srgb, var(--warn) 13%, transparent);
+}
 .tp-main { display: flex; flex-direction: column; gap: 2px; flex: 1 1 auto; min-width: 0; }
 .tp-name {
   font-size: 12px; color: var(--fg); line-height: 1.2;
@@ -5207,5 +5230,4 @@ body.app-hidden *, body.app-hidden *::before, body.app-hidden *::after {
   background: color-mix(in srgb, var(--fg3) 5%, transparent);
 }
 .task-list .tp-row + .tp-row { border-top: .5px solid color-mix(in srgb, var(--fg3) 16%, transparent); }
-@keyframes tpIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 

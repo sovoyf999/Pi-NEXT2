@@ -144,12 +144,24 @@ object NativeDock {
         internal val selected = mutableIntStateOf(0)
         internal val pageBitmap = mutableStateOf<Bitmap?>(null)
         internal val style = mutableStateOf(DockStore.load(activity), referentialEqualityPolicy())
+        // Read the saved appearance before the first composition. Relying on
+        // the system night flag makes a dark app flash a white dock until the
+        // WebView calls dockTheme() after load.
         internal var themeDark by mutableStateOf(
-            (activity.resources.configuration.uiMode and
-                android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
-                android.content.res.Configuration.UI_MODE_NIGHT_YES
+            run {
+                val prefs = activity.getSharedPreferences("pi_ui", android.content.Context.MODE_PRIVATE)
+                if (prefs.contains("light")) !prefs.getBoolean("light", false)
+                else (activity.resources.configuration.uiMode and
+                    android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+                    android.content.res.Configuration.UI_MODE_NIGHT_YES
+            }
         )
-        internal var pageBg = 0xFF0E0F11.toInt()
+        internal var pageBg by mutableStateOf(
+            run {
+                val prefs = activity.getSharedPreferences("pi_ui", android.content.Context.MODE_PRIVATE)
+                prefs.getInt("bg", if (themeDark) 0xFF0E0F11.toInt() else 0xFFF2F3F5.toInt())
+            }
+        )
         internal var bandX = 0
         internal var bandY = 0
         internal var bandW = 0

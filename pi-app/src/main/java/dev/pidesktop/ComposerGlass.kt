@@ -110,12 +110,27 @@ object ComposerGlass {
         internal val rect = mutableStateOf(android.graphics.RectF())
         internal val radius = mutableStateOf(18f)
         internal val visible = mutableStateOf(false)
-        internal val darkTheme = mutableStateOf(false)
+        internal val darkTheme = mutableStateOf(
+            run {
+                val prefs = activity.getSharedPreferences("pi_ui", android.content.Context.MODE_PRIVATE)
+                if (prefs.contains("light")) !prefs.getBoolean("light", false)
+                else (activity.resources.configuration.uiMode and
+                    android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+                    android.content.res.Configuration.UI_MODE_NIGHT_YES
+            }
+        )
         internal val bitmap = mutableStateOf<Bitmap?>(null)
         internal val styleRef = mutableStateOf<State<DockStyle>?>(null)
         internal var bandX = 0
         internal var bandY = 0
-        internal var pageBg = 0xFF0E0F11.toInt()
+        internal var pageBg = run {
+            val prefs = activity.getSharedPreferences("pi_ui", android.content.Context.MODE_PRIVATE)
+            val light = if (prefs.contains("light")) prefs.getBoolean("light", false)
+                else (activity.resources.configuration.uiMode and
+                    android.content.res.Configuration.UI_MODE_NIGHT_MASK) !=
+                    android.content.res.Configuration.UI_MODE_NIGHT_YES
+            prefs.getInt("bg", if (light) 0xFFF2F3F5.toInt() else 0xFF0E0F11.toInt())
+        }
 
         private val handler = Handler(Looper.getMainLooper())
         private var token = 0
