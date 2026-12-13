@@ -5232,6 +5232,27 @@
   }
   function fmtK(n) { return fmtTokensCN(n); }
 
+  function exportUsageCsv() {
+    var h = S.usageHistory;
+    if (!h || !h.ok) { toast('还没有可导出的用量数据'); return; }
+    var lines = ['日期,输入,输出,缓存读,缓存写,合计'];
+    (h.daily || []).forEach(function (x) {
+      lines.push([x.day, x.input || 0, x.output || 0, x.cacheRead || 0, x.cacheWrite || 0, x.tokens || 0].join(','));
+    });
+    lines.push('');
+    lines.push('模型,输入,输出,缓存读,缓存写,合计');
+    (h.byModel || []).forEach(function (x) {
+      var total = (Number(x.input) || 0) + (Number(x.output) || 0) + (Number(x.cacheRead) || 0) + (Number(x.cacheWrite) || 0);
+      lines.push([String(x.key || '').replace(/,/g, ' '), x.input || 0, x.output || 0, x.cacheRead || 0, x.cacheWrite || 0, total].join(','));
+    });
+    var csv = '\ufeff' + lines.join('\n');
+    try {
+      if (bridge && bridge.shareText) bridge.shareText(csv);
+      else copyText(csv);
+      toast('用量 CSV 已交给分享面板');
+    } catch (e) { toast('导出失败：' + (e.message || e)); }
+  }
+
   function loadUsageHistory() {
     if (!bridge || !bridge.usageHistory) return;
     var host = $('usageHistoryCard');
@@ -8264,6 +8285,7 @@ var slashCache = { at: 0, prompts: [] };
     $('usageScrim').addEventListener('click', closeUsage);
     $('usageClose').addEventListener('click', closeUsage);
     $('usageRefresh').addEventListener('click', function () { loadUsage(); loadUsageHistory(); });
+    if ($('usageExport')) $('usageExport').addEventListener('click', exportUsageCsv);
     $('bookmarkScrim').addEventListener('click', closeBookmarks);
     $('bookmarkClose').addEventListener('click', function () { closeBookmarks(); });
     $('drawerProjects').addEventListener('click', openProjects);

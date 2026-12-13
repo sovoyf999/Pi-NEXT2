@@ -43,3 +43,4 @@
 | 37 | 崩溃/被杀后看不出哪些工具没跑完（B2/7.5）；通知没有分类 | 已加入：历史加载扫描 toolCall/toolResult 配对并提示中断数量；通知中心增加全部/错误/任务筛选 | UI_CHECK_PASS；BUILD SUCCESSFUL 50/50；APK SHA256 5a3e9dfb… |
 | 38 | 会话列表一次渲染全部记录，千条会卡；MCP 保存非法 JSON 会直接打断 Pi | 已加入：抽屉分页 120 条 + 显示更多，搜索重置并保留置顶；mcp.json 保存前 JSON 校验，扩展页说明单服务器故障隔离 | UI_CHECK_PASS；BUILD SUCCESSFUL 50/50 |
 | 39 | 关键按钮/会话标签缺少无障碍语义 | 已加入：发送/停止、会话标签 aria-current、任务停止按钮 aria-label | 构建通过；APK SHA256 4f795151… |
+| 40 | 用量只能看不能导出（J12） | 已加入：用量面板「导出 CSV」，含每日与按模型两张表，走系统分享面板 | BUILD SUCCESSFUL 50/50；UI_CHECK_PASS；APK SHA256 e7e699c7… |
