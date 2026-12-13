@@ -408,6 +408,7 @@
   function switchSlot(i) {
     i = clampSlot(i);
     if (i >= Math.min(slotCount, parallelLimit)) return;
+    try { if (bridge && bridge.stopSpeak) bridge.stopSpeak(); } catch (e) {}
     if (i === activeSlot) {
       if (!slots[i].rpcRunning) ensureSlotStarted(i);
       return;
@@ -739,6 +740,56 @@
     if (!isVisibleSlot()) return;
     if (show) empty.classList.remove('hidden');
     else empty.classList.add('hidden');
+    if (show) { try { renderHome(); } catch (e) {} }
+  }
+
+  function renderHome() {
+    var resume = $('homeResume');
+    if (!resume) return;
+    var sessions = [];
+    try { sessions = JSON.parse((bridge && bridge.listSessions && bridge.listSessions()) || '[]'); } catch (e) { sessions = []; }
+    if (sessions.length) {
+      var s = sessions[0];
+      resume.querySelector('b').textContent = sessionDisplayName(s) || '未命名会话';
+      resume.querySelector('small').textContent = drawerWhen(s.time);
+      resume._session = s.path;
+    } else {
+      resume.querySelector('b').textContent = '新建对话';
+      resume.querySelector('small').textContent = '还没有历史会话';
+      resume._session = '';
+    }
+    var n = 0;
+    try {
+      var rec = JSON.parse(localStorage.getItem('pi.today.v2') || '{}');
+      n = Number(rec.n) || 0;
+    } catch (e) { n = 0; }
+    var usage = $('homeUsage');
+    if (usage) {
+      usage.querySelector('b').textContent = n ? fmtTokensCN(n) : '0';
+      usage.querySelector('small').textContent = n ? '今日 tokens' : '今天还没有用量';
+    }
+    var files = [];
+    try { files = JSON.parse((bridge && bridge.listRecentFiles && bridge.listRecentFiles()) || '[]'); } catch (e) { files = []; }
+    var hf = $('homeFiles');
+    if (hf) {
+      if (files.length) {
+        hf.querySelector('b').textContent = files.length + ' 个';
+        hf.querySelector('small').textContent = (files[0].name || files[0].path || '').split('/').pop();
+      } else {
+        hf.querySelector('b').textContent = '工作区';
+        hf.querySelector('small').textContent = '浏览项目文件';
+      }
+    }
+    var busy = 0, firstBusy = -1;
+    for (var i = 0; i < visibleSlotCount(); i++) {
+      if (slotBusy(slots[i])) { busy++; if (firstBusy < 0) firstBusy = i; }
+    }
+    var ht = $('homeTasks');
+    if (ht) {
+      ht.querySelector('b').textContent = String(busy);
+      ht.querySelector('small').textContent = busy ? '点一下切过去' : '全部空闲';
+      ht._slot = firstBusy;
+    }
   }
 
   function updateSendBtn() {
@@ -1316,8 +1367,24 @@
     try { initialText = getText() || ''; } catch (e) {}
     if (initialText && findBookmark(role, initialText, S.sessionFile || '')) bm.classList.add('saved');
 
-    var regen = null, opinion = null, arts = null;
+    var regen = null, opinion = null, arts = null, spk = null;
     if (role === 'assistant') {
+      if (bridge && bridge.speak) {
+        spk = act('speaker', '朗读', function () {
+          var t = getText();
+          if (!t) return;
+          if (spk.classList.contains('speaking')) {
+            try { bridge.stopSpeak(); } catch (e) {}
+            spk.classList.remove('speaking');
+            if (S.speakingBtn === spk) S.speakingBtn = null;
+            return;
+          }
+          if (S.speakingBtn) S.speakingBtn.classList.remove('speaking');
+          S.speakingBtn = spk;
+          spk.classList.add('speaking');
+          try { bridge.speak(t); } catch (e) { toast('朗读接口未连接'); }
+        });
+      }
       if (el._artifacts && el._artifacts.length) {
         arts = act('file', '产出文件', function () { openArtifacts(el._artifacts); });
         arts.classList.add('has-label');
@@ -1349,6 +1416,7 @@
     }
 
     bar.appendChild(copy);
+    if (spk) bar.appendChild(spk);
     if (regen) bar.appendChild(regen);
     if (opinion) bar.appendChild(opinion);
     bar.appendChild(bm);
@@ -5131,6 +5199,37 @@
   function closePlus() {
     hideSheetLayer($('plusSheet'), $('plusScrim'));
   }
+  function conversationMarkdown() {
+    var host = slots[activeSlot] && slots[activeSlot].container;
+    if (!host) return '';
+    var out = [];
+    Array.prototype.forEach.call(host.querySelectorAll('.msg'), function (m) {
+      if (m.classList.contains('user')) {
+        var t = m.querySelector('.bubble-text');
+        var s = t ? String(t.textContent || '').trim() : '';
+        if (s) out.push('## 我\n\n' + s);
+      } else if (m.classList.contains('bot')) {
+        var parts = [];
+        Array.prototype.forEach.call(m.querySelectorAll('.body > .text'), function (x) {
+          var s = String(x.textContent || '').trim();
+          if (s) parts.push(s);
+        });
+        if (parts.length) out.push('## Pi\n\n' + parts.join('\n\n'));
+      }
+    });
+    return out.join('\n\n');
+  }
+  function copyConversation() {
+    var md = conversationMarkdown();
+    if (!md) { toast('当前会话没有可复制的文字'); return; }
+    try { bridge.copyText(md); toast('全文已复制'); } catch (e) { toast('复制失败'); }
+  }
+  function shareConversation() {
+    var md = conversationMarkdown();
+    if (!md) { toast('当前会话没有可分享的文字'); return; }
+    if (bridge && bridge.shareText) { try { bridge.shareText(md); return; } catch (e) {} }
+    try { bridge.copyText(md); toast('已复制，可粘贴分享'); } catch (e) { toast('分享失败'); }
+  }
   function runPlusCommand(cmd) {
     closePlus();
     if (cmd === '/config') { openSettings(); return; }
@@ -5402,7 +5501,7 @@
     var ids = ['welcome', 'loginSheet', 'plusSheet', 'searchSheet', 'extuiSheet', 'dlgBox',
       'configSheet', 'modelSheet', 'sessionSheet', 'thinkSheet', 'forkSheet', 'usageSheet',
       'schedSheet', 'lineageSheet', 'extSheet', 'diagSheet', 'filesPage', 'termPage', 'drawer',
-      'librarySheet', 'artifactSheet', 'accentWheelSheet', 'outlineSheet', 'noticeSheet', 'storageSheet'];
+      'librarySheet', 'artifactSheet', 'accentWheelSheet', 'outlineSheet', 'noticeSheet', 'storageSheet', 'helpSheet'];
     for (var i = 0; i < ids.length; i++) {
       var el = $(ids[i]);
       if (el && !el.classList.contains('hidden')) return true;
@@ -5529,10 +5628,24 @@
     // Re-resolve the saved mode; explicit light/dark keep their choice.
     try { applyTheme(currentThemeMode()); } catch (e) {}
   };
+  window.piTakeShare = function () {
+    try {
+      var t = bridge && bridge.takeSharedText ? String(bridge.takeSharedText() || '') : '';
+      if (!t) return false;
+      input.value = (input.value ? input.value + ' ' : '') + t;
+      autoGrow();
+      updateSendBtn();
+      try { input.focus(); } catch (e) {}
+      toast('已填入分享的文字');
+      return true;
+    } catch (e) { return false; }
+  };
   window.piOnResume = function () {
     if (welcomeVisible()) refreshWelcomeStatus();
     try { checkSchedules(); } catch (e) {}
     try { syncSlotTitlesFromSessions(true); } catch (e) {}
+    try { renderHome(); } catch (e) {}
+    try { window.piTakeShare(); } catch (e) {}
     // Pick up a native/settings change to parallel_slots without a reload.
     try {
       if (bridge && bridge.getParallelSlots) {
@@ -5866,6 +5979,10 @@
     setTimeout(loadStorage, 40);
   }
   function closeStorage() { hideSheetLayer($('storageSheet'), $('storageScrim')); }
+  function openHelp() {
+    showSheetLayer($('helpSheet'), $('helpScrim'));
+  }
+  function closeHelp() { hideSheetLayer($('helpSheet'), $('helpScrim')); }
   function loadStorage() {
     var d = null;
     try { d = JSON.parse(bridge.storageStats() || '{}'); } catch (e) { d = null; }
@@ -6988,6 +7105,19 @@
     $('voiceBtn').addEventListener('click', toggleVoice);
     var jumpBtn = $('jumpBottom');
     if (jumpBtn) jumpBtn.addEventListener('click', jumpToBottom);
+    var hr = $('homeResume');
+    if (hr) hr.addEventListener('click', function () {
+      if (hr._session) switchSession(hr._session); else newSession();
+    });
+    var hu = $('homeUsage');
+    if (hu) hu.addEventListener('click', openUsage);
+    var hf = $('homeFiles');
+    if (hf) hf.addEventListener('click', openFiles);
+    var ht = $('homeTasks');
+    if (ht) ht.addEventListener('click', function () {
+      if (ht._slot != null && ht._slot >= 0) switchSlot(ht._slot);
+      else toast('现在没有正在跑的任务');
+    });
     $('attachBtn').addEventListener('click', openPlus);
     $('configScrim').addEventListener('click', closeConfigEditor);
     $('configClose').addEventListener('click', closeConfigEditor);
@@ -7013,6 +7143,10 @@
     $('plusNew').addEventListener('click', function () { closePlus(); newSession(); });
     var plusArtifactsBtn = $('plusArtifacts');
     if (plusArtifactsBtn) plusArtifactsBtn.addEventListener('click', function () { closePlus(); openArtifacts(); });
+    var plusCopyAll = $('plusCopyAll');
+    if (plusCopyAll) plusCopyAll.addEventListener('click', function () { closePlus(); copyConversation(); });
+    var plusShare = $('plusShare');
+    if (plusShare) plusShare.addEventListener('click', function () { closePlus(); shareConversation(); });
     $('plusCaps').addEventListener('click', function () {
       closePlus();
       openSettings('capabilities');
@@ -7170,6 +7304,10 @@
     });
     var storageRow = $('openStorageRow');
     if (storageRow) storageRow.addEventListener('click', openStorage);
+    var helpRow = $('openHelpRow');
+    if (helpRow) helpRow.addEventListener('click', openHelp);
+    $('helpClose').addEventListener('click', closeHelp);
+    $('helpScrim').addEventListener('click', closeHelp);
     updateNoticeBadge();
     $('extuiAllow').addEventListener('click', function () { respondExt({ confirmed: true }); });
     $('extuiDeny').addEventListener('click', function () {
@@ -7359,8 +7497,13 @@
     toast(msg || '语音识别失败');
   };
 
-  window.piImage = function (b64, mime, name) {
-    if (!b64) return;
+  window.piTtsDone = function () {
+    try {
+      if (S.speakingBtn) S.speakingBtn.classList.remove('speaking');
+      S.speakingBtn = null;
+    } catch (e) {}
+  };
+  window.piImage = function (b64, mime, name) {    if (!b64) return;
     if (!S.images) S.images = [];
     S.images.push({ data: b64, mimeType: mime || 'image/jpeg', name: name || 'photo.jpg' });
     renderAttachChips();
@@ -7552,6 +7695,7 @@
     if (open('outlineSheet')) { closeOutline(); return true; }
     if (open('noticeSheet')) { closeNotices(); return true; }
     if (open('storageSheet')) { closeStorage(); return true; }
+    if (open('helpSheet')) { closeHelp(); return true; }
     if (open('projectSheet')) { closeProjectSheet(); return true; }
     if (open('sessionSheet')) { closeSessions(); return true; }
     if (open('artifactSheet')) { closeArtifacts(); return true; }
@@ -7678,6 +7822,7 @@
     syncChatPadding();
     setSendStop(false);
     try { bridge.ready(80, 24); } catch (e) { }
+    try { window.piTakeShare(); } catch (e) {}
     if (showOnboarding) {
       openWelcome();
     } else {

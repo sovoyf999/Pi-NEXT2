@@ -91,6 +91,10 @@ public class MainActivity extends ComponentActivity implements PiService.Listene
     private volatile int pendingSlotMask;
     private ValueCallback<Uri[]> filePathCallback;
     private SpeechRecognizer recognizer;
+    private android.speech.tts.TextToSpeech tts;
+    private boolean ttsReady;
+    private String ttsPending;
+    private String pendingShareText;
     private volatile boolean voiceWanted;
     private static final int REQ_PICK_FILE = 1001;
     private static final int REQ_CAMERA = 1002;
@@ -167,6 +171,7 @@ public class MainActivity extends ComponentActivity implements PiService.Listene
             getWindow().setNavigationBarColor(Color.TRANSPARENT);
         } catch (Throwable ignored) { }
         d("onCreate");
+        readShareIntent(getIntent());
         installCrashCatcher();
         try {
             android.content.SharedPreferences uiPrefs = getSharedPreferences("pi_ui", MODE_PRIVATE);
@@ -627,6 +632,7 @@ public class MainActivity extends ComponentActivity implements PiService.Listene
     @Override
     protected void onDestroy() {
         try { if (recognizer != null) { recognizer.destroy(); recognizer = null; } } catch (Throwable ignored) {}
+        try { if (tts != null) { tts.stop(); tts.shutdown(); tts = null; } } catch (Throwable ignored) {}
         d("onDestroy");
         if (service != null) {
             service.setListener(null);
@@ -690,6 +696,24 @@ public class MainActivity extends ComponentActivity implements PiService.Listene
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
         if (hasFocus) applyImmersive();
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        readShareIntent(intent);
+        if (pageReady) {
+            js("window.piTakeShare && window.piTakeShare()");
+        }
+    }
+
+    private void readShareIntent(Intent intent) {
+        try {
+            if (intent == null || !Intent.ACTION_SEND.equals(intent.getAction())) return;
+            CharSequence t = intent.getCharSequenceExtra(Intent.EXTRA_TEXT);
+            if (t != null && t.length() > 0) pendingShareText = t.toString();
+        } catch (Throwable ignored) { }
     }
 
     @Override
@@ -2384,6 +2408,84 @@ public class MainActivity extends ComponentActivity implements PiService.Listene
                         startActivityForResult(i, REQ_PICK_ATTACH);
                     } catch (Throwable t) {
                         toast("打不开文件选择器：" + t.getMessage());
+                    }
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void speak(final String text) {
+            runOnUiThread(new Runnable() {
+                @Override public void run() {
+                    String t = text == null ? "" : text.trim();
+                    if (t.isEmpty()) { stopSpeak(); return; }
+                    ttsPending = t.length() > 6000 ? t.substring(0, 6000) : t;
+                    if (tts == null) {
+                        tts = new android.speech.tts.TextToSpeech(MainActivity.this, new android.speech.tts.TextToSpeech.OnInitListener() {
+                            @Override public void onInit(int status) {
+                                if (status != android.speech.tts.TextToSpeech.SUCCESS) return;
+                                ttsReady = true;
+                                try { tts.setLanguage(java.util.Locale.getDefault()); } catch (Throwable ignored) { }
+                                tts.setOnUtteranceProgressListener(new android.speech.tts.UtteranceProgressListener() {
+                                    @Override public void onStart(String id) { }
+                                    @Override public void onDone(String id) {
+                                        runOnUiThread(new Runnable() { @Override public void run() {
+                                            js("window.piTtsDone && window.piTtsDone()");
+                                        }});
+                                    }
+                                    @Override public void onError(String id) {
+                                        runOnUiThread(new Runnable() { @Override public void run() {
+                                            js("window.piTtsDone && window.piTtsDone()");
+                                        }});
+                                    }
+                                });
+                                speakPending();
+                            }
+                        });
+                    } else if (ttsReady) {
+                        speakPending();
+                    }
+                }
+            });
+        }
+
+        private void speakPending() {
+            if (!ttsReady || tts == null || ttsPending == null) return;
+            String t = ttsPending;
+            ttsPending = null;
+            try {
+                tts.speak(t, android.speech.tts.TextToSpeech.QUEUE_FLUSH, null,
+                        "pi-" + System.currentTimeMillis());
+            } catch (Throwable ignored) { }
+        }
+
+        @JavascriptInterface
+        public void stopSpeak() {
+            ttsPending = null;
+            runOnUiThread(new Runnable() { @Override public void run() {
+                try { if (tts != null) tts.stop(); } catch (Throwable ignored) { }
+            }});
+        }
+
+        @JavascriptInterface
+        public String takeSharedText() {
+            String t = pendingShareText;
+            pendingShareText = null;
+            return t == null ? "" : t;
+        }
+
+        @JavascriptInterface
+        public void shareText(final String text) {
+            if (text == null || text.trim().isEmpty()) return;
+            runOnUiThread(new Runnable() {
+                @Override public void run() {
+                    try {
+                        Intent i = new Intent(Intent.ACTION_SEND);
+                        i.setType("text/plain");
+                        i.putExtra(Intent.EXTRA_TEXT, text);
+                        startActivity(Intent.createChooser(i, "分享"));
+                    } catch (Throwable t) {
+                        toast("分享失败：" + t.getMessage());
                     }
                 }
             });

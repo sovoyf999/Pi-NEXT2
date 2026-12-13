@@ -5003,3 +5003,37 @@ body.app-hidden *, body.app-hidden *::before, body.app-hidden *::after {
 }
 .uh-top-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .uh-note { margin: 12px 0 4px; font-size: 10px; color: var(--fg3); }
+
+/* home dashboard */
+.home-grid {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 8px;
+  width: min(420px, 90vw); margin: 10px 0 4px;
+}
+.home-card {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 3px;
+  border: .5px solid var(--line); border-radius: 16px;
+  padding: 11px 13px; text-align: left; color: var(--fg);
+  background: color-mix(in srgb, var(--bg2) 72%, transparent);
+  min-height: 78px;
+}
+.home-card:active { transform: scale(.98); background: var(--bg2); }
+.home-k { font-size: 10.5px; color: var(--fg3); letter-spacing: .02em; }
+.home-card b {
+  font-size: 15px; font-weight: 600; max-width: 100%;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.home-card small {
+  font-size: 10.5px; color: var(--fg3); max-width: 100%;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+
+.msg-act.speaking { color: var(--accent); }
+.msg-act.speaking .icon { animation: pulse 1.1s infinite; }
+
+/* help sheet */
+.help-body { padding: 0 16px 14px; overflow-y: auto; }
+.help-sec { margin: 14px 0 6px; font-size: 11.5px; color: var(--fg3); }
+.help-item { display: flex; flex-direction: column; gap: 2px; padding: 9px 0; border-bottom: .5px solid var(--line); }
+.help-item:last-child { border-bottom: 0; }
+.help-item b { font-size: 13px; font-weight: 550; color: var(--fg); }
+.help-item span { font-size: 11.5px; color: var(--fg3); line-height: 1.5; }

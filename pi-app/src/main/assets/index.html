@@ -32,6 +32,7 @@
   <symbol id="i-apps" viewBox="0 0 24 24"><rect x="4" y="4" width="6.5" height="6.5" rx="1.6"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.6"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.6"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.6"/></symbol>
   <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5.2l3.2 2"/></symbol>
   <symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 20V11M10 20V4M16 20v-6M22 20H2"/></symbol>
+  <symbol id="i-speaker" viewBox="0 0 24 24"><path d="M4 9.5h4L14 5v14l-6-4.5H4z"/><path d="M17 8.5a5 5 0 0 1 0 7M19.5 6a8.5 8.5 0 0 1 0 12"/></symbol>
   <symbol id="i-bookmark" viewBox="0 0 24 24"><path d="M6 3.5h12V21l-6-4.2L6 21z"/></symbol>
   <symbol id="i-bell" viewBox="0 0 24 24"><path d="M18 9a6 6 0 0 0-12 0c0 6-2 7-2 7h16s-2-1-2-7"/><path d="M10 20a2 2 0 0 0 4 0"/></symbol>
   <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M5 15V6.5A1.5 1.5 0 0 1 6.5 5H15"/></symbol>
@@ -89,6 +90,12 @@
       <div class="big-logo"><svg class="icon pi-mark" aria-hidden="true"><use href="#i-pi-mark"></use></svg></div>
       <div class="empty-title">有什么要做的？</div>
       <div class="empty-sub">Pi 会在本地工作区里读写文件、跑命令。</div>
+      <div class="home-grid">
+        <button class="home-card" id="homeResume"><span class="home-k">继续上次</span><b>—</b><small>—</small></button>
+        <button class="home-card" id="homeUsage"><span class="home-k">今日用量</span><b>—</b><small>tokens</small></button>
+        <button class="home-card" id="homeFiles"><span class="home-k">最近文件</span><b>—</b><small>—</small></button>
+        <button class="home-card" id="homeTasks"><span class="home-k">并行任务</span><b>0</b><small>全部空闲</small></button>
+      </div>
       <div class="hints">
         <button class="hint" data-hint="看看这个项目里有什么">看看这个项目里有什么</button>
         <button class="hint" data-hint="解释一下当前的目录结构">解释一下当前的目录结构</button>
@@ -191,7 +198,7 @@
   <aside id="drawer" class="hidden" aria-label="会话与工具">
     <div class="dw-top">
       <span class="dw-logo"><svg class="icon pi-mark" aria-hidden="true"><use href="#i-pi-mark"></use></svg></span>
-      <div class="dw-id"><b>Pi</b><small id="drawerVersion">本地运行 · v1.1.6</small></div>
+      <div class="dw-id"><b>Pi</b><small id="drawerVersion">本地运行 · v1.1.7</small></div>
       <button class="dw-close" id="drawerClose" aria-label="收起"><svg class="icon"><use href="#i-x"></use></svg></button>
     </div>
     <button class="dw-new" id="drawerNew"><span class="dw-plus"><svg class="icon"><use href="#i-plus"></use></svg></span><span>新建对话</span></button>
@@ -487,6 +494,30 @@
     </div>
   </div>
 
+  <div id="helpScrim" class="hidden sheet-scrim"></div>
+  <div id="helpSheet" class="app-sheet hidden">
+    <div class="sheet-handle"></div>
+    <div class="sheet-head">
+      <div class="sheet-title">帮助与手势</div>
+      <button id="helpClose" class="icon-btn"><svg class="icon"><use href="#i-x"></use></svg></button>
+    </div>
+    <div class="help-body">
+      <div class="help-sec">快捷操作</div>
+      <div class="help-item"><b>新建对话</b><span>右上角 +；有空闲并行槽时会直接开新槽</span></div>
+      <div class="help-item"><b>切换任务</b><span>顶部会话条，按最近活动从左到右排列</span></div>
+      <div class="help-item"><b>更多动作</b><span>输入框左侧 +：附件、模型、大纲、通知、存储、分享</span></div>
+      <div class="help-item"><b>回到底部</b><span>往上翻后右下角出现 ↓；思考卡内部有自己的 ↓</span></div>
+      <div class="help-sec">手势</div>
+      <div class="help-item"><b>左边缘右滑</b><span>打开侧边栏</span></div>
+      <div class="help-item"><b>右边缘左滑</b><span>返回上一层</span></div>
+      <div class="help-item"><b>长按会话</b><span>置顶、重命名、导出、删除</span></div>
+      <div class="help-sec">数据位置</div>
+      <div class="help-item"><b>工作区</b><span>应用私有 home/workspace；共享目录为 /sdcard/cccodroid</span></div>
+      <div class="help-item"><b>会话与密钥</b><span>home/.pi/；不会上传，导出前请自行检查内容</span></div>
+      <div class="help-item"><b>日志</b><span>files/logs，可在存储与清理里删除</span></div>
+    </div>
+  </div>
+
   <div id="artifactScrim" class="hidden"></div>
   <div id="artifactSheet" class="hidden">
     <div class="sheet-handle"></div>
@@ -552,6 +583,8 @@
       <button class="plus-row" id="plusFork"><span><svg class="icon"><use href="#i-timeline"></use></svg></span>编辑历史消息<b>分叉</b></button>
       <button class="plus-row" id="plusNew"><span><svg class="icon"><use href="#i-plus"></use></svg></span>新建会话</button>
       <button class="plus-row" id="plusArtifacts"><span><svg class="icon"><use href="#i-file"></use></svg></span>产出文件<b id="plusArtifactCount"></b></button>
+      <button class="plus-row" id="plusCopyAll"><span><svg class="icon"><use href="#i-copy"></use></svg></span>复制全文</button>
+      <button class="plus-row" id="plusShare"><span><svg class="icon"><use href="#i-share"></use></svg></span>分享 Markdown</button>
       <button class="plus-row" data-cmd="/context"><span><svg class="icon"><use href="#i-chart"></use></svg></span>上下文占用<b>/context</b></button>
       <button class="plus-row" data-cmd="/compact"><span><svg class="icon"><use href="#i-compress"></use></svg></span>压缩上下文<b>/compact</b></button>
       <button class="plus-row" data-cmd="/cost"><span><svg class="icon"><use href="#i-dollar"></use></svg></span>花费<b>/cost</b></button>
@@ -568,7 +601,7 @@
   <div id="settingsSheet" class="settings-page hidden">
     <header class="mi-top">
       <button id="settingsClose" class="mi-back" aria-label="返回">‹</button>
-      <div class="mi-top-text"><div class="mi-title">设置</div><div class="mi-sub" id="settingsVersion">Pi Desktop 1.1.6 · Pi 1.9.1</div></div>
+      <div class="mi-top-text"><div class="mi-title">设置</div><div class="mi-sub" id="settingsVersion">Pi Desktop 1.1.7 · Pi 1.9.1</div></div>
     </header>
     <div class="mi-scroll">
       <div class="mi-sec">模型与思考</div>
@@ -648,8 +681,9 @@
         <button class="mi-row" id="setNewSession"><span class="mi-ico">＋</span><span class="mi-row-main"><b>新建会话</b><small>清空当前上下文，开始新对话</small></span><span class="mi-chev">›</span></button>
         <button class="mi-row" id="applyPiSettings"><span class="mi-ico">⟳</span><span class="mi-row-main"><b>应用设置并重启 Pi</b><small>能力、权限和提示词改动需要重启</small></span><span class="mi-chev">›</span></button>
         <button class="mi-row" id="openStorageRow"><span class="mi-ico"><svg class="icon"><use href="#i-folder"></use></svg></span><span class="mi-row-main"><b>存储与清理</b><small id="storageSummary">工作区 · 会话 · 缓存 · 日志</small></span><span class="mi-chev">›</span></button>
+        <button class="mi-row" id="openHelpRow"><span class="mi-ico"><svg class="icon"><use href="#i-book"></use></svg></span><span class="mi-row-main"><b>帮助与手势</b><small>快捷操作、手势、数据位置</small></span><span class="mi-chev">›</span></button>
         <button class="mi-row" id="openGithub"><span class="mi-ico">⌂</span><span class="mi-row-main"><b>GitHub 项目</b><small>sovoyf999/pi-desktop</small></span><span class="mi-chev">›</span></button>
-        <div class="mi-row"><span class="mi-ico">ⓘ</span><span class="mi-row-main"><b>Pi Desktop</b><small id="aboutVersion">1.1.6 · 本地执行 · 不上传文件</small></span></div>
+        <div class="mi-row"><span class="mi-ico">ⓘ</span><span class="mi-row-main"><b>Pi Desktop</b><small id="aboutVersion">1.1.7 · 本地执行 · 不上传文件</small></span></div>
       </div>
       <div class="mi-foot">Pi 1.9.1 官方运行时 · 调试签名的侧载版本</div>
     </div>

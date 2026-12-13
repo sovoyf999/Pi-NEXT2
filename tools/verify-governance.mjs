@@ -54,10 +54,10 @@ const vc = gradleApp.match(/versionCode\s*=\s*(\d+)/);
 const vn = gradleApp.match(/versionName\s*=\s*"([^"]+)"/);
 must(!!vc && !!vn, "pi-app/build.gradle.kts: 缺少 versionCode / versionName");
 if (vc && vn) {
-  must(Number(vc[1]) >= 78, `versionCode 必须单调递增（当前 ${vc[1]}，基线 78）`);
+  must(Number(vc[1]) >= 79, `versionCode 必须单调递增（当前 ${vc[1]}，基线 78）`);
   // Derive the semver floor from the highest local tag when available; a
   // shallow CI clone falls back to the checked-in baseline.
-  let base = [1, 1, 6];
+  let base = [1, 1, 7];
   try {
     const tags = execFileSync("git", ["tag", "--list", "v*"], {
       cwd: root, encoding: "utf8", env: gitEnv(),
