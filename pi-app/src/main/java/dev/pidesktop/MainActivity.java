@@ -2139,6 +2139,21 @@ public class MainActivity extends ComponentActivity implements PiService.Listene
         }
 
         @JavascriptInterface
+        public String deleteFile(final String rel) {
+            try {
+                File ws = new File(getFilesDir(), "home/workspace");
+                File f = safeWorkspaceFile(rel);
+                if (f == null) return fileError("路径不在工作区里");
+                if (f.getCanonicalPath().equals(ws.getCanonicalPath())) return fileError("不能删除工作区根目录");
+                if (!f.exists() && !isLink(f)) return fileError("文件不存在");
+                long freed = deleteNoFollow(f);
+                return "{\"ok\":true,\"freed\":" + freed + "}";
+            } catch (Throwable t) {
+                return fileError(t.getMessage());
+            }
+        }
+
+        @JavascriptInterface
         public String saveFile(final String rel, final String text) {
             try {
                 File f = safeWorkspaceFile(rel);
@@ -2485,6 +2500,11 @@ public class MainActivity extends ComponentActivity implements PiService.Listene
                     }
                 }
             });
+        }
+
+        @JavascriptInterface
+        public void workStatus(final String text) {
+            try { if (service != null) service.setWorkStatus(text); } catch (Throwable ignored) { }
         }
 
         @JavascriptInterface
@@ -3072,6 +3092,81 @@ public class MainActivity extends ComponentActivity implements PiService.Listene
             w.name("truncated").value(st.truncated);
             w.name("detail").value(detail);
             w.endObject();
+        }
+
+        private static void addZipTree(File f, String name, java.util.zip.ZipOutputStream zos,
+                                       long[] total, int[] count, int depth) throws IOException {
+            if (f == null || depth > 24 || total[0] > 300L * 1024 * 1024) return;
+            if (isLink(f)) return;
+            if (f.isDirectory()) {
+                File[] kids = f.listFiles();
+                if (kids == null) return;
+                if (kids.length == 0) {
+                    zos.putNextEntry(new java.util.zip.ZipEntry(name + "/"));
+                    zos.closeEntry();
+                }
+                for (File k : kids) addZipTree(k, name + "/" + k.getName(), zos, total, count, depth + 1);
+                return;
+            }
+            if (!f.isFile()) return;
+            long len = f.length();
+            if (total[0] + len > 300L * 1024 * 1024) return;
+            java.util.zip.ZipEntry e = new java.util.zip.ZipEntry(name);
+            e.setTime(f.lastModified());
+            zos.putNextEntry(e);
+            FileInputStream in = new FileInputStream(f);
+            try {
+                byte[] buf = new byte[65536];
+                int n;
+                while ((n = in.read(buf)) > 0) { zos.write(buf, 0, n); total[0] += n; }
+            } finally { in.close(); }
+            zos.closeEntry();
+            count[0]++;
+        }
+
+        @JavascriptInterface
+        public String exportBackup() {
+            File out = null;
+            try {
+                File files = getFilesDir();
+                File dir = new File("/sdcard/cccodroid");
+                if (!dir.isDirectory() && !dir.mkdirs()) return fileError("无法写入 /sdcard/cccodroid");
+                String stamp = new java.text.SimpleDateFormat("yyyyMMdd-HHmmss", java.util.Locale.US)
+                        .format(new java.util.Date());
+                out = new File(dir, "pi-backup-" + stamp + ".zip");
+                long[] total = new long[]{0};
+                int[] count = new int[]{0};
+                java.util.zip.ZipOutputStream zos =
+                        new java.util.zip.ZipOutputStream(new java.io.BufferedOutputStream(new FileOutputStream(out), 65536));
+                try {
+                    addZipTree(new File(files, "home/workspace"), "workspace", zos, total, count, 0);
+                    addZipTree(new File(files, "home/.pi/chat-sessions"), "sessions", zos, total, count, 0);
+                    File agent = new File(files, "home/.pi/agent");
+                    for (String n : new String[]{"AGENTS.md", "APPEND_SYSTEM.md", "MEMORY.md", "mcp.json"}) {
+                        addZipTree(new File(agent, n), "agent/" + n, zos, total, count, 0);
+                    }
+                    addZipTree(new File(agent, "skills"), "agent/skills", zos, total, count, 0);
+                    addZipTree(new File(agent, "prompts"), "agent/prompts", zos, total, count, 0);
+                    addZipTree(new File(agent, "extensions"), "agent/extensions", zos, total, count, 0);
+                    java.util.zip.ZipEntry m = new java.util.zip.ZipEntry("MANIFEST.txt");
+                    zos.putNextEntry(m);
+                    zos.write(("Pi Desktop backup\ncreated=" + stamp + "\nnote=API keys and auth.json are excluded\n")
+                            .getBytes("UTF-8"));
+                    zos.closeEntry();
+                } finally { zos.close(); }
+                StringWriter sw = new StringWriter();
+                JsonWriter w = new JsonWriter(sw);
+                w.beginObject();
+                w.name("ok").value(true);
+                w.name("path").value(out.getAbsolutePath());
+                w.name("bytes").value(total[0]);
+                w.name("files").value(count[0]);
+                w.endObject(); w.close();
+                return sw.toString();
+            } catch (Throwable t) {
+                try { if (out != null) out.delete(); } catch (Throwable ignored) { }
+                return fileError(t.getMessage());
+            }
         }
 
         @JavascriptInterface

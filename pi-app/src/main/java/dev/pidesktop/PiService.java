@@ -969,6 +969,11 @@ public class PiService extends Service implements RuntimeInstaller.Progress {
                 .build();
     }
 
+    public void setWorkStatus(final String text) {
+        if (text == null || text.trim().isEmpty()) return;
+        notifyText(text.trim());
+    }
+
     private void notifyText(String text) {
         try {
             NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);

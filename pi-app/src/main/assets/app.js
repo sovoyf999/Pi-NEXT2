@@ -832,6 +832,13 @@
     var hasImgs = !!(S.images && S.images.length);
     sendBtn.disabled = !S.streaming && !hasText && !hasImgs;
   }
+  var workNotifyAt = 0;
+  function notifyWork(text, force) {
+    var now = Date.now();
+    if (!force && now - workNotifyAt < 1500) return;
+    workNotifyAt = now;
+    try { if (bridge && bridge.workStatus) bridge.workStatus(text); } catch (e) {}
+  }
   function anySlotStreaming(except) {
     for (var i = 0; i < visibleSlotCount(); i++) {
       if (i === except) continue;
@@ -2595,6 +2602,7 @@
         try { syncDrawerRunningMarks(); } catch (e) {}
         try { updateQueueHint(); } catch (e) {}
         setStatus('busy', '正在干活…');
+        if (slot === activeSlot) notifyWork('正在干活…', true);
         setSendStop(true, slot);
         try { renderTaskStrip(); } catch (e) {}
         // The first prompt creates the session file; fetch its path so this
@@ -2638,6 +2646,7 @@
           if (bridge && bridge.dockRefresh) setTimeout(function () { bridge.dockRefresh(); }, 350);
         } catch (e) {}
         setStatus('live', ev.aborted ? '已停止' : '就绪');
+        if (slot === activeSlot) notifyWork(ev.aborted ? '已停止' : '已就绪', true);
         sendCmd('get_state');
         sendCmd('get_session_stats');
         if (slot === activeSlot) setTimeout(enforceThink, 260);
@@ -2656,6 +2665,7 @@
         if (ev.message && ev.message.role === 'assistant') finishAssistant(ev.message);
         break;
       case 'tool_execution_start':
+        if (slot === activeSlot) notifyWork('正在运行 ' + (ev.toolName || '工具'));
         updateToolCard(ev.toolCallId, ev.toolName, ev.args, null, null, '运行中');
         break;
       case 'tool_execution_update':
@@ -7155,8 +7165,10 @@ var slashCache = { at: 0, prompts: [] };
       return;
     }
     arr.forEach(function (it) {
-      var b = document.createElement('button');
+      var b = document.createElement('div');
       b.className = 'file-row' + (it.dir ? ' dir' : '');
+      b.setAttribute('role', 'button');
+      b.tabIndex = 0;
       var ico = document.createElement('span');
       ico.className = 'file-ico';
       ico.textContent = it.dir ? '▸' : (function () {
@@ -7174,11 +7186,37 @@ var slashCache = { at: 0, prompts: [] };
       meta.textContent = it.dir ? '目录' : (fmtSize(it.size) + ' · ' + new Date(it.time).toLocaleString());
       main.appendChild(nm); main.appendChild(meta);
       b.appendChild(ico); b.appendChild(main);
+      var more = document.createElement('button');
+      more.type = 'button';
+      more.className = 'file-more';
+      more.setAttribute('aria-label', '删除 ' + it.name);
+      more.textContent = '⋯';
+      more.addEventListener('click', function (ev) {
+        ev.preventDefault(); ev.stopPropagation();
+        deleteWorkspaceEntry(it);
+      });
+      b.appendChild(more);
       b.addEventListener('click', function () {
         if (it.dir) loadFiles(it.path);
         else openPreview(it.path);
       });
+      b.addEventListener('keydown', function (ev) {
+        if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); b.click(); }
+      });
       list.appendChild(b);
+    });
+  }
+
+  function deleteWorkspaceEntry(it) {
+    if (!it || !bridge || !bridge.deleteFile) { toast('删除接口未连接'); return; }
+    var label = '删除「' + (it.name || it.path) + '」？' + (it.dir ? '目录里的内容会一起删除。' : '') + '删了就找不回来了。';
+    piConfirm(label, '删除', true).then(function (ok) {
+      if (!ok) return;
+      var r = {};
+      try { r = JSON.parse(bridge.deleteFile(it.path) || '{}'); } catch (e) { r = { ok: false, error: e.message }; }
+      if (!r.ok) { toast(r.error || '删除失败'); return; }
+      toast('已删除');
+      loadFiles(S.filesPath);
     });
   }
 

@@ -46,3 +46,6 @@
 | 40 | 用量只能看不能导出（J12） | 已加入：用量面板「导出 CSV」，含每日与按模型两张表，走系统分享面板 | BUILD SUCCESSFUL 50/50；UI_CHECK_PASS；APK SHA256 e7e699c7… |
 | 41 | 顶部会话标签 bug 多；并行会话入口不可靠 | 已移除：固定单会话，顶部标签隐藏，+ 只新建当前会话，设置移除并行会话 | SLOT_BAR hidden=true；UI_CHECK_PASS |
 | 42 | 第三方 pi-subagents 与内置子代理冲突，出现 subagent_launch 和原始 JSON；子代理标签英文 | 已加入默认扩展隔离（--no-extensions + 显式加载内置扩展），仅内置 subagent；JSON 快照折叠；子代理提示要求中文 | BUILD SUCCESSFUL 50/50；APK SHA256 3b99e2f5… |
+| 43 | 对照 cccodroid 缺少前台工作状态（work island） | 已加入：agent start/tool start/settled 更新常驻通知“正在干活/正在运行 X/已就绪”，1.5s 节流 | BUILD SUCCESSFUL 50/50 |
+| 44 | 文件页只能看不能删；对应 ccc 0.6.16 文件删除 | 已加入：每行 ⋯ 删除，二次确认，拒绝工作区根目录与符号链接逃逸 | BUILD SUCCESSFUL；APK SHA256 c3e1a211… |
+| 45 | 对照 ccc 0.8.5 缺少可迁移备份 | 已加入：设置→导出备份，ZIP 打包 workspace/sessions/AGENTS/MEMORY/skills/prompts/extensions，排除 Key 与 auth.json，写入 /sdcard/cccodroid | 构建通过；备份路径返回 |
