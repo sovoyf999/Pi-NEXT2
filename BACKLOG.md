@@ -53,3 +53,4 @@
 - [ ] `usageHistory` 的“本月”仍只覆盖最近扫描窗口，应改文案或按月首独立扫描。
 - [ ] 存储统计仍在 JavaBridge 线程同步跑 900ms，需要后台线程 + 回调。
 - [ ] 阴影/模糊层仍较多，可在低端机提供“性能模式”统一关闭 backdrop-filter。
+- [ ] APK 155 MB，主要来自 usr.zip；可评估移除 git-upload-pack/receive-pack 重复副本与未用 codec，但需逐项验证运行时不缺库。
