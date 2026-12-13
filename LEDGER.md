@@ -39,3 +39,5 @@
 | 33 | 切换会话时同步解码全部缩略图，新增会话首次启动没有重试，通知仍在聊天里刷 | 已修复：缩略图延后 90ms 且只刷新最近 12 张；启动 10s 超时重试；通知合并与噪声过滤；任务卡去掉重模糊 | 强制全量 BUILD SUCCESSFUL 50/50；UI_CHECK_PASS；APK SHA256 ef4112b4… |
 | 34 | 历史通知仍保留大量重复；强调色圆点看不出当前选择 | 已修复：读取通知时合并同文本并丢弃会话切换噪声；强调色圆点显示选中环 | UI_CHECK_PASS ACCENT_INK；BUILD SUCCESSFUL 50/50；APK SHA256 720df2d1… |
 | 35 | 标签横向滚动设置错了容器；新建会话连续重绘三次标签；聊天内重复通知仍会刷 | 已修复：滚动 bar 而非内层 flex；合并 mark/switch 重绘；聊天通知 8 秒内同文本去重 | UI_CHECK_PASS；BUILD SUCCESSFUL 50/50；APK SHA256 105dd7c2… |
+| 36 | 缺少跨会话长期记忆（H2/H5） | 已加入：MEMORY.md + pi-memory 扩展，每轮作为参考注入；设置→提示词→长期记忆可编辑，留空即关闭 | node 读取测试 MEMORY_LOAD；BUILD SUCCESSFUL；APK 含 assets/pi-memory.js |
+| 37 | 崩溃/被杀后看不出哪些工具没跑完（B2/7.5）；通知没有分类 | 已加入：历史加载扫描 toolCall/toolResult 配对并提示中断数量；通知中心增加全部/错误/任务筛选 | UI_CHECK_PASS；BUILD SUCCESSFUL 50/50；APK SHA256 5a3e9dfb… |

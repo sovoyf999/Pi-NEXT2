@@ -553,6 +553,10 @@ public class PiService extends Service implements RuntimeInstaller.Progress {
         return extensionAsset("pi-subagent.js", usr, null);
     }
 
+    private File memoryExtensionFile(File usr) {
+        return extensionAsset("pi-memory.js", usr, null);
+    }
+
     /** The user may already have the pi-subagents package installed; loading
      *  our own copy then fails with a duplicate tool name and kills Pi. */
     private boolean installedSubagentPackage() {
@@ -1077,6 +1081,11 @@ public class PiService extends Service implements RuntimeInstaller.Progress {
                         tuiCmd.add("--extension");
                         tuiCmd.add(approveExt.getAbsolutePath());
                     }
+                    File memExt = memoryExtensionFile(usr);
+                    if (memExt != null) {
+                        tuiCmd.add("--extension");
+                        tuiCmd.add(memExt.getAbsolutePath());
+                    }
                     File subExt = (pref("subagent_mode", true) && !installedSubagentPackage())
                             ? subagentExtensionFile(usr) : null;
                     if (subExt != null) {
@@ -1333,6 +1342,11 @@ public class PiService extends Service implements RuntimeInstaller.Progress {
                 if (approveExt != null) {
                     rpcCmd.add("--extension");
                     rpcCmd.add(approveExt.getAbsolutePath());
+                }
+                File memExt = memoryExtensionFile(usr);
+                if (memExt != null) {
+                    rpcCmd.add("--extension");
+                    rpcCmd.add(memExt.getAbsolutePath());
                 }
                 File subExt = (pref("subagent_mode", true) && !installedSubagentPackage())
                         ? subagentExtensionFile(usr) : null;

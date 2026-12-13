@@ -1955,6 +1955,21 @@
     return { el: el, body: body, think: think };
   }
 
+  function missingToolCalls(messages) {
+    var calls = Object.create(null), done = Object.create(null);
+    (messages || []).forEach(function (m) {
+      if (!m) return;
+      if (m.role === 'assistant' && Array.isArray(m.content)) {
+        m.content.forEach(function (b) {
+          if (b && b.type === 'toolCall' && b.id) calls[b.id] = b.name || 'tool';
+        });
+      } else if (m.role === 'toolResult' && m.toolCallId) {
+        done[m.toolCallId] = 1;
+      }
+    });
+    return Object.keys(calls).filter(function (id) { return !done[id]; }).map(function (id) { return calls[id]; });
+  }
+
   function renderHistory(messages) {
     chat.innerHTML = '';
     S.toolCards = Object.create(null);
@@ -2036,6 +2051,15 @@
       setEmptyVisible(false);
     } else if (!chat.querySelector('.login-card')) {
       setEmptyVisible(true);
+    }
+    var missing = missingToolCalls(messages || []);
+    if (missing.length) {
+      var rn = document.createElement('div');
+      rn.className = 'notice recovery-note';
+      var names = missing.slice(0, 4).join('、');
+      rn.textContent = '上次回合有 ' + missing.length + ' 个工具没有返回结果（' + names +
+        (missing.length > 4 ? ' 等' : '') + '），可能是在工具执行中进程被中断。对话内容已保留，可以直接让 Pi 继续。';
+      chat.appendChild(rn);
     }
     if (folded > 0) {
       var fn = document.createElement('div');
@@ -6405,10 +6429,23 @@ var slashCache = { at: 0, prompts: [] };
     b.textContent = n > 9 ? '9+' : (n ? String(n) : '');
     b.classList.toggle('hidden', !n);
   }
+  function noticeFilter() {
+    try { return localStorage.getItem('pi.notices.filter') || 'all'; } catch (e) { return 'all'; }
+  }
+  function noticeMatches(n, f) {
+    if (f === 'error') return n.kind === 'error';
+    if (f === 'task') return /后台|任务|子代理|完成|排队/.test(String(n.text || ''));
+    return true;
+  }
   function openNotices() {
     closeDrawer();
     var box = $('noticeList');
-    var arr = loadNotices().slice().reverse();
+    var f = noticeFilter();
+    var fbar = $('noticeFilters');
+    if (fbar) Array.prototype.forEach.call(fbar.querySelectorAll('[data-nf]'), function (b) {
+      b.classList.toggle('on', b.getAttribute('data-nf') === f);
+    });
+    var arr = loadNotices().slice().reverse().filter(function (n) { return noticeMatches(n, f); });
     box.innerHTML = '';
     if (!arr.length) {
       var e = document.createElement('div');
@@ -8127,6 +8164,13 @@ var slashCache = { at: 0, prompts: [] };
     $('noticeClose').addEventListener('click', closeNotices);
     $('noticeScrim').addEventListener('click', closeNotices);
     $('noticeClear').addEventListener('click', clearNotices);
+    var noticeFilterBar = $('noticeFilters');
+    if (noticeFilterBar) noticeFilterBar.addEventListener('click', function (ev) {
+      var b = ev.target && ev.target.closest ? ev.target.closest('[data-nf]') : null;
+      if (!b) return;
+      try { localStorage.setItem('pi.notices.filter', b.getAttribute('data-nf')); } catch (e) {}
+      openNotices();
+    });
     $('drawerTasks').addEventListener('click', openTasks);
     $('taskClose').addEventListener('click', closeTasks);
     $('taskScrim').addEventListener('click', closeTasks);
@@ -8175,6 +8219,8 @@ var slashCache = { at: 0, prompts: [] };
     $('applyPiSettings').addEventListener('click', function () { closeSettings(); restartRpc(); toast('正在按新设置重启 Pi…'); });
     $('editAppendPrompt').addEventListener('click', function () { closeSettings(); openConfigEditor('APPEND_SYSTEM.md', '追加提示词', '写在这里的话会追加到 Pi 的系统提示词，对每轮生效。'); });
     $('editAgents').addEventListener('click', function () { closeSettings(); openConfigEditor('AGENTS.md', '全局 AGENTS.md', 'Pi 的用户级长期说明，放在 ~/.pi/agent/AGENTS.md。'); });
+    var editMemoryBtn = $('editMemory');
+    if (editMemoryBtn) editMemoryBtn.addEventListener('click', function () { closeSettings(); openConfigEditor('MEMORY.md', '长期记忆', '放在 ~/.pi/agent/MEMORY.md。每轮作为参考数据注入；留空即关闭。'); });
     $('openGithub').addEventListener('click', function () { try { bridge.openUrl('https://github.com/sovoyf999/pi-desktop'); } catch (e) {} });
     Array.prototype.forEach.call(document.querySelectorAll('[data-accent]'), function (b) {
       b.addEventListener('click', function () { applyAccent(b.getAttribute('data-accent')); toast('强调色已切换'); });

@@ -3693,7 +3693,7 @@ public class MainActivity extends ComponentActivity implements PiService.Listene
             // Editable text configs only. models.json contains plaintext API keys
             // and is never exposed to page JS; auth.json stays private as well.
             if (!"mcp.json".equals(name) && !"AGENTS.md".equals(name)
-                    && !"APPEND_SYSTEM.md".equals(name)) return null;
+                    && !"APPEND_SYSTEM.md".equals(name) && !"MEMORY.md".equals(name)) return null;
             return new File(new File(getFilesDir(), "home/.pi/agent"), name);
         }
 

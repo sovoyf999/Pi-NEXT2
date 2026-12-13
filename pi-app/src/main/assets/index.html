@@ -474,6 +474,11 @@
       <button id="noticeClear" class="chip">清空</button>
       <button id="noticeClose" class="icon-btn"><svg class="icon"><use href="#i-x"></use></svg></button>
     </div>
+    <div id="noticeFilters" class="notice-filters">
+      <button type="button" data-nf="all" class="on">全部</button>
+      <button type="button" data-nf="error">错误</button>
+      <button type="button" data-nf="task">任务</button>
+    </div>
     <div id="noticeList" class="notice-list"></div>
   </div>
 
@@ -669,6 +674,7 @@
       <div class="mi-card">
         <button class="mi-row" id="editAppendPrompt"><span class="mi-ico"><svg class="icon"><use href="#i-pencil"></use></svg></span><span class="mi-row-main"><b>追加提示词</b><small>APPEND_SYSTEM.md，对每轮生效</small></span><span class="mi-chev">›</span></button>
         <button class="mi-row" id="editAgents"><span class="mi-ico">▤</span><span class="mi-row-main"><b>全局 AGENTS.md</b><small>Pi 的用户级长期说明</small></span><span class="mi-chev">›</span></button>
+        <button class="mi-row" id="editMemory"><span class="mi-ico">◈</span><span class="mi-row-main"><b>长期记忆</b><small>MEMORY.md：偏好、事实与项目约定，跨会话注入</small></span><span class="mi-chev">›</span></button>
       </div>
 
       <div class="mi-sec">外观</div>
