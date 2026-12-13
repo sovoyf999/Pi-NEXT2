@@ -340,6 +340,7 @@
       var sl = slots[i];
       var b = document.createElement('button');
       b.type = 'button';
+      b.setAttribute('aria-current', i === activeSlot ? 'true' : 'false');
       b.className = 'pi-slot-chip' + (i === activeSlot ? ' on' : '') +
         (slotBusy(sl) ? ' busy' : '') +
         (sl.turnState === 'done' ? ' done' : '') +
@@ -848,6 +849,7 @@
     try { updateQueueHint(); } catch (e) {}
     if (!visible || !isVisibleSlot()) return;
     sendBtn.innerHTML = icon(stop ? 'stop' : 'arrow-up');
+    sendBtn.setAttribute('aria-label', stop ? '停止生成' : '发送');
     sendBtn.classList.toggle('stop', !!stop);
     updateSendBtn();
     if (was !== !!stop) {
@@ -3418,6 +3420,7 @@
   }
 
   var drawerQuery = '';
+  var drawerLimit = 120;
   function drawerWhen(t) {
     var d = new Date(t);
     var now = new Date();
@@ -3441,11 +3444,12 @@
         return String(it.name || '').toLowerCase().indexOf(q) >= 0;
       });
     }
+    var totalMatches = arr.length;
     var count = $('drawerCount');
     if (count) {
       var rc = 0;
       for (var ri = 0; ri < visibleSlotCount(); ri++) if (slotBusy(slots[ri])) rc++;
-      count.textContent = arr.length ? ((rc ? rc + ' 在跑 · ' : '') + arr.length) : '';
+      count.textContent = totalMatches ? ((rc ? rc + ' 在跑 · ' : '') + totalMatches) : '';
     }
     if (!arr.length) {
       var empty = document.createElement('div');
@@ -3476,6 +3480,12 @@
     var usedFallback = Object.create(null);
     var placed = {};
     var pinned = pinnedSessions();
+    // Keep pinned sessions visible even when the list is paginated.
+    arr.sort(function (a, b) {
+      var pa = pinned.indexOf(a.path) >= 0 ? 1 : 0, pb = pinned.indexOf(b.path) >= 0 ? 1 : 0;
+      return pb - pa;
+    });
+    if (arr.length > drawerLimit) arr = arr.slice(0, drawerLimit);
     function makeRow(it) {
       var running = !!runningPaths[it.path];
       if (!running && fallbackSlot[it.slot] && !usedFallback[it.slot]) {
@@ -3541,6 +3551,17 @@
       box.appendChild(head);
       rows.forEach(function (it) { box.appendChild(makeRow(it)); });
     });
+    if (totalMatches > arr.length) {
+      var more = document.createElement('button');
+      more.type = 'button';
+      more.className = 'dw-more';
+      more.textContent = '显示更多（还有 ' + (totalMatches - arr.length) + ' 条）';
+      more.addEventListener('click', function () {
+        drawerLimit += 120;
+        renderDrawerRecent();
+      });
+      box.appendChild(more);
+    }
   }
 
   function pinnedSessions() {
@@ -4934,6 +4955,10 @@
       });
     };
     sec('MCP 服务器', d.mcp, '还没有配置 MCP');
+    var mcpNote = document.createElement('div');
+    mcpNote.className = 'ext-empty';
+    mcpNote.textContent = '单个 MCP 服务器启动失败不会阻塞其他工具；保存 mcp.json 前会校验 JSON 格式。';
+    box.appendChild(mcpNote);
     sec('已安装的包', d.packages, '还没有通过 npm 安装 Pi 包');
     sec('扩展', d.extensions, '~/.pi/agent/extensions 里没有扩展');
     sec('技能', d.skills, '~/.pi/agent/skills 里没有技能');
@@ -5432,8 +5457,15 @@
     hideSheetLayer($('configSheet'), $('configScrim'));
   }
   function saveConfigEditor() {
+    var body = $('configText').value;
+    if (/\.json$/i.test(CONFIG_NAME)) {
+      try { JSON.parse(body); } catch (e) {
+        toast('JSON 格式错误：' + e.message);
+        return;
+      }
+    }
     var r = {};
-    try { r = JSON.parse(bridge.savePiConfig(CONFIG_NAME, $('configText').value) || '{}'); } catch (e) { r = { ok: false, error: e.message }; }
+    try { r = JSON.parse(bridge.savePiConfig(CONFIG_NAME, body) || '{}'); } catch (e) { r = { ok: false, error: e.message }; }
     if (!r.ok) { toast(r.error || '保存失败'); return; }
     closeConfigEditor();
     toast('已保存，重启 Pi 后生效');
@@ -6589,6 +6621,7 @@ var slashCache = { at: 0, prompts: [] };
     stop.type = 'button';
     stop.className = 'tp-stop';
     stop.textContent = it.stopping ? '停止中' : '停止';
+    stop.setAttribute('aria-label', '停止 ' + it.title);
     stop.disabled = !!it.stopping;
     stop.addEventListener('click', function (ev) {
       ev.preventDefault(); ev.stopPropagation();
@@ -8074,6 +8107,7 @@ var slashCache = { at: 0, prompts: [] };
     var drawerSearchInput = $('drawerSearch');
     if (drawerSearchInput) drawerSearchInput.addEventListener('input', function () {
       drawerQuery = drawerSearchInput.value || '';
+      drawerLimit = 120;
       renderDrawerRecent();
     });
     $('drawerFiles').addEventListener('click', openFiles);

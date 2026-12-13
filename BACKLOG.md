@@ -54,3 +54,5 @@
 - [ ] 存储统计仍在 JavaBridge 线程同步跑 900ms，需要后台线程 + 回调。
 - [ ] 阴影/模糊层仍较多，可在低端机提供“性能模式”统一关闭 backdrop-filter。
 - [ ] APK 155 MB，主要来自 usr.zip；可评估移除 git-upload-pack/receive-pack 重复副本与未用 codec，但需逐项验证运行时不缺库。
+- [ ] MCP 只有 JSON 校验与故障隔离说明，还没有逐服务器可达性/握手测试。
+- [ ] 审计日志还没有 CSV 导出；diff 还不能逐块接受。

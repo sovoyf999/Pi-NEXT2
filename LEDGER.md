@@ -41,3 +41,5 @@
 | 35 | 标签横向滚动设置错了容器；新建会话连续重绘三次标签；聊天内重复通知仍会刷 | 已修复：滚动 bar 而非内层 flex；合并 mark/switch 重绘；聊天通知 8 秒内同文本去重 | UI_CHECK_PASS；BUILD SUCCESSFUL 50/50；APK SHA256 105dd7c2… |
 | 36 | 缺少跨会话长期记忆（H2/H5） | 已加入：MEMORY.md + pi-memory 扩展，每轮作为参考注入；设置→提示词→长期记忆可编辑，留空即关闭 | node 读取测试 MEMORY_LOAD；BUILD SUCCESSFUL；APK 含 assets/pi-memory.js |
 | 37 | 崩溃/被杀后看不出哪些工具没跑完（B2/7.5）；通知没有分类 | 已加入：历史加载扫描 toolCall/toolResult 配对并提示中断数量；通知中心增加全部/错误/任务筛选 | UI_CHECK_PASS；BUILD SUCCESSFUL 50/50；APK SHA256 5a3e9dfb… |
+| 38 | 会话列表一次渲染全部记录，千条会卡；MCP 保存非法 JSON 会直接打断 Pi | 已加入：抽屉分页 120 条 + 显示更多，搜索重置并保留置顶；mcp.json 保存前 JSON 校验，扩展页说明单服务器故障隔离 | UI_CHECK_PASS；BUILD SUCCESSFUL 50/50 |
+| 39 | 关键按钮/会话标签缺少无障碍语义 | 已加入：发送/停止、会话标签 aria-current、任务停止按钮 aria-label | 构建通过；APK SHA256 4f795151… |
