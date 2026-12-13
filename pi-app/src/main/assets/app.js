@@ -361,7 +361,7 @@
     });
     var add = $('piSlotAdd');
     if (add) add.classList.toggle('hidden', slotCount >= parallelLimit);
-    try { updateTaskBadge(); } catch (e) {}
+    try { updateTaskBadge(); renderTaskStrip(); } catch (e) {}
   }
 
   function initSlots() {
@@ -843,15 +843,20 @@
     followBottom = true;
     lastScrollTop = 0;
   }
+  var userScrollAt = 0;
   function watchChatFollow() {
     if (!chatScroll) return;
+    function markUserScroll() { userScrollAt = Date.now(); }
+    chatScroll.addEventListener('touchstart', markUserScroll, { passive: true });
+    chatScroll.addEventListener('touchmove', markUserScroll, { passive: true });
+    chatScroll.addEventListener('wheel', markUserScroll, { passive: true });
     chatScroll.addEventListener('scroll', function () {
       var st = chatScroll.scrollTop;
       var dist = chatScroll.scrollHeight - st - chatScroll.clientHeight;
-      // A 2px jiggle used to pop the button. Only stop following after the
-      // reader has clearly moved away from the bottom.
+      // Keyboard/layout can adjust scrollTop without the user touching the
+      // list. Only a real finger scroll is allowed to disable following.
       if (dist < 80) followBottom = true;
-      else if (dist > 140 && st < lastScrollTop - 2) followBottom = false;
+      else if (dist > 140 && st < lastScrollTop - 2 && Date.now() - userScrollAt < 900) followBottom = false;
       lastScrollTop = st;
       updateJumpButton();
     }, { passive: true });
@@ -1662,9 +1667,11 @@
           }
         } else {
           tsl.currentTool = '';
+          if (String(name || '').toLowerCase() === 'subagent') tsl.subagentTasks = null;
         }
       }
     } catch (e) {}
+    try { renderTaskStrip(); } catch (e) {}
     var card = ensureToolCard(id, name, args, null);
     if (args) {
       card.argsEl.textContent = pretty(args);
@@ -5796,6 +5803,7 @@ var slashCache = { at: 0, prompts: [] };
     try { document.body.classList.toggle('kbd-open', kbd); } catch (e) {}
     nativeDockVisible(!modal && !kbd);
     syncChatPadding(metrics.bottom);
+    if (kbd) setTimeout(function () { scrollBottom(true); }, 140);
   }
   function installNativeDockWatch() {
     // The old observer synced on every class/style change under <body> — every
@@ -6214,6 +6222,37 @@ var slashCache = { at: 0, prompts: [] };
     b.textContent = n ? String(n) : '';
     b.classList.toggle('hidden', !n);
   }
+  function renderTaskStrip() {
+    var strip = $('taskStrip');
+    if (!strip) return;
+    var items = [];
+    for (var i = 0; i < visibleSlotCount(); i++) {
+      var sl = slots[i];
+      if (!slotBusy(sl)) continue;
+      var label = sl.title || ('对话 ' + (i + 1));
+      if (sl.subagentTasks && sl.subagentTasks.length) label += ' · 子代理 ' + sl.subagentTasks.length;
+      else if (sl.currentTool) label += ' · ' + sl.currentTool;
+      else label += ' · 思考中';
+      items.push({ i: i, label: label });
+    }
+    if (!items.length) { strip.innerHTML = ''; strip.classList.add('hidden'); return; }
+    strip.innerHTML = '';
+    items.forEach(function (it) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'task-chip';
+      b.title = it.label;
+      var dot = document.createElement('span');
+      dot.className = 'dot';
+      var t = document.createElement('span');
+      t.textContent = it.label;
+      b.appendChild(dot); b.appendChild(t);
+      b.addEventListener('click', function () { switchSlot(it.i); });
+      strip.appendChild(b);
+    });
+    strip.classList.remove('hidden');
+  }
+
   function openTasks() {
     closeDrawer();
     var box = $('taskList');
@@ -7340,6 +7379,7 @@ var slashCache = { at: 0, prompts: [] };
         setSendStop(false);
       }
     }, 10000);
+    setTimeout(function () { scrollBottom(true); }, 90);
     clearDraft();
     S.images = [];
     renderAttachChips();
