@@ -230,15 +230,7 @@
     var chips = document.createElement('div');
     chips.id = 'piSlotChips';
     chips.className = 'pi-slot-chips';
-    var add = document.createElement('button');
-    add.id = 'piSlotAdd';
-    add.type = 'button';
-    add.className = 'pi-slot-add';
-    add.textContent = '+';
-    add.title = '新建并行会话';
-    add.addEventListener('click', function () { createSlot(); });
     bar.appendChild(chips);
-    bar.appendChild(add);
     var top = $('topbar');
     if (top && top.parentNode) top.parentNode.insertBefore(bar, top.nextSibling);
     else (document.body || document.documentElement).appendChild(bar);
@@ -1081,11 +1073,17 @@
       strip.className = 'chat-artifact-imgs';
       body.appendChild(strip);
     }
-    var exists = false;
+    var existingBtn = null;
     Array.prototype.forEach.call(strip.children, function (c) {
-      if (c.getAttribute('data-path') === path) exists = true;
+      if (c.getAttribute('data-path') === path) existingBtn = c;
     });
-    if (exists) return;
+    if (existingBtn) {
+      // Same path can be rewritten by a later tool loop; the old data URL
+      // would otherwise keep showing the previous revision.
+      var ex = existingBtn.querySelector('img');
+      if (ex) loadThumb(path, function (src) { if (src) ex.src = src; });
+      return;
+    }
     var b = document.createElement('button');
     b.type = 'button';
     b.className = 'chat-artifact-img';
@@ -1106,6 +1104,17 @@
     });
     strip.appendChild(b);
     loadThumb(path, function (src) { img.src = src; });
+  }
+  // A tool may overwrite the same path several times in one turn; re-read the
+  // thumbnail once the turn settles so the inline preview matches the file.
+  function refreshChatImages(root) {
+    var scope = root || document;
+    Array.prototype.forEach.call(scope.querySelectorAll('.chat-artifact-img'), function (b) {
+      var p = b.getAttribute('data-path');
+      var img = b.querySelector('img');
+      if (!p || !img) return;
+      loadThumb(p, function (src) { if (src) img.src = src; });
+    });
   }
   function showArtifactsAsImages(el, list) {
     if (!el || !list || !list.length) return;
@@ -1872,7 +1881,7 @@
           }
         });
         if (slots[activeSlot] && slots[activeSlot].current === view) scrollBottom();
-      }, 120);
+      }, isVisibleSlot() ? 120 : 500);
     }
   }
 
@@ -1919,7 +1928,7 @@
       view.blocks[idx].text += up.delta || '';
       var thEl = view.thinkEls[idx];
       var thNow = Date.now();
-      if (!thEl._paintAt || thNow - thEl._paintAt >= 140) {
+      if (!thEl._paintAt || thNow - thEl._paintAt >= (isVisibleSlot() ? 140 : 500)) {
         paintThinkText(view, thEl, view.blocks[idx].text);
         thEl._paintAt = thNow;
         scrollBottom();
@@ -1947,7 +1956,7 @@
       tb.argsText = (tb.argsText || '') + (up.delta || '');
       var c2 = S.toolCards[tb.id];
       var argNow = Date.now();
-      if (c2 && (!c2._argPaintAt || argNow - c2._argPaintAt >= 140)) {
+      if (c2 && (!c2._argPaintAt || argNow - c2._argPaintAt >= (isVisibleSlot() ? 140 : 500))) {
         c2.argsEl.textContent = tb.argsText;
         c2._argPaintAt = argNow;
       }
@@ -2046,6 +2055,7 @@
     });
     ensureArtifactAction(view.el);
     showArtifactsAsImages(view.el, view.artifacts);
+    try { refreshChatImages(view.el); } catch (e) {}
     S.current = null;
     scrollBottom();
   }
@@ -2208,6 +2218,7 @@
         renderSlotChips();
         try { syncDrawerRunningMarks(); } catch (e) {}
         setSendStop(false);
+        try { refreshChatImages(); } catch (e) {}
         try { sendCmdTo(slot, 'get_state'); } catch (e) {}
         setTimeout(function () { syncSlotTitlesFromSessions(true); }, 350);
         try {
@@ -5454,17 +5465,28 @@
     syncChatPadding(metrics.bottom);
   }
   function installNativeDockWatch() {
-    if (!document.body || !window.MutationObserver) return;
-    var timer = 0;
+    // The old observer synced on every class/style change under <body> — every
+    // streaming message and keystroke woke it up and forced a layout read.
+    // Keep it only for the actual sheet/drawer containers.
     try {
-      new MutationObserver(function () {
-        clearTimeout(timer);
-        timer = setTimeout(syncNativeDock, 60);
-      }).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['class', 'style'] });
+      var watchIds = { drawer: 1, scrim: 1, modelSheet: 1, sheetScrim: 1, plusSheet: 1,
+        plusScrim: 1, loginSheet: 1, loginScrim: 1, extuiSheet: 1, extuiScrim: 1,
+        diagSheet: 1, diagScrim: 1, thinkSheet: 1, thinkScrim: 1, usageSheet: 1,
+        usageScrim: 1, sessionSheet: 1, sessionScrim: 1, artifactSheet: 1,
+        artifactScrim: 1, outlineSheet: 1, noticeSheet: 1, storageSheet: 1,
+        settingsSheet: 1 };
+      var dockTimer = 0;
+      new MutationObserver(function (records) {
+        for (var i = 0; i < records.length; i++) {
+          var t = records[i].target;
+          if (t && watchIds[t.id]) {
+            clearTimeout(dockTimer);
+            dockTimer = setTimeout(syncNativeDock, 40);
+            break;
+          }
+        }
+      }).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['class'] });
     } catch (e) {}
-    // No dock re-capture while scrolling: drawing the WebView into the dock
-    // bitmap mid-scroll was the remaining source of dropped frames. The dock
-    // refreshes when a turn settles or the theme/modal changes instead.
     try {
       if (window.visualViewport) {
         window.visualViewport.addEventListener('resize', function () {
@@ -5600,6 +5622,7 @@
     if (!root || !window.MutationObserver) return;
     function sync() {
       document.body.classList.toggle('settings-picker-open', !!root.querySelector('.ms-picker-scrim'));
+      try { dockSig = ''; syncNativeDock(); } catch (e) {}
     }
     try { new MutationObserver(sync).observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style'] }); } catch (e) {}
     sync();
@@ -5622,7 +5645,7 @@
       } catch (e) { curThink = ''; }
       var tchips = $('setThinkChips');
       var tval = $('setThinkVal');
-      var tlevels = [['', 'Auto'], ['off', '关闭'], ['minimal', 'Min'], ['low', '低'], ['medium', '中'], ['high', '高'], ['xhigh', 'XHigh'], ['max', 'Max']];
+      var tlevels = [['', '自动'], ['off', '关闭'], ['minimal', '最小'], ['low', '低'], ['medium', '中'], ['high', '高'], ['xhigh', '极高'], ['max', '最大']];
       if (tval) tval.textContent = (tlevels.filter(function (p) { return p[0] === curThink; })[0] || tlevels[0])[1];
       if (tchips) {
         tchips.innerHTML = '';
@@ -5838,7 +5861,7 @@
 
   // ---------------- storage ----------------
   function openStorage() {
-    closeSettings(true);
+    // Keep the settings page behind the sheet so closing it returns there.
     showSheetLayer($('storageSheet'), $('storageScrim'));
     setTimeout(loadStorage, 40);
   }
@@ -6627,12 +6650,15 @@
   }
 
   // ---------------- send ----------------
-  var chatPadSig = '';
+  var wrapH = 0, chatPadSig = '';
   function syncChatPadding(bottomOverride) {
     try {
       var cw = $('composerWrap');
       if (!cw) return;
-      var h = cw.getBoundingClientRect().height || 100;
+      // Height comes from a ResizeObserver; reading getBoundingClientRect on
+      // every keystroke forced a synchronous layout mid-typing.
+      var h = wrapH;
+      if (!h) h = cw.getBoundingClientRect().height || 100;
       var bottom = typeof bottomOverride === 'number' ? bottomOverride : keyboardMetrics().bottom;
       var sig = Math.round(h) + ':' + bottom;
       if (sig === chatPadSig) return;
@@ -6640,6 +6666,20 @@
       // 24px breathing room keeps the last copy/bookmark row above the pill
       // even after the textarea grows to several lines.
       document.documentElement.style.setProperty('--chat-pad', Math.round(h + bottom + 24) + 'px');
+    } catch (e) {}
+  }
+  function watchComposerHeight() {
+    try {
+      var cw = $('composerWrap');
+      if (!cw || !window.ResizeObserver) return;
+      new ResizeObserver(function (entries) {
+        var e = entries && entries[0];
+        if (!e) return;
+        wrapH = e.contentRect ? e.contentRect.height : cw.getBoundingClientRect().height;
+        chatPadSig = '';
+        syncChatPadding();
+      }).observe(cw);
+      wrapH = cw.getBoundingClientRect().height;
     } catch (e) {}
   }
 
@@ -6894,7 +6934,12 @@
     $('sheetScrim').addEventListener('click', closeSheet);
     $('sheetClose').addEventListener('click', closeSheet);
     modelBtn.addEventListener('click', openSheet);
-    $('newBtn').addEventListener('click', newSession);
+    $('newBtn').addEventListener('click', function () {
+      // One + only: use it for a fresh parallel conversation when a free slot
+      // exists, otherwise reset the current one.
+      if (parallelLimit > 1 && slotCount < parallelLimit) createSlot();
+      else newSession();
+    });
     $('filesBtn').addEventListener('click', openFiles);
     $('termBtn').addEventListener('click', showTerminal);
     $('termBack').addEventListener('click', showChat);
@@ -7628,6 +7673,7 @@
     // Show the conversations Pi will resume, before their processes boot.
     try { syncSlotTitlesFromSessions(true); } catch (e) {}
     watchChatFollow();
+    watchComposerHeight();
     syncComposerPosition();
     syncChatPadding();
     setSendStop(false);
