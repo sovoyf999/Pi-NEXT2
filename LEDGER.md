@@ -38,3 +38,4 @@
 | 32 | TTS 长文超过引擎 4000 字静默失败；用量去重吞记录；存储统计后几类恒为 0；会话启动失败无重试 | 已修复：TTS 按 getMaxSpeechInputLength 分段并串行播报；去重移到确认 usage 后；存储每类独立时间预算；启动 10s 超时重试；新会话未启动时排队 pendingNew | 强制重编 BUILD SUCCESSFUL（50/50 任务）；APK SHA256 13857e93… |
 | 33 | 切换会话时同步解码全部缩略图，新增会话首次启动没有重试，通知仍在聊天里刷 | 已修复：缩略图延后 90ms 且只刷新最近 12 张；启动 10s 超时重试；通知合并与噪声过滤；任务卡去掉重模糊 | 强制全量 BUILD SUCCESSFUL 50/50；UI_CHECK_PASS；APK SHA256 ef4112b4… |
 | 34 | 历史通知仍保留大量重复；强调色圆点看不出当前选择 | 已修复：读取通知时合并同文本并丢弃会话切换噪声；强调色圆点显示选中环 | UI_CHECK_PASS ACCENT_INK；BUILD SUCCESSFUL 50/50；APK SHA256 720df2d1… |
+| 35 | 标签横向滚动设置错了容器；新建会话连续重绘三次标签；聊天内重复通知仍会刷 | 已修复：滚动 bar 而非内层 flex；合并 mark/switch 重绘；聊天通知 8 秒内同文本去重 | UI_CHECK_PASS；BUILD SUCCESSFUL 50/50；APK SHA256 105dd7c2… |
