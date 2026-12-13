@@ -5109,24 +5109,103 @@ body.app-hidden *, body.app-hidden *::before, body.app-hidden *::after {
 }
 .mi-budget-chips .mi-pill {
   padding: 8px 2px; text-align: center; font-size: 11.5px; white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis;
+}
+.mi-budget-chips .mi-pill.on,
+#setPermLevels .mi-pill.on {
+  color: var(--on-accent, #fff); background: var(--accent); border-color: transparent;
 }
 
-/* compact task strip above the composer */
+/* background tasks above the composer: one row per running sub-agent or turn,
+   each with its own stop button */
 #taskStrip {
-  display: flex; gap: 6px; align-items: center;
-  overflow-x: auto; scrollbar-width: none;
-  padding: 0 12px 4px; max-height: 34px; flex: none;
+  display: block; flex: none; width: 100%; max-width: 820px;
+  margin: 0 auto; padding: 0 10px 6px; box-sizing: border-box;
 }
-#taskStrip::-webkit-scrollbar { display: none; }
-.task-chip {
-  flex: none; display: inline-flex; align-items: center; gap: 5px;
-  height: 26px; padding: 0 10px; border-radius: 999px;
-  border: .5px solid color-mix(in srgb, var(--accent) 35%, transparent);
-  background: color-mix(in srgb, var(--accent) 10%, transparent);
-  color: var(--accent); font-size: 10.5px; max-width: 46vw;
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+.tp-panel {
+  border-radius: 16px; overflow: hidden;
+  border: .5px solid color-mix(in srgb, var(--fg3) 20%, transparent);
+  background: color-mix(in srgb, var(--bg, #111) 84%, transparent);
+  -webkit-backdrop-filter: blur(18px) saturate(1.2);
+  backdrop-filter: blur(18px) saturate(1.2);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .16);
+  animation: tpIn .18s ease;
 }
-.task-chip .dot {
-  width: 6px; height: 6px; border-radius: 50%; background: var(--accent);
-  animation: piDotBreath 1.5s infinite; flex: none;
+.tp-head {
+  -webkit-appearance: none; appearance: none;
+  display: flex; align-items: center; gap: 7px;
+  width: 100%; padding: 8px 12px; border: 0; background: transparent;
+  color: var(--fg2); font-family: var(--sans); font-size: 11.5px;
+  -webkit-tap-highlight-color: transparent; cursor: pointer;
 }
+.tp-pulse {
+  width: 7px; height: 7px; border-radius: 50%; flex: none;
+  background: var(--accent);
+  box-shadow: 0 0 9px color-mix(in srgb, var(--accent) 65%, transparent);
+  animation: piDotBreath 1.5s infinite;
+}
+.tp-title { font-weight: 600; color: var(--fg); letter-spacing: .01em; }
+.tp-count {
+  min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: color-mix(in srgb, var(--accent) 15%, transparent);
+  color: var(--accent); font-size: 10.5px; font-variant-numeric: tabular-nums;
+}
+.tp-chev {
+  margin-left: auto; width: 7px; height: 7px;
+  border-right: 1.3px solid var(--fg3); border-bottom: 1.3px solid var(--fg3);
+  transform: rotate(45deg) translateY(-2px);
+  transition: transform .18s ease;
+}
+.tp-panel.collapsed .tp-chev { transform: rotate(-135deg) translateY(-2px); }
+.tp-rows {
+  display: flex; flex-direction: column;
+  border-top: .5px solid color-mix(in srgb, var(--fg3) 14%, transparent);
+  max-height: min(34vh, 244px); overflow-y: auto;
+}
+.tp-panel.collapsed .tp-rows { display: none; }
+.tp-row {
+  display: flex; align-items: center; gap: 8px;
+  min-height: 36px; padding: 6px 10px 6px 12px;
+}
+.tp-row + .tp-row { border-top: .5px solid color-mix(in srgb, var(--fg3) 9%, transparent); }
+.tp-kind {
+  flex: none; padding: 4px 6px; border-radius: 6px;
+  font-size: 9.5px; line-height: 1; color: var(--fg3);
+  background: color-mix(in srgb, var(--fg3) 10%, transparent);
+}
+.tp-row.sub .tp-kind {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+.tp-main { display: flex; flex-direction: column; gap: 2px; flex: 1 1 auto; min-width: 0; }
+.tp-name {
+  font-size: 12px; color: var(--fg); line-height: 1.2;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.tp-detail {
+  font-size: 10.5px; color: var(--fg3); line-height: 1.25;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.tp-time {
+  flex: none; font-size: 10px; color: var(--fg3);
+  font-variant-numeric: tabular-nums;
+}
+.tp-stop {
+  flex: none; height: 26px; padding: 0 10px; border-radius: 8px;
+  border: .5px solid color-mix(in srgb, var(--fg3) 30%, transparent);
+  background: transparent; color: var(--fg2); font-size: 11px;
+  -webkit-tap-highlight-color: transparent;
+}
+.tp-stop:active { background: color-mix(in srgb, var(--fg3) 14%, transparent); }
+.tp-stop:disabled { opacity: .5; }
+.tp-row.stopping { opacity: .65; }
+.task-list { padding: 4px 14px 16px; }
+.task-list .tp-row {
+  margin-bottom: 6px; border-radius: 12px;
+  border: .5px solid color-mix(in srgb, var(--fg3) 16%, transparent);
+  background: color-mix(in srgb, var(--fg3) 5%, transparent);
+}
+.task-list .tp-row + .tp-row { border-top: .5px solid color-mix(in srgb, var(--fg3) 16%, transparent); }
+@keyframes tpIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+

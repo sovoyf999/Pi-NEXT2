@@ -640,6 +640,7 @@ public class PiService extends Service implements RuntimeInstaller.Progress {
                 "PI_DENY_WRITE=" + (pref("deny_write", false) ? "1" : "0"),
                 "PI_DENY_READ=" + (pref("deny_read", false) ? "1" : "0"),
                 "PI_SUBAGENT_MODE=" + (pref("subagent_mode", true) ? "1" : "0"),
+                "PI_DESKTOP_CONTROL_DIR=" + new File(getFilesDir(), "control").getAbsolutePath(),
                 "GIT_CONFIG_SYSTEM=/dev/null",
                 "GIT_CONFIG_NOSYSTEM=1",
                 "PAGER=cat",

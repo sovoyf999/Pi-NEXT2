@@ -2017,6 +2017,26 @@ public class MainActivity extends ComponentActivity implements PiService.Listene
             }
         }
 
+        @JavascriptInterface
+        public boolean cancelSubagent(final String runId, final int index) {
+            // Per-child stop for the subagent extension: drop a marker file in
+            // the control directory; the extension polls it and terminates
+            // only that child process group.
+            try {
+                if (runId == null || !runId.matches("[A-Za-z0-9_-]{1,80}")) return false;
+                if (index < 0 || index > 7) return false;
+                File root = new File(getFilesDir(), "control/subagents");
+                String prefix = root.getCanonicalPath() + File.separator;
+                File dir = new File(root, runId);
+                if (!dir.getCanonicalPath().startsWith(prefix)) return false;
+                if (!dir.isDirectory() && !dir.mkdirs()) return false;
+                File marker = new File(dir, "task-" + index + ".cancel");
+                return marker.createNewFile() || marker.isFile();
+            } catch (Throwable t) {
+                return false;
+            }
+        }
+
         private static void findByName(File dir, String name, int depth, int maxDepth, java.util.List<File> out) {
             if (dir == null || depth > maxDepth || out.size() > 200) return;
             File[] kids = dir.listFiles();

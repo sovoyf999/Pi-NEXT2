@@ -823,9 +823,9 @@
 
 <div id="accentWheelSheet" class="hidden" role="dialog" aria-modal="true" aria-label="强调色轮盘">
   <div class="aw-picker ms-picker">
-    <div class="aw-head"><b>强调色</b><button id="accentWheelClose" type="button" class="icon-btn" aria-label="关闭" onclick="var e=document.getElementById('accentWheelSheet');if(e)e.classList.add('hidden');">×</button></div>
+    <div class="aw-head"><b>强调色</b><button id="accentWheelClose" type="button" class="icon-btn" aria-label="关闭" onclick="if(window.piCloseAccentWheel)window.piCloseAccentWheel();else{var e=document.getElementById('accentWheelSheet');if(e)e.classList.add('hidden');}">×</button></div>
     <div class="ms-wheel-wrap"><canvas id="msAccentWheel"></canvas><i class="ms-wheel-dot"></i></div>
-    <div class="aw-foot"><button id="accentWheelDone" type="button" class="mi-pill" onclick="var e=document.getElementById('accentWheelSheet');if(e)e.classList.add('hidden');">完成</button></div>
+    <div class="aw-foot"><button id="accentWheelDone" type="button" class="mi-pill" onclick="if(window.piCloseAccentWheel)window.piCloseAccentWheel();else{var e=document.getElementById('accentWheelSheet');if(e)e.classList.add('hidden');}">完成</button></div>
   </div>
 </div>
 

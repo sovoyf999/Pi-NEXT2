@@ -124,6 +124,8 @@
       statusKind: '',
       statusText: '',
       turnState: 'idle',
+      turnStartedAt: 0,
+      subagentRunId: null,
       started: false,
       pendingUi: [],
       sawActivity: false,
@@ -468,8 +470,13 @@
     sl.fresh = true;
     sl.lastActive = Date.now();
     sl.turnState = 'idle';
+    sl.currentTool = '';
+    sl.subagentTasks = null;
+    sl.subagentRunId = null;
+    sl.turnStartedAt = 0;
     if (i === renderSlot) S.sessionFile = null;
     renderSlotChips();
+    try { renderTaskStrip(true); } catch (e) {}
   }
 
   function createSlot() {
@@ -771,7 +778,7 @@
     var n = 0;
     try {
       var rec = JSON.parse(localStorage.getItem('pi.today.v2') || '{}');
-      n = Number(rec.n) || 0;
+      n = rec && rec.day === localDayKey() ? (Number(rec.n) || 0) : 0;
     } catch (e) { n = 0; }
     var usage = $('homeUsage');
     if (usage) {
@@ -807,12 +814,27 @@
     var hasImgs = !!(S.images && S.images.length);
     sendBtn.disabled = !S.streaming && !hasText && !hasImgs;
   }
-  function setSendStop(stop) {
+  function anySlotStreaming(except) {
+    for (var i = 0; i < visibleSlotCount(); i++) {
+      if (i === except) continue;
+      if (slots[i] && slots[i].streaming) return true;
+    }
+    return false;
+  }
+  function setSendStop(stop, slot) {
+    var visible = slot === undefined || slot === activeSlot;
     var was = S.streaming;
     S.streaming = !!stop;
-    try { if (bridge && bridge.setAwake) bridge.setAwake(!!stop); } catch (e) {}
+    // Wake lock is global: keep it while any slot is still generating, not
+    // only while the visible one is. A background slot ending must not let
+    // the foreground turn lose its keep-awake.
+    try {
+      if (bridge && bridge.setAwake) {
+        bridge.setAwake(!!stop || anySlotStreaming(slot === undefined ? -1 : slot));
+      }
+    } catch (e) {}
     try { updateQueueHint(); } catch (e) {}
-    if (!isVisibleSlot()) return;
+    if (!visible || !isVisibleSlot()) return;
     sendBtn.innerHTML = icon(stop ? 'stop' : 'arrow-up');
     sendBtn.classList.toggle('stop', !!stop);
     updateSendBtn();
@@ -1658,16 +1680,64 @@
     try {
       var tsl = slots[renderSlot];
       if (tsl) {
+        var isSub = String(name || '').toLowerCase() === 'subagent';
         if (stateText === '运行中') {
           tsl.currentTool = String(name || 'tool') + (toolSummaryArg(name, args) ? ' · ' + toolSummaryArg(name, args) : '');
-          if (String(name || '').toLowerCase() === 'subagent' && args && Array.isArray(args.tasks)) {
-            tsl.subagentTasks = args.tasks.map(function (t, i) {
-              return { title: String((t && t.title) || ('子任务 ' + (i + 1))), prompt: String((t && t.prompt) || '') };
-            });
+          if (isSub && args && Array.isArray(args.tasks)) {
+            if (!tsl.subagentTasks || !tsl.subagentTasks.length) {
+              tsl.subagentTasks = args.tasks.map(function (t, i) {
+                return {
+                  index: i,
+                  title: String((t && t.title) || ('子任务 ' + (i + 1))),
+                  prompt: String((t && t.prompt) || ''),
+                  state: 'queued',
+                  detail: '等待启动',
+                  startedAt: Date.now(),
+                  chars: 0
+                };
+              });
+            }
           }
         } else {
           tsl.currentTool = '';
-          if (String(name || '').toLowerCase() === 'subagent') tsl.subagentTasks = null;
+        }
+        // Partial tool updates carry the extension's structured details:
+        // runId plus per-child state/pid/progress. Merge them by index so the
+        // background panel can show each sub-agent separately and stop it.
+        var det = result && result.details;
+        if (isSub && det) {
+          if (det.runId) tsl.subagentRunId = String(det.runId);
+          if (Array.isArray(det.tasks)) {
+            var prev = {};
+            (tsl.subagentTasks || []).forEach(function (t) { prev[t.index] = t; });
+            tsl.subagentTasks = det.tasks.map(function (d, i) {
+              var idx = typeof d.index === 'number' ? d.index : i;
+              var old = prev[idx] || {};
+              var stamp = d.startedAt || old.startedAt || 0;
+              var dstate = String(d.state || old.state || 'queued');
+              // Do not let a stale "running" update flip a row the user just
+              // stopped back to running before the extension confirms.
+              if (old.state === 'stopping' && (dstate === 'running' || dstate === 'queued')) dstate = 'stopping';
+              return {
+                index: idx,
+                title: String(d.title || old.title || ('子任务 ' + (idx + 1))),
+                prompt: old.prompt || '',
+                state: dstate,
+                detail: old.state === 'stopping' && dstate === 'stopping' ? '正在停止…' : String(d.detail || old.detail || '等待启动'),
+                startedAt: stamp || Date.now(),
+                chars: d.chars || old.chars || 0,
+                pid: d.pid || old.pid || 0
+              };
+            });
+          }
+        }
+        if (isSub && stateText !== '运行中' && tsl.subagentTasks) {
+          tsl.subagentTasks.forEach(function (t) {
+            if (t.state === 'running' || t.state === 'queued') {
+              t.state = isError ? 'error' : 'done';
+              t.detail = isError ? '失败' : '已完成';
+            }
+          });
         }
       }
     } catch (e) {}
@@ -2352,42 +2422,55 @@
         }
         handleExtensionUi(ev, slot);
         break;
-      case 'agent_start':
+      case 'agent_start': {
+        var asl = slots[slot];
         S.turnOpen = true;
         S.turnHadAssistant = false;
-        slots[slot].turnState = 'busy';
+        asl.turnState = 'busy';
+        asl.turnStartedAt = Date.now();
+        asl.currentTool = '';
+        asl.subagentTasks = null;
+        asl.subagentRunId = null;
         renderSlotChips();
         try { syncDrawerRunningMarks(); } catch (e) {}
         try { updateQueueHint(); } catch (e) {}
         setStatus('busy', '正在干活…');
-        setSendStop(true);
+        setSendStop(true, slot);
+        try { renderTaskStrip(); } catch (e) {}
         // The first prompt creates the session file; fetch its path so this
         // slot's chip can adopt the exact name the drawer shows.
         setTimeout(function () { try { sendCmdTo(slot, 'get_state'); } catch (e) {} }, 500);
         setTimeout(function () { syncSlotTitlesFromSessions(); }, 1100);
         break;
+      }
       case 'agent_end':
         if (ev.willRetry) setStatus('busy', '准备重试…');
         break;
-      case 'agent_settled':
+      case 'agent_settled': {
+        var fsl = slots[slot];
         S.turnOpen = false;
+        fsl.turnStartedAt = 0;
+        fsl.currentTool = '';
+        fsl.subagentTasks = null;
+        fsl.subagentRunId = null;
         // Reply-done notifications are emitted natively in PiService so they
         // still arrive when the WebView is frozen in the background.
         if (slot === activeSlot) {
-          slots[slot].turnState = 'idle';
-          if (!ev.aborted && !slots[slot].sawAssistant) {
+          fsl.turnState = 'idle';
+          if (!ev.aborted && !fsl.sawAssistant) {
             addNotice('Pi 本轮没有返回内容。可能是接口报错、模型不可用或上下文过长，请检查接口与日志。');
             setStatus('err', '没有回复');
           }
           try { document.dispatchEvent(new CustomEvent('pi:assistant-done')); } catch (e) {}
         } else {
-          slots[slot].turnState = 'done';
+          fsl.turnState = 'done';
         }
         renderSlotChips();
         try { syncDrawerRunningMarks(); } catch (e) {}
-        setSendStop(false);
+        setSendStop(false, slot);
         try { updateQueueHint(); } catch (e) {}
-        try { if (slot === activeSlot) refreshChatImages(slots[slot].container); } catch (e) {}
+        try { renderTaskStrip(); } catch (e) {}
+        try { if (slot === activeSlot) refreshChatImages(fsl.container); } catch (e) {}
         try { sendCmdTo(slot, 'get_state'); } catch (e) {}
         setTimeout(function () { syncSlotTitlesFromSessions(true); }, 350);
         try {
@@ -2398,6 +2481,7 @@
         sendCmd('get_session_stats');
         if (slot === activeSlot) setTimeout(enforceThink, 260);
         break;
+      }
       case 'message_start':
         if (ev.message && ev.message.role === 'assistant') {
           try { slots[slot].sawAssistant = true; } catch (e) {}
@@ -2462,7 +2546,7 @@
         setStatus('err', '操作失败');
         if (rec.error) addNotice(rec.error.split('\n')[0]);
         if (rec.command === 'prompt') {
-          if (!S.promptWasStreaming) setSendStop(false);
+          if (!S.promptWasStreaming) setSendStop(false, slot == null ? renderSlot : slot);
           var em = String(rec.error || '').toLowerCase();
           if ((!S.models || !S.models.length) && /key|auth|login|credential|401|unauthor|登录/.test(em)) addLoginCard();
           var er = document.createElement('div');
@@ -2491,7 +2575,7 @@
         renderSlotChips();
         adoptSessionTitle(slot == null ? renderSlot : slot, S.sessionFile);
         if (d.isStreaming) {
-          setSendStop(true);
+          setSendStop(true, slot == null ? renderSlot : slot);
           setStatus('busy', '正在干活…');
         }
         break;
@@ -2773,8 +2857,13 @@
       slots[di].rpcRunning = false;
       slots[di].started = false;
       slots[di].turnState = 'idle';
+      slots[di].currentTool = '';
+      slots[di].subagentTasks = null;
+      slots[di].subagentRunId = null;
+      slots[di].turnStartedAt = 0;
     }
     S.rpcRunning = false;
+    try { renderTaskStrip(true); } catch (e) {}
     closeDrawer();
     closeSheet();
     closeFiles();
@@ -5458,7 +5547,10 @@ var slashCache = { at: 0, prompts: [] };
   function updateQueueHint() {
     var b = $('queueMode');
     if (!b) return;
-    var active = !!(S.streaming || S.turnOpen || (slots[activeSlot] && slots[activeSlot].turnState === 'busy'));
+    // Only the visible slot's state describes what Enter will do; a busy
+    // background slot must not make the foreground composer say "insert".
+    var a = slots[activeSlot] || {};
+    var active = !!(a.streaming || a.turnOpen || a.turnState === 'busy');
     b.classList.toggle('hidden', !active);
     if (active) b.textContent = currentSendMode() === 'followUp' ? '排队下一轮' : '插入当前轮';
   }
@@ -5986,7 +6078,11 @@ var slashCache = { at: 0, prompts: [] };
     try { return Number(localStorage.getItem('pi.budget') || 0) || 0; } catch (e) { return 0; }
   }
   function todayTokens() {
-    try { var r = JSON.parse(localStorage.getItem('pi.today.v2') || '{}'); return Number(r.n) || 0; } catch (e) { return 0; }
+    try {
+      var r = JSON.parse(localStorage.getItem('pi.today.v2') || '{}');
+      if (!r || r.day !== localDayKey()) return 0;
+      return Number(r.n) || 0;
+    } catch (e) { return 0; }
   }
   function checkBudget() {
     var cap = budgetCap();
@@ -6217,93 +6313,205 @@ var slashCache = { at: 0, prompts: [] };
   function updateTaskBadge() {
     var b = $('taskBadge');
     if (!b) return;
-    var n = 0;
-    for (var i = 0; i < visibleSlotCount(); i++) if (slotBusy(slots[i])) n++;
-    b.textContent = n ? String(n) : '';
+    var n = collectTaskItems().length;
+    b.textContent = n > 9 ? '9+' : (n ? String(n) : '');
     b.classList.toggle('hidden', !n);
   }
-  function renderTaskStrip() {
-    var strip = $('taskStrip');
-    if (!strip) return;
-    var items = [];
-    for (var i = 0; i < visibleSlotCount(); i++) {
-      var sl = slots[i];
-      if (!slotBusy(sl)) continue;
-      var label = sl.title || ('对话 ' + (i + 1));
-      if (sl.subagentTasks && sl.subagentTasks.length) label += ' · 子代理 ' + sl.subagentTasks.length;
-      else if (sl.currentTool) label += ' · ' + sl.currentTool;
-      else label += ' · 思考中';
-      items.push({ i: i, label: label });
-    }
-    if (!items.length) { strip.innerHTML = ''; strip.classList.add('hidden'); return; }
-    strip.innerHTML = '';
-    items.forEach(function (it) {
-      var b = document.createElement('button');
-      b.type = 'button';
-      b.className = 'task-chip';
-      b.title = it.label;
-      var dot = document.createElement('span');
-      dot.className = 'dot';
-      var t = document.createElement('span');
-      t.textContent = it.label;
-      b.appendChild(dot); b.appendChild(t);
-      b.addEventListener('click', function () { switchSlot(it.i); });
-      strip.appendChild(b);
-    });
-    strip.classList.remove('hidden');
-  }
+  var TASK_COLLAPSE_KEY = 'pi.tasks.collapsed.v1';
+  var taskTickTimer = null;
+  var taskStripSig = '';
 
-  function openTasks() {
-    closeDrawer();
-    var box = $('taskList');
-    box.innerHTML = '';
-    var any = false;
+  function fmtElapsed(ms) {
+    var s = Math.max(0, Math.floor(ms / 1000));
+    if (s < 60) return s + 's';
+    var m = Math.floor(s / 60);
+    if (m < 60) return m + 'm ' + String(s % 60).padStart(2, '0') + 's';
+    return Math.floor(m / 60) + 'h ' + String(m % 60).padStart(2, '0') + 'm';
+  }
+  function taskCollapsed() {
+    try { return localStorage.getItem(TASK_COLLAPSE_KEY) === '1'; } catch (e) { return false; }
+  }
+  function setTaskCollapsed(v) {
+    try { localStorage.setItem(TASK_COLLAPSE_KEY, v ? '1' : '0'); } catch (e) {}
+    taskStripSig = '';
+    try { renderTaskStrip(true); } catch (e) {}
+  }
+  function taskActive(t) {
+    return t && t.state !== 'done' && t.state !== 'error' && t.state !== 'stopped';
+  }
+  // Leaf-level background work: each running sub-agent row, or the slot's own
+  // turn when it is not running a sub-agent batch.
+  function collectTaskItems() {
+    var out = [];
     for (var i = 0; i < visibleSlotCount(); i++) {
       var sl = slots[i];
       var busy = slotBusy(sl);
-      if (!busy && !sl.currentTool) continue;
-      any = true;
-      var row = document.createElement('button');
-      row.className = 'task-item';
-      row.type = 'button';
-      var head = document.createElement('div');
-      head.className = 'task-head';
-      var dot = document.createElement('span');
-      dot.className = 'task-dot' + (busy ? ' busy' : '');
-      var title = document.createElement('b');
-      title.textContent = sl.title || ('对话 ' + (i + 1));
-      var state = document.createElement('span');
-      state.className = 'task-state';
-      state.textContent = busy ? '运行中' : '空闲';
-      head.appendChild(dot); head.appendChild(title); head.appendChild(state);
-      row.appendChild(head);
-      if (sl.currentTool) {
-        var tool = document.createElement('small');
-        tool.className = 'task-tool';
-        tool.textContent = sl.currentTool;
-        row.appendChild(tool);
-      }
-      if (sl.subagentTasks && sl.subagentTasks.length) {
-        var sub = document.createElement('div');
-        sub.className = 'task-sub';
-        sl.subagentTasks.forEach(function (t, k) {
-          var line = document.createElement('span');
-          line.textContent = (k + 1) + '. ' + t.title;
-          sub.appendChild(line);
+      var subs = (sl.subagentTasks || []).filter(taskActive);
+      if (subs.length) {
+        subs.forEach(function (t) {
+          out.push({
+            key: 's' + i + '-' + t.index,
+            kind: 'sub',
+            slot: i,
+            index: t.index,
+            runId: t.runId || sl.subagentRunId || '',
+            title: t.title || ('子任务 ' + (t.index + 1)),
+            detail: t.state === 'stopping' ? '正在停止…' : (t.detail || '运行中'),
+            startedAt: t.startedAt || sl.turnStartedAt || Date.now(),
+            stopping: t.state === 'stopping'
+          });
         });
-        row.appendChild(sub);
+      } else if (busy) {
+        out.push({
+          key: 'r' + i,
+          kind: 'run',
+          slot: i,
+          title: sl.title || ('对话 ' + (i + 1)),
+          detail: sl.currentTool || '思考中…',
+          startedAt: sl.turnStartedAt || Date.now()
+        });
       }
-      row.addEventListener('click', (function (idx) {
-        return function () { closeTasks(); switchSlot(idx); };
-      })(i));
-      box.appendChild(row);
     }
-    if (!any) {
+    return out;
+  }
+
+  function stopTaskItem(it) {
+    if (!it) return;
+    if (it.kind === 'sub') {
+      var sl = slots[it.slot];
+      var t = null;
+      (sl.subagentTasks || []).forEach(function (x) { if (x.index === it.index) t = x; });
+      var sent = false;
+      try {
+        if (it.runId && bridge && bridge.cancelSubagent) sent = !!bridge.cancelSubagent(it.runId, it.index);
+      } catch (e) {}
+      if (t) { t.state = 'stopping'; t.detail = '正在停止…'; }
+      if (!sent) {
+        // Older plugin or the child has not registered yet: aborting this
+        // slot's turn cancels the whole sub-agent batch (fail safe).
+        try { sendCmdTo(it.slot, 'abort'); } catch (e) {}
+        toast('已停止该子代理所在的一轮');
+      } else {
+        toast('正在停止「' + it.title + '」');
+      }
+      try { renderTaskStrip(true); } catch (e) {}
+      return;
+    }
+    try { sendCmdTo(it.slot, 'abort'); } catch (e) {}
+    addNotice('正在停止「' + it.title + '」…');
+    try { renderTaskStrip(true); } catch (e) {}
+  }
+
+  function taskRowEl(it, compact) {
+    var row = document.createElement('div');
+    row.className = 'tp-row' + (it.kind === 'sub' ? ' sub' : '') + (it.stopping ? ' stopping' : '');
+    var kind = document.createElement('span');
+    kind.className = 'tp-kind';
+    kind.textContent = it.kind === 'sub' ? '子代理' : '会话';
+    var main = document.createElement('span');
+    main.className = 'tp-main';
+    var name = document.createElement('span');
+    name.className = 'tp-name';
+    name.textContent = it.title;
+    var detail = document.createElement('span');
+    detail.className = 'tp-detail';
+    detail.textContent = it.detail || '';
+    main.appendChild(name);
+    if (!compact) main.appendChild(detail);
+    var time = document.createElement('span');
+    time.className = 'tp-time';
+    time.textContent = fmtElapsed(Date.now() - it.startedAt);
+    var stop = document.createElement('button');
+    stop.type = 'button';
+    stop.className = 'tp-stop';
+    stop.textContent = it.stopping ? '停止中' : '停止';
+    stop.disabled = !!it.stopping;
+    stop.addEventListener('click', function (ev) {
+      ev.preventDefault(); ev.stopPropagation();
+      stopTaskItem(it);
+    });
+    row.appendChild(kind);
+    row.appendChild(main);
+    row.appendChild(time);
+    row.appendChild(stop);
+    row.addEventListener('click', function () {
+      closeTasks();
+      if (it.slot !== activeSlot) switchSlot(it.slot);
+    });
+    return row;
+  }
+
+  function renderTaskStrip(force) {
+    var strip = $('taskStrip');
+    if (!strip) return;
+    var items = collectTaskItems();
+    var sheet = $('taskSheet');
+    var sheetOpen = sheet && !sheet.classList.contains('hidden');
+    if (!items.length) {
+      if (taskStripSig !== '') { strip.innerHTML = ''; strip.classList.add('hidden'); taskStripSig = ''; }
+      if (taskTickTimer) { clearInterval(taskTickTimer); taskTickTimer = null; }
+      updateTaskBadge();
+      if (sheetOpen) renderTaskList();
+      return;
+    }
+    if (!taskTickTimer) {
+      taskTickTimer = setInterval(function () {
+        try { renderTaskStrip(false); } catch (e) {}
+      }, 1000);
+    }
+    var collapsed = taskCollapsed();
+    var sig = collapsed + '|' + items.map(function (it) {
+      return it.key + ':' + it.title + ':' + it.detail + ':' + Math.floor((Date.now() - it.startedAt) / 1000);
+    }).join('|');
+    if (!force && sig === taskStripSig) return;
+    taskStripSig = sig;
+    strip.innerHTML = '';
+    var panel = document.createElement('div');
+    panel.className = 'tp-panel' + (collapsed ? ' collapsed' : '');
+    var head = document.createElement('button');
+    head.type = 'button';
+    head.className = 'tp-head';
+    var pulse = document.createElement('span');
+    pulse.className = 'tp-pulse';
+    var title = document.createElement('span');
+    title.className = 'tp-title';
+    title.textContent = '后台任务';
+    var count = document.createElement('span');
+    count.className = 'tp-count';
+    count.textContent = String(items.length);
+    var chev = document.createElement('span');
+    chev.className = 'tp-chev';
+    head.appendChild(pulse); head.appendChild(title); head.appendChild(count); head.appendChild(chev);
+    head.addEventListener('click', function () { setTaskCollapsed(!collapsed); });
+    panel.appendChild(head);
+    var rows = document.createElement('div');
+    rows.className = 'tp-rows';
+    items.forEach(function (it) { rows.appendChild(taskRowEl(it, false)); });
+    panel.appendChild(rows);
+    strip.appendChild(panel);
+    strip.classList.remove('hidden');
+    updateTaskBadge();
+    if (sheetOpen) renderTaskList();
+  }
+
+  function renderTaskList() {
+    var box = $('taskList');
+    if (!box) return;
+    var items = collectTaskItems();
+    box.innerHTML = '';
+    if (!items.length) {
       var e = document.createElement('div');
       e.className = 'notice-empty';
       e.textContent = '当前没有后台任务或子代理在运行。';
       box.appendChild(e);
+      return;
     }
+    items.forEach(function (it) { box.appendChild(taskRowEl(it, false)); });
+  }
+
+  function openTasks() {
+    closeDrawer();
+    renderTaskList();
     updateTaskBadge();
     showSheetLayer($('taskSheet'), $('taskScrim'));
   }
@@ -6710,6 +6918,15 @@ var slashCache = { at: 0, prompts: [] };
     }
   }
 
+  var EDITABLE_EXT = 'txt,md,markdown,html,htm,css,js,mjs,cjs,ts,tsx,jsx,json,jsonl,yaml,yml,xml,csv,tsv,py,sh,bash,zsh,java,kt,kts,c,cc,cpp,h,hpp,go,rs,rb,php,lua,sql,log,ini,toml,conf,cfg,gradle,properties,env,gitignore,tex'.split(',');
+  function isEditableText(name) {
+    var n = String(name || '').toLowerCase();
+    var at = n.lastIndexOf('.');
+    if (at < 0) return false;
+    var ext = n.slice(at + 1);
+    return EDITABLE_EXT.indexOf(ext) >= 0;
+  }
+
   function openPreview(path, origin) {
     if (!bridge || !bridge.readFile) { toast('文件接口未连接'); return; }
     path = resolveFilePath(path);
@@ -6721,7 +6938,10 @@ var slashCache = { at: 0, prompts: [] };
     S.previewData = d;
     S.previewEditing = false;
     $('previewEdit').textContent = '编辑';
-    $('previewEdit').classList.toggle('hidden', d.type === 'image');
+    // Never offer edit on a truncated read (saving would cut the file to the
+    // 1 MB preview) or on files that are not known text types.
+    var canEdit = d.type !== 'image' && !d.truncated && isEditableText(d.name || path);
+    $('previewEdit').classList.toggle('hidden', !canEdit);
     $('previewTitle').textContent = d.name || path;
     var body = $('previewBody');
     body.innerHTML = '';
@@ -6794,6 +7014,10 @@ var slashCache = { at: 0, prompts: [] };
   function togglePreviewEdit() {
     var d = S.previewData;
     if (!d || d.type === 'image') return;
+    if (d.truncated || !isEditableText(d.name || S.previewPath)) {
+      toast(d.truncated ? '文件超过 1 MB，不能直接编辑保存' : '这个类型不支持编辑');
+      return;
+    }
     var body = $('previewBody');
     if (!S.previewEditing) {
       S.previewEditing = true;
@@ -7325,10 +7549,10 @@ var slashCache = { at: 0, prompts: [] };
 
   function submit() {
     hideSlashMenu();
-    if (!checkBudget()) return;
     var text = input.value.trim();
     var imgs = (S.images || []).slice();
     if (!text && !imgs.length) return;
+    if (!checkBudget()) return;
     if (!S.rpcRunning) {
       toast('还没连上 Pi，正在重试…');
       startRpc();
@@ -7366,11 +7590,14 @@ var slashCache = { at: 0, prompts: [] };
     // not a sub-agent pattern and is intentionally gone.
     sendCmd('prompt', extra, function (r) {
       if (r && !r.success) {
-        setSendStop(false);
+        if (promptSlot === activeSlot) setSendStop(false);
         addNotice('发送失败：' + (r.error || '未连接') + '（会话 ' + (promptSlot + 1) + '）');
       }
     });
     setTimeout(function () {
+      // The user may have switched slots while this prompt was quiet; never
+      // write a timeout error into whichever slot happens to be visible now.
+      if (promptSlot !== activeSlot) return;
       var sl = slots[promptSlot];
       var quiet = !sl || (!sl.sawActivity && !sl.streaming && !sl.current);
       if (quiet) {
@@ -7815,6 +8042,9 @@ var slashCache = { at: 0, prompts: [] };
       var el = $('accentWheelSheet');
       if (!el || el.classList.contains('hidden')) return false;
       el.classList.add('hidden');
+      // Opening the wheel hides the native dock directly; restore it here so
+      // closing by ×, Done, scrim or Back never strands the user without it.
+      try { dockSig = ''; syncNativeDock(); } catch (e) {}
       return true;
     };
     if ($('openAccentWheel')) $('openAccentWheel').addEventListener('click', function () {
@@ -8035,7 +8265,7 @@ var slashCache = { at: 0, prompts: [] };
         slots[slot].rpcRunning = true;
         slots[slot].started = true;
         slots[slot].turnState = slots[slot].streaming ? 'busy' : 'idle';
-        setSendStop(false);
+        setSendStop(false, slot);
         setStatus('live', '就绪');
         clearBootNotice();
         reload();
@@ -8048,7 +8278,11 @@ var slashCache = { at: 0, prompts: [] };
         slots[slot].rpcRunning = false;
         slots[slot].started = false;
         slots[slot].turnState = 'idle';
-        setSendStop(false);
+        slots[slot].turnStartedAt = 0;
+        slots[slot].currentTool = '';
+        slots[slot].subagentTasks = null;
+        slots[slot].subagentRunId = null;
+        setSendStop(false, slot);
         setStatus('err', '聊天进程已退出');
         var er = document.createElement('div');
         er.className = 'card-error';
@@ -8060,7 +8294,11 @@ var slashCache = { at: 0, prompts: [] };
         slots[slot].rpcRunning = false;
         slots[slot].started = false;
         slots[slot].turnState = 'idle';
-        setSendStop(false);
+        slots[slot].turnStartedAt = 0;
+        slots[slot].currentTool = '';
+        slots[slot].subagentTasks = null;
+        slots[slot].subagentRunId = null;
+        setSendStop(false, slot);
         setStatus('err', '启动失败');
         var er2 = document.createElement('div');
         er2.className = 'card-error';
@@ -8068,6 +8306,7 @@ var slashCache = { at: 0, prompts: [] };
         chat.appendChild(er2);
         scrollBottom(true);
       }
+      try { renderTaskStrip(true); } catch (e) {}
     });
     renderSlotChips();
   };
@@ -8135,6 +8374,10 @@ var slashCache = { at: 0, prompts: [] };
     if (open('extuiSheet')) { respondExt({ cancelled: true }); return true; }
     if (open('configSheet')) { closeConfigEditor(); return true; }
     if (open('loginSheet')) { if (S.authActive) cancelAuth(); else closeLogin(); return true; }
+    // Sheets opened on top of settings must close first, or Back would close
+    // the settings page underneath and strand the sheet over the chat.
+    if (open('storageSheet')) { closeStorage(); return true; }
+    if (open('helpSheet')) { closeHelp(); return true; }
     if (open('miuixSettingsRoot')) { closeSettings(); return true; }
     if (open('settingsSheet')) { closeSettings(); return true; }
     if (open('plusSheet')) { closePlus(); return true; }
@@ -8151,8 +8394,6 @@ var slashCache = { at: 0, prompts: [] };
     if (open('outlineSheet')) { closeOutline(); return true; }
     if (open('noticeSheet')) { closeNotices(); return true; }
     if (open('taskSheet')) { closeTasks(); return true; }
-    if (open('storageSheet')) { closeStorage(); return true; }
-    if (open('helpSheet')) { closeHelp(); return true; }
     if (open('projectSheet')) { closeProjectSheet(); return true; }
     if (open('sessionSheet')) { closeSessions(); return true; }
     if (open('artifactSheet')) { closeArtifacts(); return true; }

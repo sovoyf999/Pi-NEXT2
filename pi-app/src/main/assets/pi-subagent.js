@@ -8,13 +8,20 @@
  * Children run with --no-extensions (no recursive subagent tool, no approval
  * gate) and are isolated in throwaway sessions; the main agent's approval of
  * the `subagent` call is the user's consent for the batch.
+ *
+ * Each child is also registered under PI_DESKTOP_CONTROL_DIR/subagents/<run>/
+ * so the app can stop a single sub-agent without aborting the whole turn:
+ * the app drops `<index>.cancel` and this extension terminates that child.
  */
 import { spawn } from "node:child_process";
+import { existsSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
+import path from "node:path";
 import { Type } from "typebox";
 
 const MAX_TASKS = 3;
 const MAX_RESULT_CHARS = 14000;
 const CHILD_TIMEOUT_MS = 15 * 60 * 1000;
+const CANCEL_POLL_MS = 250;
 
 export function textOf(message) {
   if (!message || !Array.isArray(message.content)) return "";
@@ -52,7 +59,32 @@ export function sanitizeTasks(params) {
     .filter((t) => t && typeof t.prompt === "string" && t.prompt.length > 0);
 }
 
-function runChild(prompt, parentEnv, cwd, provider, model, signal, onText) {
+export function runIdOf(toolCallId) {
+  const clean = String(toolCallId || "").replace(/[^A-Za-z0-9_-]/g, "").slice(0, 48);
+  return (clean || "run") + "-" + Date.now().toString(36);
+}
+
+function controlRoot() {
+  const base = process.env.PI_DESKTOP_CONTROL_DIR || (process.env.TMPDIR || "/tmp");
+  return path.join(base, "subagents");
+}
+
+function snippet(text) {
+  return String(text || "").replace(/\s+/g, " ").trim().slice(-80);
+}
+
+function killTree(child, signal) {
+  if (!child || !child.pid) return;
+  try {
+    // Children are spawned detached so they lead their own process group;
+    // killing the group also reaps bash/rg processes the child started.
+    process.kill(-child.pid, signal);
+  } catch (e) {
+    try { child.kill(signal); } catch (e2) {}
+  }
+}
+
+function runChild(prompt, parentEnv, cwd, provider, model, signal, onText, meta) {
   return new Promise((resolve, reject) => {
     const args = buildChildArgs(provider, model);
     const env = buildChildEnv(parentEnv);
@@ -63,6 +95,7 @@ function runChild(prompt, parentEnv, cwd, provider, model, signal, onText) {
         cwd: cwd || process.cwd(),
         env,
         stdio: ["pipe", "pipe", "pipe"],
+        detached: true,
       });
     } catch (err) {
       reject(err);
@@ -70,28 +103,48 @@ function runChild(prompt, parentEnv, cwd, provider, model, signal, onText) {
     }
 
     let settled = false;
+    let stopped = false;
     let stderr = "";
     let buffer = "";
     let text = "";
     let sawSettled = false;
+    let cancelTimer = null;
+
+    const cancelPath = meta && meta.runDir
+      ? path.join(meta.runDir, "task-" + String(meta.index) + ".cancel")
+      : null;
 
     const finish = (err, value) => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
-      try { child.stdin.end(); } catch (e) {}
-      if (err) {
-        try { child.kill("SIGTERM"); } catch (e) {}
-        reject(err);
-      } else {
-        try { child.kill("SIGTERM"); } catch (e) {}
-        resolve(value);
+      if (cancelTimer) clearInterval(cancelTimer);
+      if (meta && meta.taskFile) {
+        try { rmSync(meta.taskFile, { force: true }); } catch (e) {}
       }
+      try { child.stdin.end(); } catch (e) {}
+      killTree(child, "SIGTERM");
+      setTimeout(() => { if (child && !child.killed) killTree(child, "SIGKILL"); }, 1500);
+      if (err) reject(err);
+      else resolve(value);
     };
 
     const timer = setTimeout(() => {
       finish(new Error("subagent timed out after " + Math.round(CHILD_TIMEOUT_MS / 1000) + "s"));
     }, CHILD_TIMEOUT_MS);
+
+    if (cancelPath) {
+      cancelTimer = setInterval(() => {
+        if (settled) return;
+        if (existsSync(cancelPath)) {
+          stopped = true;
+          const err = new Error("已停止");
+          err.code = "STOPPED";
+          finish(err);
+        }
+      }, CANCEL_POLL_MS);
+      if (cancelTimer.unref) cancelTimer.unref();
+    }
 
     if (signal) {
       if (signal.aborted) {
@@ -99,6 +152,20 @@ function runChild(prompt, parentEnv, cwd, provider, model, signal, onText) {
         return;
       }
       signal.addEventListener("abort", () => finish(new Error("subagent aborted")), { once: true });
+    }
+
+    if (meta && meta.runDir) {
+      try {
+        mkdirSync(meta.runDir, { recursive: true });
+        meta.taskFile = path.join(meta.runDir, String(meta.index) + ".json");
+        writeFileSync(meta.taskFile, JSON.stringify({
+          index: meta.index,
+          title: meta.title || "",
+          pid: child.pid || 0,
+          startedAt: Date.now(),
+        }));
+        if (meta.onState) meta.onState({ state: "running", pid: child.pid || 0, detail: "正在启动" });
+      } catch (e) {}
     }
 
     child.stdout.setEncoding("utf8");
@@ -138,6 +205,12 @@ function runChild(prompt, parentEnv, cwd, provider, model, signal, onText) {
     child.on("exit", (code) => {
       if (settled) return;
       if (sawSettled) return;
+      if (stopped) {
+        const err = new Error("已停止");
+        err.code = "STOPPED";
+        finish(err);
+        return;
+      }
       finish(new Error("subagent exited with code " + code + (stderr ? ": " + stderr.trim().slice(-500) : "")));
     });
 
@@ -191,42 +264,80 @@ export default function (pi) {
         ? ctx.model.id : undefined;
       const cwd = (ctx && ctx.cwd) || process.cwd();
       const env = process.env;
+      const runId = runIdOf(toolCallId);
+      const runDir = path.join(controlRoot(), runId);
+      try { mkdirSync(runDir, { recursive: true }); } catch (e) {}
 
-      if (onUpdate) {
+      const state = tasks.map((t, i) => ({
+        index: i,
+        title: String(t.title || "子任务 " + (i + 1)),
+        state: "queued",
+        pid: 0,
+        startedAt: 0,
+        chars: 0,
+        detail: "等待启动",
+      }));
+      let lastEmit = 0;
+      const emit = (force) => {
+        if (!onUpdate) return;
+        const now = Date.now();
+        if (!force && now - lastEmit < 300) return;
+        lastEmit = now;
         onUpdate({
-          content: [{ type: "text", text: "正在启动 " + tasks.length + " 个子代理…" }],
-          details: { tasks: tasks.map((t, i) => ({ index: i, title: t.title || "" })) },
+          content: [{ type: "text", text: "子代理 " + state.filter((s) => s.state === "running").length + "/" + state.length + " 运行中…" }],
+          details: { runId, tasks: state.map((s) => ({ ...s })) },
         });
-      }
+      };
+      emit(true);
 
       const results = await Promise.all(
         tasks.map(async (task, index) => {
           const title = String(task.title || "子任务 " + (index + 1));
           const prompt = String(task.prompt || "");
+          state[index].state = "running";
+          state[index].startedAt = Date.now();
+          emit(true);
           try {
             const text = await runChild(prompt, env, cwd, provider, model, signal, (partial) => {
-              if (!onUpdate) return;
-              onUpdate({
-                content: [{ type: "text", text: "子代理 " + (index + 1) + " 运行中…" }],
-                details: { task: index, title, chars: partial.length },
-              });
+              state[index].chars = partial.length;
+              state[index].detail = snippet(partial) || "运行中";
+              emit(false);
+            }, {
+              runId,
+              index,
+              title,
+              runDir,
+              onState: (info) => {
+                if (info.pid) state[index].pid = info.pid;
+                if (info.detail) state[index].detail = info.detail;
+                emit(false);
+              },
             });
+            state[index].state = "done";
+            state[index].detail = "已完成 · " + text.length + " 字";
+            emit(true);
             return { title, ok: true, text: text.length > MAX_RESULT_CHARS
               ? text.slice(0, MAX_RESULT_CHARS) + "\n…（结果过长，已截断）"
               : text };
           } catch (err) {
-            return { title, ok: false, text: String((err && err.message) || err) };
+            const stopped = err && err.code === "STOPPED";
+            state[index].state = stopped ? "stopped" : "error";
+            state[index].detail = stopped ? "已停止" : String((err && err.message) || err).slice(-120);
+            emit(true);
+            return { title, ok: false, stopped, text: String((err && err.message) || err) };
           }
         })
       );
 
+      try { rmSync(runDir, { recursive: true, force: true }); } catch (e) {}
+
       const out = results.map((r) => {
-        return "## " + r.title + (r.ok ? "" : "（失败）") + "\n" + (r.text || "（没有输出）");
+        return "## " + r.title + (r.ok ? "" : r.stopped ? "（已停止）" : "（失败）") + "\n" + (r.text || "（没有输出）");
       }).join("\n\n");
 
       return {
         content: [{ type: "text", text: out }],
-        details: { tasks: results },
+        details: { runId, tasks: state },
         isError: results.every((r) => !r.ok),
       };
     },

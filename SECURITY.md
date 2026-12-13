@@ -7,7 +7,7 @@
 | Latest release (`main`) | Yes |
 | Older builds | No |
 
-> 当前源码基线为 `versionCode 79 / versionName 1.1.7`。只使用 Release 说明中带有 SHA-256、且与对应 tag 源码一致的 APK。
+> 当前源码基线为 `versionCode 80 / versionName 1.1.8`。只使用 Release 说明中带有 SHA-256、且与对应 tag 源码一致的 APK。
 
 ## Reporting a Vulnerability / 报告安全漏洞
 
