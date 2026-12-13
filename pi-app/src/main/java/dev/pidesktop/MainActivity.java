@@ -94,6 +94,9 @@ public class MainActivity extends ComponentActivity implements PiService.Listene
     private android.speech.tts.TextToSpeech tts;
     private boolean ttsReady;
     private String ttsPending;
+    private String[] ttsChunks;
+    private int ttsChunkIndex;
+    private String ttsUtterBase;
     private String pendingShareText;
     private android.os.PowerManager.WakeLock wakeLock;
     private volatile boolean voiceWanted;
@@ -637,6 +640,9 @@ public class MainActivity extends ComponentActivity implements PiService.Listene
     protected void onDestroy() {
         try { if (recognizer != null) { recognizer.destroy(); recognizer = null; } } catch (Throwable ignored) {}
         try { if (tts != null) { tts.stop(); tts.shutdown(); tts = null; } } catch (Throwable ignored) {}
+        ttsReady = false;
+        ttsPending = null;
+        ttsChunks = null;
         try { if (wakeLock != null && wakeLock.isHeld()) wakeLock.release(); wakeLock = null; } catch (Throwable ignored) {}
         d("onDestroy");
         if (service != null) {
@@ -2508,11 +2514,18 @@ public class MainActivity extends ComponentActivity implements PiService.Listene
                 @Override public void run() {
                     String t = text == null ? "" : text.trim();
                     if (t.isEmpty()) { stopSpeak(); return; }
-                    ttsPending = t.length() > 6000 ? t.substring(0, 6000) : t;
+                    // Keep the whole reply; speakPending() splits it into chunks
+                    // the platform TTS engine actually accepts (usually 4000).
+                    ttsPending = t.length() > 30000 ? t.substring(0, 30000) : t;
                     if (tts == null) {
                         tts = new android.speech.tts.TextToSpeech(MainActivity.this, new android.speech.tts.TextToSpeech.OnInitListener() {
                             @Override public void onInit(int status) {
+                                if (tts == null) return; // activity already destroyed
                                 if (status != android.speech.tts.TextToSpeech.SUCCESS) {
+                                    // Allow a later tap to retry instead of staying dead.
+                                    try { tts.shutdown(); } catch (Throwable ignored) { }
+                                    tts = null;
+                                    ttsReady = false;
                                     js("window.piTtsDone && window.piTtsDone()");
                                     return;
                                 }
@@ -2520,13 +2533,17 @@ public class MainActivity extends ComponentActivity implements PiService.Listene
                                 try { tts.setLanguage(java.util.Locale.getDefault()); } catch (Throwable ignored) { }
                                 tts.setOnUtteranceProgressListener(new android.speech.tts.UtteranceProgressListener() {
                                     @Override public void onStart(String id) { }
-                                    @Override public void onDone(String id) {
+                                    @Override public void onDone(final String id) {
                                         runOnUiThread(new Runnable() { @Override public void run() {
-                                            js("window.piTtsDone && window.piTtsDone()");
+                                            if (ttsUtterBase != null && id != null && id.startsWith(ttsUtterBase)) {
+                                                ttsChunkIndex++;
+                                                speakNextChunk();
+                                            }
                                         }});
                                     }
-                                    @Override public void onError(String id) {
+                                    @Override public void onError(final String id) {
                                         runOnUiThread(new Runnable() { @Override public void run() {
+                                            ttsChunks = null;
                                             js("window.piTtsDone && window.piTtsDone()");
                                         }});
                                     }
@@ -2545,15 +2562,65 @@ public class MainActivity extends ComponentActivity implements PiService.Listene
             if (!ttsReady || tts == null || ttsPending == null) return;
             String t = ttsPending;
             ttsPending = null;
+            int max = 3500;
             try {
-                tts.speak(t, android.speech.tts.TextToSpeech.QUEUE_FLUSH, null,
-                        "pi-" + System.currentTimeMillis());
+                int m = tts.getMaxSpeechInputLength();
+                if (m > 500) max = Math.max(500, Math.min(3500, m - 300));
             } catch (Throwable ignored) { }
+            java.util.List<String> parts = splitTtsText(t, max);
+            if (parts.isEmpty()) { js("window.piTtsDone && window.piTtsDone()"); return; }
+            ttsChunks = parts.toArray(new String[0]);
+            ttsChunkIndex = 0;
+            ttsUtterBase = "pi-" + System.currentTimeMillis() + "-";
+            speakNextChunk();
+        }
+
+        private void speakNextChunk() {
+            if (tts == null || !ttsReady || ttsChunks == null) {
+                js("window.piTtsDone && window.piTtsDone()");
+                return;
+            }
+            if (ttsChunkIndex >= ttsChunks.length) {
+                ttsChunks = null;
+                js("window.piTtsDone && window.piTtsDone()");
+                return;
+            }
+            try {
+                tts.speak(ttsChunks[ttsChunkIndex], android.speech.tts.TextToSpeech.QUEUE_FLUSH,
+                        null, ttsUtterBase + ttsChunkIndex);
+            } catch (Throwable t) {
+                ttsChunks = null;
+                js("window.piTtsDone && window.piTtsDone()");
+            }
+        }
+
+        private static java.util.List<String> splitTtsText(String text, int max) {
+            java.util.List<String> out = new java.util.ArrayList<String>();
+            String s = text == null ? "" : text.trim();
+            while (!s.isEmpty()) {
+                if (s.length() <= max) { out.add(s); break; }
+                int cut = max;
+                // Prefer a sentence boundary in the last fifth of the window.
+                int floor = Math.max(1, max - max / 5);
+                for (int i = max - 1; i >= floor; i--) {
+                    char c = s.charAt(i);
+                    if (c == '。' || c == '！' || c == '？' || c == '!' || c == '?' || c == ';' || c == '；' || c == '\n') {
+                        cut = i + 1;
+                        break;
+                    }
+                }
+                if (cut <= 0) cut = max;
+                String part = s.substring(0, cut).trim();
+                if (!part.isEmpty()) out.add(part);
+                s = s.substring(cut).trim();
+            }
+            return out;
         }
 
         @JavascriptInterface
         public void stopSpeak() {
             ttsPending = null;
+            ttsChunks = null;
             runOnUiThread(new Runnable() { @Override public void run() {
                 try { if (tts != null) tts.stop(); } catch (Throwable ignored) { }
             }});
@@ -2903,9 +2970,15 @@ public class MainActivity extends ComponentActivity implements PiService.Listene
             for (File k : kids) walkSize(k, depth + 1, maxDepth, count, deadline, st, skipAttachments);
         }
 
+        private static boolean isLink(File f) {
+            if (f == null) return false;
+            try { return java.nio.file.Files.isSymbolicLink(f.toPath()); } catch (Throwable t) { return true; }
+        }
+
         private static void walkAttachments(File dir, int depth, int maxDepth, int[] count,
                                             long deadline, SizeStats st, boolean delete) {
             if (dir == null || st.truncated) return;
+            if (isLink(dir)) return;
             if (System.currentTimeMillis() > deadline) { st.truncated = true; return; }
             if (".pi-attachments".equals(dir.getName())) {
                 if (delete) st.bytes += deleteNoFollow(dir);
@@ -2916,6 +2989,7 @@ public class MainActivity extends ComponentActivity implements PiService.Listene
             File[] kids = dir.listFiles();
             if (kids == null) return;
             for (File k : kids) {
+                if (isLink(k)) { if (delete) k.delete(); continue; }
                 if (k.isDirectory()) walkAttachments(k, depth + 1, maxDepth, count, deadline, st, delete);
             }
         }
@@ -3010,15 +3084,19 @@ public class MainActivity extends ComponentActivity implements PiService.Listene
                 File files = getFilesDir();
                 long freed = 0;
                 if (k.equals("cache")) {
-                    File[] kids = getCacheDir().listFiles();
+                    File dir = getCacheDir();
+                    File[] kids = isLink(dir) ? null : dir.listFiles();
                     if (kids != null) for (File f : kids) freed += deleteNoFollow(f);
                 } else if (k.equals("logs")) {
-                    File[] kids = new File(files, "logs").listFiles();
+                    File dir = new File(files, "logs");
+                    File[] kids = isLink(dir) ? null : dir.listFiles();
                     if (kids != null) for (File f : kids) freed += deleteNoFollow(f);
-                    freed += deleteNoFollow(new File(files, "last-crash.txt"));
+                    File crash = new File(files, "last-crash.txt");
+                    if (!isLink(crash)) freed += deleteNoFollow(crash);
                 } else if (k.equals("tmp")) {
                     long cutoff = System.currentTimeMillis() - 24L * 3600 * 1000;
-                    File[] kids = new File(files, "tmp").listFiles();
+                    File dir = new File(files, "tmp");
+                    File[] kids = isLink(dir) ? null : dir.listFiles();
                     if (kids != null) for (File f : kids) {
                         if (f.lastModified() < cutoff) freed += deleteNoFollow(f);
                     }
@@ -3083,7 +3161,9 @@ public class MainActivity extends ComponentActivity implements PiService.Listene
                             org.json.JSONObject o;
                             try { o = new org.json.JSONObject(line); } catch (Throwable t) { errors++; continue; }
                             String id = o.optString("id", "");
-                            if (!id.isEmpty() && !seen.add(id)) continue;
+                            // Deduplicate after a usable usage record is found: a
+                            // message_start line may share the id but carry no usage.
+                            if (!id.isEmpty() && seen.contains(id)) continue;
                             org.json.JSONObject usage = o.optJSONObject("usage");
                             String type = o.optString("type", "");
                             if (usage == null) {
@@ -3101,6 +3181,7 @@ public class MainActivity extends ComponentActivity implements PiService.Listene
                             long cr = usage.optLong("cacheRead", 0), cw = usage.optLong("cacheWrite", 0);
                             long tok = in + out + cr + cw;
                             if (tok <= 0) continue;
+                            if (!id.isEmpty()) seen.add(id);
                             long[] d = daily.get(ld.toString());
                             if (d != null) { d[0] += in; d[1] += out; d[2] += cr; d[3] += cw; d[4] += tok; }
                             if (ld.toString().startsWith(monthKey)) {

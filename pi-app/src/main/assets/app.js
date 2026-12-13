@@ -310,7 +310,7 @@
       var sl = slots[i];
       if (!sl) continue;
       parts.push([sl.title || '', slotBusy(sl) ? 1 : 0, sl.turnState || '', sl.rpcRunning ? 1 : 0,
-        sl.started ? 1 : 0, i === activeSlot ? 1 : 0, sl.lastActive || 0].join('|'));
+        sl.started ? 1 : 0, i === activeSlot ? 1 : 0].join('|'));
     }
     return parallelLimit + '#' + slotCount + '#' + parts.join(';');
   }
@@ -332,12 +332,10 @@
     if (parallelLimit <= 1 || visible <= 1) bar.classList.add('hidden');
     else bar.classList.remove('hidden');
     box.innerHTML = '';
-    // Newest conversation first (left → right); the maximum is five.
+    // Stable order by slot: adding a conversation appends on the right and
+    // becomes active, instead of the bar reshuffling under the user's finger.
     var order = [];
     for (var oi = 0; oi < visible; oi++) order.push(oi);
-    order.sort(function (a, b2) {
-      return (slots[b2].lastActive || 0) - (slots[a].lastActive || 0) || a - b2;
-    });
     order.forEach(function (i) {
       var sl = slots[i];
       var b = document.createElement('button');
@@ -361,6 +359,15 @@
         (sl.sessionFile ? ' · ' + String(sl.sessionFile).split('/').pop() : '');
       b.addEventListener('click', (function (idx) { return function () { switchSlot(idx); }; })(i));
       box.appendChild(b);
+      if (i === activeSlot) {
+        // Keep the current tab visible when the bar overflows five slots.
+        try {
+          var left = b.offsetLeft, right = left + b.offsetWidth;
+          if (left < box.scrollLeft || right > box.scrollLeft + box.clientWidth) {
+            box.scrollLeft = Math.max(0, left - (box.clientWidth - b.offsetWidth) / 2);
+          }
+        } catch (e) {}
+      }
     });
     var add = $('piSlotAdd');
     if (add) add.classList.toggle('hidden', slotCount >= parallelLimit);
@@ -455,6 +462,9 @@
     resetScrollAnchor();
     scrollBottom(true);
     renderSlotChips();
+    // A slot that has never been opened has no Pi process yet. Start it on
+    // switch, otherwise its composer cannot send and the tab looks dead.
+    if (!slots[i].rpcRunning) ensureSlotStarted(i);
     if (!slots[i].rpcRunning) ensureSlotStarted(i);
     else {
       sendCmdTo(i, 'get_state', {}, null);
@@ -1323,7 +1333,23 @@
   }
 
   // ---------------- rendering: messages ----------------
+  var noticeNoiseSeen = Object.create(null);
+  function noticeNoise(text) {
+    var t = String(text || '');
+    // Benign slot-switch race in the Pi session layer: it retries itself and
+    // only produces noise when several conversations start together.
+    if (/^Session switch cancelled/i.test(t)) return true;
+    // The config plugin times out on every boot in this runtime; keep one
+    // record instead of one every few seconds.
+    if (/0 secrets from env \(0\) pi-config failed/i.test(t)) {
+      if (noticeNoiseSeen.motus) return true;
+      noticeNoiseSeen.motus = true;
+    }
+    return false;
+  }
   function addNotice(text) {
+    text = String(text || '');
+    if (noticeNoise(text)) return null;
     var el = document.createElement('div');
     el.className = 'notice';
     el.textContent = text;
@@ -2970,6 +2996,7 @@
     S.mode = 'chat';
     termPage.classList.add('hidden');
     closeFiles();
+    try { dockSig = ''; syncNativeDock(); } catch (e) {}
     // The terminal replaced all RPC processes; restart the visible slot.
     S.rpcRunning = false;
     slots[activeSlot].rpcRunning = false;
@@ -3895,8 +3922,9 @@
     var r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255;
     function chan(v) { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }
     var lum = 0.2126 * chan(r) + 0.7152 * chan(g) + 0.0722 * chan(b);
-    // prefer white ink on the accent; only very light accents switch to dark
-    return lum > 0.62 ? '#101215' : '#ffffff';
+    // White and black have equal contrast around luminance 0.18; switch to
+    // dark ink earlier so pale/pastel accents stay readable on buttons.
+    return lum > 0.34 ? '#101215' : '#ffffff';
   }
   function applyAccent(color) {
     color = String(color || '').trim() || '#0071e3';
@@ -6271,7 +6299,7 @@ var slashCache = { at: 0, prompts: [] };
         setSwitch(mg, ma !== '0');
       }
       var sl = $('setCtxThreshold');
-      if (sl) {
+      if (sl && !ctxDragging && document.activeElement !== sl) {
         var v = 90;
         try { v = parseInt(localStorage.getItem('pi.ctxCompact') || '90', 10) || 90; } catch (e) {}
         sl.value = String(v);
@@ -6350,10 +6378,21 @@ var slashCache = { at: 0, prompts: [] };
   }
   function addNotification(text, kind) {
     text = String(text || '').trim();
-    if (!text) return;
+    if (!text || noticeNoise(text)) return;
     var arr = loadNotices();
-    if (arr.length && arr[arr.length - 1].text === text && Date.now() - arr[arr.length - 1].t < 4000) return;
-    arr.push({ t: Date.now(), text: text, kind: kind || 'info' });
+    var now = Date.now();
+    // Interleaved providers repeat the same line with other lines in between;
+    // coalesce by text over a longer window instead of only adjacent dupes.
+    for (var i = arr.length - 1; i >= 0 && i >= arr.length - 40; i--) {
+      if (arr[i].text === text && now - arr[i].t < 60000) {
+        arr[i].n = (Number(arr[i].n) || 1) + 1;
+        arr[i].t = now;
+        saveNotices(arr);
+        updateNoticeBadge();
+        return;
+      }
+    }
+    arr.push({ t: now, text: text, kind: kind || 'info', n: 1 });
     saveNotices(arr);
     updateNoticeBadge();
   }
@@ -6385,7 +6424,7 @@ var slashCache = { at: 0, prompts: [] };
         try { t.textContent = new Date(n.t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }); } catch (e) { t.textContent = ''; }
         var x = document.createElement('span');
         x.className = 'notice-text';
-        x.textContent = n.text;
+        x.textContent = n.text + (Number(n.n) > 1 ? '  ×' + n.n : '');
         row.appendChild(t); row.appendChild(x);
         box.appendChild(row);
       });
@@ -6404,6 +6443,7 @@ var slashCache = { at: 0, prompts: [] };
     b.classList.toggle('hidden', !n);
   }
   var TASK_COLLAPSE_KEY = 'pi.tasks.collapsed.v1';
+  var ctxDragging = false;
   var taskTickTimer = null;
   var taskStripSig = '';
 
@@ -6926,6 +6966,7 @@ var slashCache = { at: 0, prompts: [] };
     if (pv) pv.classList.add('hidden');
     S.previewPath = '';
     if (S.mode === 'files') S.mode = 'chat';
+    try { dockSig = ''; syncNativeDock(); } catch (e) {}
   }
 
   function openFiles() {
@@ -6938,6 +6979,7 @@ var slashCache = { at: 0, prompts: [] };
     $('filesPage').classList.remove('hidden');
     $('filePreview').classList.add('hidden');
     loadFiles('');
+    try { dockSig = ''; syncNativeDock(); } catch (e) {}
   }
 
   function fmtSize(n) {
@@ -7666,8 +7708,8 @@ var slashCache = { at: 0, prompts: [] };
     if (!text && !imgs.length) return;
     if (!checkBudget()) return;
     if (!S.rpcRunning) {
-      toast('还没连上 Pi，正在重试…');
-      startRpc();
+      toast('正在启动这个会话…');
+      ensureSlotStarted(activeSlot);
       return;
     }
     S.promptWasStreaming = !!S.streaming;
@@ -8176,11 +8218,30 @@ var slashCache = { at: 0, prompts: [] };
       try { if (bridge && bridge.setPiPref) bridge.setPiPref('subagent_mode', on ? '1' : '0'); } catch (e) {}
       toast('子代理模式已' + (on ? '开启' : '关闭') + '，重启 Pi 生效');
     });
-    if ($('setCtxThreshold')) $('setCtxThreshold').addEventListener('input', function () {
-      var v = parseInt(this.value, 10) || 90;
-      if ($('setCtxVal')) $('setCtxVal').textContent = v + '%';
-      try { localStorage.setItem('pi.ctxCompact', String(v)); } catch (e) {}
-    });
+    var ctxSlider = $('setCtxThreshold');
+    if (ctxSlider) {
+      var ctxPaint = 0;
+      ctxSlider.addEventListener('pointerdown', function () { ctxDragging = true; });
+      ctxSlider.addEventListener('touchstart', function () { ctxDragging = true; }, { passive: true });
+      ctxSlider.addEventListener('input', function () {
+        ctxDragging = true;
+        var v = parseInt(this.value, 10) || 90;
+        // Coalesce the label paint; rebuilding it per pixel made the row jump.
+        if (!ctxPaint) ctxPaint = requestAnimationFrame(function () {
+          ctxPaint = 0;
+          if ($('setCtxVal')) $('setCtxVal').textContent = (parseInt(ctxSlider.value, 10) || 90) + '%';
+        });
+      });
+      var ctxEnd = function () {
+        ctxDragging = false;
+        var v = parseInt(ctxSlider.value, 10) || 90;
+        if ($('setCtxVal')) $('setCtxVal').textContent = v + '%';
+        try { localStorage.setItem('pi.ctxCompact', String(v)); } catch (e) {}
+      };
+      ['pointerup', 'touchend', 'touchcancel', 'change', 'blur'].forEach(function (ev) {
+        ctxSlider.addEventListener(ev, ctxEnd);
+      });
+    }
     if ($('setPermLevels')) $('setPermLevels').addEventListener('click', function (ev) {
       var b = ev.target && ev.target.closest ? ev.target.closest('[data-perm]') : null;
       if (!b) return;

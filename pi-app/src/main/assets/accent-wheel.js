@@ -100,7 +100,8 @@
         var root = document.getElementById('miuixSettingsRoot');
         if (root) {
           root.style.setProperty('--m-color-primary', curHex);
-          root.style.setProperty('--m-color-on-primary', '#ffffff');
+          // Do not force white here: applyAccent() computes --on-accent from
+          // luminance, and overwriting it makes pale accents unreadable.
         }
       } catch (e) {}
     }, 70);
