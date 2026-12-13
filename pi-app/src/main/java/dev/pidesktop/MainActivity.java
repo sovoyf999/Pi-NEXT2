@@ -95,6 +95,7 @@ public class MainActivity extends ComponentActivity implements PiService.Listene
     private boolean ttsReady;
     private String ttsPending;
     private String pendingShareText;
+    private android.os.PowerManager.WakeLock wakeLock;
     private volatile boolean voiceWanted;
     private static final int REQ_PICK_FILE = 1001;
     private static final int REQ_CAMERA = 1002;
@@ -633,6 +634,7 @@ public class MainActivity extends ComponentActivity implements PiService.Listene
     protected void onDestroy() {
         try { if (recognizer != null) { recognizer.destroy(); recognizer = null; } } catch (Throwable ignored) {}
         try { if (tts != null) { tts.stop(); tts.shutdown(); tts = null; } } catch (Throwable ignored) {}
+        try { if (wakeLock != null && wakeLock.isHeld()) wakeLock.release(); wakeLock = null; } catch (Throwable ignored) {}
         d("onDestroy");
         if (service != null) {
             service.setListener(null);
@@ -2452,6 +2454,27 @@ public class MainActivity extends ComponentActivity implements PiService.Listene
                     } catch (Throwable t) {
                         toast("打不开文件选择器：" + t.getMessage());
                     }
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void setAwake(final boolean on) {
+            runOnUiThread(new Runnable() {
+                @Override public void run() {
+                    try {
+                        if (on) {
+                            if (wakeLock == null) {
+                                android.os.PowerManager pm = (android.os.PowerManager) getSystemService(POWER_SERVICE);
+                                if (pm == null) return;
+                                wakeLock = pm.newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "pi:turn");
+                                wakeLock.setReferenceCounted(false);
+                            }
+                            if (!wakeLock.isHeld()) wakeLock.acquire(30 * 60 * 1000L);
+                        } else if (wakeLock != null && wakeLock.isHeld()) {
+                            wakeLock.release();
+                        }
+                    } catch (Throwable ignored) { }
                 }
             });
         }

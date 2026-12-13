@@ -810,6 +810,7 @@
   function setSendStop(stop) {
     var was = S.streaming;
     S.streaming = !!stop;
+    try { if (bridge && bridge.setAwake) bridge.setAwake(!!stop); } catch (e) {}
     try { updateQueueHint(); } catch (e) {}
     if (!isVisibleSlot()) return;
     sendBtn.innerHTML = icon(stop ? 'stop' : 'arrow-up');
@@ -5973,9 +5974,52 @@ var slashCache = { at: 0, prompts: [] };
     try { new MutationObserver(sync).observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style'] }); } catch (e) {}
     sync();
   }
+  function budgetCap() {
+    try { return Number(localStorage.getItem('pi.budget') || 0) || 0; } catch (e) { return 0; }
+  }
+  function todayTokens() {
+    try { var r = JSON.parse(localStorage.getItem('pi.today.v2') || '{}'); return Number(r.n) || 0; } catch (e) { return 0; }
+  }
+  function checkBudget() {
+    var cap = budgetCap();
+    if (!cap) return true;
+    var n = todayTokens();
+    if (n >= cap) {
+      addNotice('今日用量已达上限 ' + fmtTokensCN(cap) + '，发送已停止。可在设置中调高上限。');
+      toast('今日用量已达上限');
+      return false;
+    }
+    if (n >= cap * 0.8) {
+      var day = new Date().toDateString();
+      var warned = '';
+      try { warned = localStorage.getItem('pi.budget.warned') || ''; } catch (e) {}
+      if (warned !== day) {
+        try { localStorage.setItem('pi.budget.warned', day); } catch (e) {}
+        addNotice('今日用量已到 ' + Math.round(n / cap * 100) + '%，接近上限 ' + fmtTokensCN(cap) + '。');
+      }
+    }
+    return true;
+  }
   function refreshOldSettings() {
     try {
       refreshThemePills();
+      var budgetBox = $('setBudgetChips');
+      if (budgetBox) {
+        budgetBox.innerHTML = '';
+        var curCap = budgetCap();
+        [[0, '关'], [20000000, '20M'], [50000000, '50M'], [100000000, '100M'], [200000000, '200M']].forEach(function (pair) {
+          var b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'mi-pill' + (curCap === pair[0] ? ' on' : '');
+          b.textContent = pair[1];
+          b.addEventListener('click', function () {
+            try { localStorage.setItem('pi.budget', String(pair[0])); } catch (e) {}
+            refreshOldSettings();
+            toast(pair[0] ? ('每日上限 ' + pair[1] + ' tokens') : '已关闭每日上限');
+          });
+          budgetBox.appendChild(b);
+        });
+      }
       try { applyMotion(currentMotion()); } catch (e) {}
       try { applyEnterMode(!enterSends()); } catch (e) {}
       try { refreshUiScalePills(); } catch (e) {}
@@ -7242,6 +7286,7 @@ var slashCache = { at: 0, prompts: [] };
 
   function submit() {
     hideSlashMenu();
+    if (!checkBudget()) return;
     var text = input.value.trim();
     var imgs = (S.images || []).slice();
     if (!text && !imgs.length) return;
