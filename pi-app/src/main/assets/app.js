@@ -443,6 +443,7 @@
     if (slots[i].model) setModel(slots[i].model);
     else updateModelUI();
     renderExtStatus();
+    try { refreshChatImages(slots[i].container); } catch (e) {}
     if (!input.value) loadDraft();
     var hasMsg = !!(slots[i].container && slots[i].container.querySelector('.msg, .login-card, .notice'));
     setEmptyVisible(!hasMsg);
@@ -474,6 +475,7 @@
     if (parallelLimit <= 1) { toast('先在设置里把并行会话数调到 2 以上'); return; }
     if (visible >= parallelLimit) { toast('并行会话已满（' + parallelLimit + ' 个）'); return; }
     slotCount = visible + 1;
+    invalidateHome();
     try { localStorage.setItem(SLOT_COUNT_KEY, String(slotCount)); } catch (e) {}
     markSlotFresh(slotCount - 1);
     switchSlot(slotCount - 1);
@@ -743,11 +745,17 @@
     if (show) { try { renderHome(); } catch (e) {} }
   }
 
-  function renderHome() {
+  var homeCache = { at: 0, sessions: [], files: [] };
+  function invalidateHome() { homeCache.at = 0; }
+  function renderHome(force) {
     var resume = $('homeResume');
     if (!resume) return;
-    var sessions = [];
-    try { sessions = JSON.parse((bridge && bridge.listSessions && bridge.listSessions()) || '[]'); } catch (e) { sessions = []; }
+    if (force || Date.now() - homeCache.at > 10000) {
+      try { homeCache.sessions = JSON.parse((bridge && bridge.listSessions && bridge.listSessions()) || '[]'); } catch (e) { homeCache.sessions = []; }
+      try { homeCache.files = JSON.parse((bridge && bridge.listRecentFiles && bridge.listRecentFiles()) || '[]'); } catch (e) { homeCache.files = []; }
+      homeCache.at = Date.now();
+    }
+    var sessions = homeCache.sessions;
     if (sessions.length) {
       var s = sessions[0];
       resume.querySelector('b').textContent = sessionDisplayName(s) || '未命名会话';
@@ -768,8 +776,7 @@
       usage.querySelector('b').textContent = n ? fmtTokensCN(n) : '0';
       usage.querySelector('small').textContent = n ? '今日 tokens' : '今天还没有用量';
     }
-    var files = [];
-    try { files = JSON.parse((bridge && bridge.listRecentFiles && bridge.listRecentFiles()) || '[]'); } catch (e) { files = []; }
+    var files = homeCache.files;
     var hf = $('homeFiles');
     if (hf) {
       if (files.length) {
@@ -1382,7 +1389,16 @@
           if (S.speakingBtn) S.speakingBtn.classList.remove('speaking');
           S.speakingBtn = spk;
           spk.classList.add('speaking');
-          try { bridge.speak(t); } catch (e) { toast('朗读接口未连接'); }
+          clearTimeout(spk._ttsTimer);
+          spk._ttsTimer = setTimeout(function () {
+            spk.classList.remove('speaking');
+            if (S.speakingBtn === spk) S.speakingBtn = null;
+          }, 30000);
+          try { bridge.speak(t); } catch (e) {
+            spk.classList.remove('speaking');
+            S.speakingBtn = null;
+            toast('朗读接口未连接');
+          }
         });
       }
       if (el._artifacts && el._artifacts.length) {
@@ -1447,6 +1463,12 @@
         n.textContent = '更早的消息已折叠 · 切换会话可重新加载';
         chat.insertBefore(n, chat.firstChild);
       }
+      // Release card references whose DOM is gone; otherwise a long session
+      // keeps the old tool outputs alive through S.toolCards.
+      Object.keys(S.toolCards || {}).forEach(function (id) {
+        var c = S.toolCards[id];
+        if (c && c.el && !c.el.isConnected) delete S.toolCards[id];
+      });
     } catch (e) {}
   }
   function addUser(text, images) {
@@ -1723,8 +1745,14 @@
     S.toolCards = Object.create(null);
     S.current = null;
     S.bootNotice = null;
+    var all = messages || [];
+    var folded = 0;
+    if (all.length > 260) {
+      folded = all.length - 240;
+      all = all.slice(-240);
+    }
     var toolResults = Object.create(null);
-    (messages || []).forEach(function (m) {
+    all.forEach(function (m) {
       if (m && m.role === 'toolResult' && m.toolCallId) toolResults[m.toolCallId] = m;
     });
     var shown = 0;
@@ -1752,7 +1780,7 @@
       showArtifactsAsImages(lastBot.el, lastBot.el._artifacts);
       lastBot = null;
     }
-    (messages || []).forEach(function (m) {
+    all.forEach(function (m) {
       if (!m || !m.role) return;
       if (m.role === 'system') return;
       if (m.role === 'toolResult') return;
@@ -1793,6 +1821,12 @@
       setEmptyVisible(false);
     } else if (!chat.querySelector('.login-card')) {
       setEmptyVisible(true);
+    }
+    if (folded > 0) {
+      var fn = document.createElement('div');
+      fn.className = 'notice';
+      fn.textContent = '更早的 ' + folded + ' 条消息已折叠';
+      chat.insertBefore(fn, chat.firstChild);
     }
     if (S.models.length === 0) addLoginCard();
     resetScrollAnchor();
@@ -2310,7 +2344,7 @@
         renderSlotChips();
         try { syncDrawerRunningMarks(); } catch (e) {}
         setSendStop(false);
-        try { refreshChatImages(); } catch (e) {}
+        try { if (slot === activeSlot) refreshChatImages(slots[slot].container); } catch (e) {}
         try { sendCmdTo(slot, 'get_state'); } catch (e) {}
         setTimeout(function () { syncSlotTitlesFromSessions(true); }, 350);
         try {
@@ -5223,6 +5257,23 @@
   function closePlus() {
     hideSheetLayer($('plusSheet'), $('plusScrim'));
   }
+  function richTextMarkdown(root) {
+    // Keep fenced code blocks instead of flattening them to textContent.
+    var clone = root.cloneNode(true);
+    Array.prototype.forEach.call(clone.querySelectorAll('pre'), function (pre) {
+      var code = pre.querySelector('code');
+      var lang = '';
+      try {
+        var m = code && code.className ? String(code.className).match(/language-([\w+-]+)/) : null;
+        if (m) lang = m[1];
+      } catch (e) {}
+      var txt = code ? code.textContent : pre.textContent;
+      var node = document.createElement('span');
+      node.textContent = '\n```' + lang + '\n' + String(txt || '').replace(/\n$/, '') + '\n```\n';
+      pre.parentNode.replaceChild(node, pre);
+    });
+    return String(clone.textContent || '').trim();
+  }
   function conversationMarkdown() {
     var host = slots[activeSlot] && slots[activeSlot].container;
     if (!host) return '';
@@ -5231,14 +5282,22 @@
       if (m.classList.contains('user')) {
         var t = m.querySelector('.bubble-text');
         var s = t ? String(t.textContent || '').trim() : '';
+        var imgs = m.querySelectorAll('.bubble-img').length;
+        if (imgs) s += (s ? '\n\n' : '') + '[附件图片 × ' + imgs + ']';
         if (s) out.push('## 我\n\n' + s);
       } else if (m.classList.contains('bot')) {
         var parts = [];
         Array.prototype.forEach.call(m.querySelectorAll('.body > .text'), function (x) {
-          var s = String(x.textContent || '').trim();
+          var s = richTextMarkdown(x);
           if (s) parts.push(s);
         });
-        if (parts.length) out.push('## Pi\n\n' + parts.join('\n\n'));
+        if (parts.length) {
+          var sect = '## Pi\n\n' + parts.join('\n\n');
+          if (m._artifacts && m._artifacts.length) {
+            sect += '\n\n产出文件：\n' + m._artifacts.map(function (p) { return '- `' + p + '`'; }).join('\n');
+          }
+          out.push(sect);
+        }
       }
     });
     return out.join('\n\n');
@@ -5251,7 +5310,10 @@
   function shareConversation() {
     var md = conversationMarkdown();
     if (!md) { toast('当前会话没有可分享的文字'); return; }
-    if (bridge && bridge.shareText) { try { bridge.shareText(md); return; } catch (e) {} }
+    if (bridge && bridge.shareText) {
+      if (md.length > 180000) toast('内容较长，分享时会截断');
+      try { bridge.shareText(md); return; } catch (e) {}
+    }
     try { bridge.copyText(md); toast('已复制，可粘贴分享'); } catch (e) { toast('分享失败'); }
   }
   function runPlusCommand(cmd) {
@@ -6186,6 +6248,30 @@
   function switchSession(path, done) {
     if (!path) return;
     if (S.streaming) { toast('这一轮还在跑，先停止再切换会话'); return; }
+    if (!S.rpcRunning) {
+      // Cold start / reconnect: wait for the slot instead of sending into a
+      // disconnected process and leaving "正在切换会话…" stuck.
+      if (S.pendingSwitchPath) return;
+      S.pendingSwitchPath = path;
+      toast('正在连接 Pi，连接后切换会话');
+      setStatus('busy', '正在连接 Pi…');
+      startRpc();
+      var tries = 0;
+      var timer = setInterval(function () {
+        tries++;
+        if (S.rpcRunning) {
+          clearInterval(timer);
+          S.pendingSwitchPath = null;
+          switchSession(path, done);
+        } else if (tries > 60) {
+          clearInterval(timer);
+          S.pendingSwitchPath = null;
+          setStatus('err', '连接超时');
+          toast('连接 Pi 超时，请稍后再试');
+        }
+      }, 250);
+      return;
+    }
     closeSessions();
     setStatus('busy', '正在切换会话…');
     sendCmd('switch_session', { sessionPath: path }, function (r) {
@@ -6197,6 +6283,7 @@
         S.stats = null;
         var ss = slots[activeSlot];
         if (ss) { ss.sessionFile = path; ss.lastActive = Date.now(); }
+        invalidateHome();
         input.value = '';
         loadDraft();
         updateSendBtn();
@@ -6248,13 +6335,38 @@
 
   function loadFiles(rel) {
     S.filesPath = rel || '';
-    $('filesTitle').textContent = S.filesPath ? ('工作区 / ' + S.filesPath) : '工作区';
+    var titleEl = $('filesTitle');
+    if (titleEl) {
+      titleEl.innerHTML = '';
+      function crumb(label, target) {
+        var b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'crumb';
+        b.textContent = label;
+        b.addEventListener('click', function () { loadFiles(target); });
+        titleEl.appendChild(b);
+      }
+      crumb('工作区', '');
+      var acc = '';
+      String(S.filesPath || '').split('/').filter(Boolean).forEach(function (seg) {
+        acc = acc ? acc + '/' + seg : seg;
+        var sep = document.createElement('span');
+        sep.className = 'crumb-sep';
+        sep.textContent = '/';
+        titleEl.appendChild(sep);
+        crumb(seg, acc);
+      });
+    }
     var list = $('filesList');
     list.innerHTML = '';
     var arr = [];
     try {
       if (bridge && bridge.listFiles) arr = JSON.parse(bridge.listFiles(S.filesPath) || '[]');
     } catch (e) { arr = []; }
+    arr.sort(function (a, b) {
+      if (!!a.dir !== !!b.dir) return a.dir ? -1 : 1;
+      return String(a.name || a.path || '').localeCompare(String(b.name || b.path || ''), 'zh-Hans-CN');
+    });
     if (!arr.length) {
       var d = document.createElement('div');
       d.className = 'files-empty';
@@ -7523,7 +7635,10 @@
 
   window.piTtsDone = function () {
     try {
-      if (S.speakingBtn) S.speakingBtn.classList.remove('speaking');
+      if (S.speakingBtn) {
+        clearTimeout(S.speakingBtn._ttsTimer);
+        S.speakingBtn.classList.remove('speaking');
+      }
       S.speakingBtn = null;
     } catch (e) {}
   };

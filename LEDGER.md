@@ -1,0 +1,19 @@
+# LEDGER — 自主迭代记录
+
+每轮按五步：读状态 → 找问题 → 修复 → 验证 → 记录并补充 BACKLOG。
+
+| 轮次 | 目标 | 结果 | 证据 |
+| --- | --- | --- | --- |
+| 1 | 首页「继续上次」在 Pi 未连接时点击，`switch_session` 回调失败但状态停在“正在切换会话…” | 已修复：未连接时先 startRpc，250ms 轮询到 running 再切换，15s 超时提示 | `node --check app.js`；`./gradlew :pi-app:assembleRelease` BUILD_OK |
+| 2 | TTS 初始化失败/引擎报错时前端喇叭一直显示“朗读中” | 已修复：native onInit 失败也回调 `piTtsDone`；前端加 30s 兜底；speak 抛错立即复位 | `node --check`；`gradlew assembleRelease` BUILD_OK |
+| 3 | 分享超长会话时 `shareText` 可能触发 Binder 事务上限 | 已修复：native 侧超过 180k 字符截断并提示；前端提前 toast | `node --check`；`gradlew assembleRelease` BUILD_OK |
+| 4 | 折叠旧消息后 `S.toolCards` 仍持有已断开节点 | 已修复：trim 后清理 `isConnected===false` 的工具卡 | `node --check`；BUILD_OK |
+| 5 | 打开超大历史时 `renderHistory` 一次性创建全部消息节点 | 已修复：超过 260 条只回放最近 240 条，并显示折叠提示 | `node --check`；BUILD_OK |
+| 6 | `usageHistory` 会话维度漏计 toolResult/compaction 的 usage，与日/模型口径不一致 | 已修复：任何带 usage 的记录都并入会话维度 | 编译 BUILD_OK |
+| 7 | 首页每次显示都同步调 listSessions/listRecentFiles，空态切换时卡顿 | 已修复：10s 缓存，空态复用最近一次结果 | `node --check`；BUILD_OK |
+| 8 | 分享/复制 Markdown 时把代码块压平，丢失围栏与语言 | 已修复：克隆节点把 pre 还原成带语言的围栏代码块 | `node --check`；BUILD_OK |
+| 9 | 导出的 Markdown 不含附件图片与产出文件路径 | 已修复：用户消息加图片占位，Pi 段追加产出文件路径 | `node --check`；BUILD_OK |
+| 10 | 首页数据缓存 10s 内不失效，新建/删除会话后显示旧数据 | 已修复：new_session/agent_settled/新建槽/切会话时 invalidateHome | `node --check`；BUILD_OK |
+| 11 | 文件页目录与文件混排，没有按目录优先、名称排序 | 已修复：目录优先 + 中文名称排序 | `node --check`；BUILD_OK |
+| 12 | 文件页没有面包屑，深层目录只能一层层返回 | 已修复：工作区/每一级目录都是可点击 crumb，目录优先排序 | `node --check`；BUILD_OK |
+| 13 | `refreshChatImages` 每个会话 settled 时重读全部 slot 的缩略图，并行时浪费 IO | 已修复：settled 只刷新 active slot，切槽时刷新目标槽 | `node --check`；BUILD_OK |

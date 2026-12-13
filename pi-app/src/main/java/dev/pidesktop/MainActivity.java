@@ -2423,7 +2423,10 @@ public class MainActivity extends ComponentActivity implements PiService.Listene
                     if (tts == null) {
                         tts = new android.speech.tts.TextToSpeech(MainActivity.this, new android.speech.tts.TextToSpeech.OnInitListener() {
                             @Override public void onInit(int status) {
-                                if (status != android.speech.tts.TextToSpeech.SUCCESS) return;
+                                if (status != android.speech.tts.TextToSpeech.SUCCESS) {
+                                    js("window.piTtsDone && window.piTtsDone()");
+                                    return;
+                                }
                                 ttsReady = true;
                                 try { tts.setLanguage(java.util.Locale.getDefault()); } catch (Throwable ignored) { }
                                 tts.setOnUtteranceProgressListener(new android.speech.tts.UtteranceProgressListener() {
@@ -2482,7 +2485,13 @@ public class MainActivity extends ComponentActivity implements PiService.Listene
                     try {
                         Intent i = new Intent(Intent.ACTION_SEND);
                         i.setType("text/plain");
-                        i.putExtra(Intent.EXTRA_TEXT, text);
+                        // Binder transactions are ~1 MB; huge conversations would
+                        // throw TransactionTooLargeException at the chooser.
+                        String body = text;
+                        if (body.length() > 180000) {
+                            body = body.substring(0, 180000) + "\n\n…（内容过长，已截断）";
+                        }
+                        i.putExtra(Intent.EXTRA_TEXT, body);
                         startActivity(Intent.createChooser(i, "分享"));
                     } catch (Throwable t) {
                         toast("分享失败：" + t.getMessage());
@@ -3020,12 +3029,10 @@ public class MainActivity extends ComponentActivity implements PiService.Listene
                             long[] m = byModel.get(key);
                             if (m == null) byModel.put(key, m = new long[]{0, 0, 0, 0});
                             m[0] += in; m[1] += out; m[2] += cr; m[3] += cw;
-                            if (type.equals("message") || type.equals("usage") || type.equals("compaction")) {
-                                String pk = f.getAbsolutePath();
-                                long[] s = bySession.get(pk);
-                                if (s == null) { bySession.put(pk, s = new long[]{0, 0, 0, 0}); sessionFile.put(pk, f); }
-                                s[0] += in; s[1] += out; s[2] += cr; s[3] += cw;
-                            }
+                            String pk = f.getAbsolutePath();
+                            long[] s = bySession.get(pk);
+                            if (s == null) { bySession.put(pk, s = new long[]{0, 0, 0, 0}); sessionFile.put(pk, f); }
+                            s[0] += in; s[1] += out; s[2] += cr; s[3] += cw;
                         }
                     } catch (Throwable t) {
                         errors++;
