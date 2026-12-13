@@ -1428,6 +1428,27 @@
     return '<svg class="icon' + (cls ? ' ' + cls : '') + '"><use href="#i-' + name + '"></use></svg>';
   }
 
+  function trimChatDom() {
+    try {
+      if (!followBottom) return; // while reading history, never delete under the finger
+      var msgs = [];
+      for (var i = 0; i < chat.children.length; i++) {
+        var c = chat.children[i];
+        if (c.classList && c.classList.contains('msg')) msgs.push(c);
+      }
+      if (msgs.length <= 300) return;
+      var drop = msgs.length - 260;
+      for (var j = 0; j < drop; j++) {
+        if (msgs[j] && msgs[j].parentNode === chat) msgs[j].remove();
+      }
+      if (!chat.querySelector('.trimmed-notice')) {
+        var n = document.createElement('div');
+        n.className = 'notice trimmed-notice';
+        n.textContent = '更早的消息已折叠 · 切换会话可重新加载';
+        chat.insertBefore(n, chat.firstChild);
+      }
+    } catch (e) {}
+  }
   function addUser(text, images) {
     var el = document.createElement('div');
     el.className = 'msg user';
@@ -1444,6 +1465,7 @@
     if (!images || !images.length) imgs.remove();
     addMsgActions(el, 'user', function () { return text; });
     chat.appendChild(el);
+    trimChatDom();
     setEmptyVisible(false);
     scrollBottom(true);
     return el;
@@ -1774,6 +1796,7 @@
     }
     if (S.models.length === 0) addLoginCard();
     resetScrollAnchor();
+    trimChatDom();
     scrollBottom(true);
   }
 
@@ -1886,6 +1909,7 @@
     el.className = 'msg bot streaming';
     el.innerHTML = '<div class="who"><span class="dot"></span>Pi</div><div class="body"></div>';
     chat.appendChild(el);
+    trimChatDom();
     setEmptyVisible(false);
     var view = {
       el: el,
