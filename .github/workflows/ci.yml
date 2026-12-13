@@ -37,7 +37,14 @@ jobs:
           node --check pi-app/src/main/assets/miuix-settings.js
           node --check pi-app/src/main/assets/glass-editor.js
           node --check pi-app/src/main/assets/accent-wheel.js
+          node --check pi-app/src/main/assets/pi-permission.js
+          node --check pi-app/src/main/assets/pi-subagent.js
           node --check permission-extension.js
+
+      - name: Unit gates (pure Node)
+        run: |
+          node tools/verify-permission-unit.mjs
+          node tools/verify-subagent-unit.mjs
 
       - name: JNI C syntax check
         run: |

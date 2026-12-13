@@ -66,32 +66,36 @@ unzip -p PiDesktop-*.apk assets/usr.zip > pi-app/src/main/assets/usr.zip
    再评估提升 `targetSdk`。`android:usesCleartextTraffic="true"` 仅用于本地回环模型接口，
    改动网络配置前必须先确认没有远程明文流量。
 
-## 4. 已确认的运行时风险（用户可见，修复前必须在 README/SECURITY 标注）
+## 4. 函数级单测红线（Qedium）
 
-以下各条已对照当前源码核实，**不是猜测**：
+这是本仓库的测试契约，不是建议。任何 PR 违反其中一条，评审直接打回：
 
-1. **关掉「扩展」开关 = 关掉工具确认门禁**。`PiService.java` 的 TUI 与 RPC 两条路径都是
-   `if (approveExt.isFile() && pref("extensions", true)) cmd.add("--extension", ...)`，同时 `addPiFlags()` 还会追加 `--no-extensions`。
-   设置页里那个第三方扩展开关顺带卸载了安全门禁，且没有任何 UI 提示。
-   → 修复方向：`pi-permission.js` 无条件挂载；挂载失败或文件缺失时必须向 UI 报“确认门禁不可用”，禁止静默降级。
-2. **定时任务以 `PI_APPROVE_TOOLS=0` 运行**：`buildEnv()` 中为
-   `"PI_APPROVE_TOOLS=" + (!backgroundRun && pref("approve_tools", true) ? "1" : "0")`。
-   `backgroundRun` 是 service 级共享标志，后台任务在飞期间用户手开的同一个会话也不弹确认，直到 `agent_settled` / 进程退出才复位。
-   → 修复方向：定时任务用独立进程 + 显式的“计划任务工具白名单”策略，不复用全局 `backgroundRun`。
-3. **`permission-extension.js` 在 `event.toolName` 缺失时直接 `return`（fail-open）**。
-   → 修复方向：未知工具名按拒绝处理，或在 UI 里显式提示。
-4. **`pi-permission.js` 的副本在 `usr.zip` 内**：仓库根目录的 `permission-extension.js` 是唯一源码，
-   运行时包里的 `share/pi/pi-permission.js` 必须与它保持一致（当前逐字节相同）。
-   改扩展后必须重新打包运行时，否则设备上加载的仍是旧副本。
-5. **`RuntimeInstaller.install` 的 Zip Slip 防护是 `name.contains("..")` 黑名单**，不是
-   `getCanonicalPath()` 前缀校验；`MainActivity.safeWorkspaceFile` 已有 canonical 前缀校验范式，照抄即可。
-   `assets/usr.zip` 解压无 hash 校验（来源是 APK 自身 assets，风险中低）。
+1. **安全边界必须有函数级单测**：权限判定（allow / deny / safe / 未知工具 / UI 通道断开）、后台任务策略、路径校验、子进程环境隔离，必须有可直接运行的 Node 断言；禁止只靠端到端或人工点按。
+2. **扩展协议必须有直接单测**：`permission-extension.js` 与 `pi-subagent.js` 的注册门控、工具 schema、参数归一化、子进程参数/环境变量、结果截断，必须在不启动 Pi、不联网、不依赖 Android 的纯 Node 环境里覆盖；测试放 `tools/`，由 `.github/workflows/ci.yml` 的 **Unit gates** 步骤执行。
+3. **每个修复必须带能复现的失败用例**：先写断言（旧代码应失败），再改实现；测试不得依赖真机、私有目录、网络或当前时间。新增逻辑如果没有对应断言，视为未完成。
 
-## 5. 其他已知技术债（优先在后续 PR 中清零）
+当前已接入：
 
-- [ ] 修复 `PiService.java` 中关闭 `extensions` 开关会顺带卸载 `pi-permission.js` 的逻辑耦合。
-- [ ] 收紧 `PiService.java` 后台定时任务（`backgroundRun`）权限策略，避免静默设置 `PI_APPROVE_TOOLS=0` 全放行。
-- [ ] 为 `MainActivity.renameSession` 和 `RuntimeInstaller.install` 补齐 `getCanonicalPath()` 边界校验。
-- [ ] 把运行时打包脚本（Termux 依赖收集、RPATH 重定位、`usr.zip` 生成）整理进 `tools/`。当前已有
-      `tools/check-runtime-pack.py` 做发布前校验，但生成过程仍依赖设备侧工具链。
-- [ ] 在 `THIRD-PARTY.md` 补全当前 Compose / 玻璃材质依赖与 Python、ffmpeg 等组件清单。
+```bash
+node tools/verify-permission-unit.mjs   # 12 个权限语义用例
+node tools/verify-subagent-unit.mjs     # 8 个注册/参数/环境用例
+```
+
+## 5. 运行时风险：唯一事实源
+
+运行时已知风险、影响与当前状态**只在 [`SECURITY.md`](SECURITY.md) 维护**。本文件不再重复风险清单；如果你发现新风险，先更新 SECURITY.md，再决定是否需要在下面的待办里加一行。
+
+不可绕过的红线（修改以下行为必须先改 SECURITY.md 并说明理由）：
+
+1. 工具确认扩展必须**无条件挂载**，不能随第三方扩展开关或 `--no-extensions` 消失。
+2. 未知工具名、确认通道断开、超时：一律 **fail-closed**，不得静默放行。
+3. 后台/定时任务不得以“全部放行”运行；必须使用拒绝或显式白名单。
+4. 子代理只有在主 Agent 的 `subagent` 调用被用户确认后才可批量执行；子进程不得递归加载本扩展。
+5. 任何文件/会话路径必须做 canonical 边界校验；任何密钥不得进入 WebView、日志或 Release 说明。
+
+## 6. 待办（修完即删）
+
+- [ ] 把运行时打包脚本（Termux 依赖收集、RPATH 重定位、`usr.zip` 生成）整理进 `tools/`；生成过程目前仍依赖设备侧工具链。
+- [ ] 为 `searchSessions` 增加异步/分页，避免大历史同步扫描时前端卡顿。
+- [ ] 把扩展 npm 包与 MCP 的加载状态做成可诊断列表（当前只列 settings.json 的 packages）。
+- [ ] 评估把 `targetSdk` 28 迁移到可执行私有目录的新方案；在此之前不要改。

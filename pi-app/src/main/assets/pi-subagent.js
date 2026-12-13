@@ -16,7 +16,7 @@ const MAX_TASKS = 3;
 const MAX_RESULT_CHARS = 14000;
 const CHILD_TIMEOUT_MS = 15 * 60 * 1000;
 
-function textOf(message) {
+export function textOf(message) {
   if (!message || !Array.isArray(message.content)) return "";
   return message.content
     .filter((b) => b && b.type === "text" && b.text)
@@ -24,23 +24,38 @@ function textOf(message) {
     .join("\n");
 }
 
+export function buildChildArgs(provider, model) {
+  const args = [process.argv[1], "--mode", "rpc", "--no-session", "--no-extensions"];
+  if (provider) args.push("--provider", String(provider));
+  if (model) args.push("--model", String(model));
+  return args;
+}
+
+export function buildChildEnv(parentEnv) {
+  const env = {
+    ...parentEnv,
+    // The main agent already received the user's approval for this batch.
+    PI_APPROVE_TOOLS: "0",
+    PI_APPROVE_DENY: "0",
+    PI_DENY_BASH: "0",
+    PI_DENY_EDIT: "0",
+    PI_DENY_WRITE: "0",
+    PI_SUBAGENT: "1",
+  };
+  delete env.PI_SUBAGENT_MODE;
+  return env;
+}
+
+export function sanitizeTasks(params) {
+  const tasks = Array.isArray(params && params.tasks) ? params.tasks.slice(0, MAX_TASKS) : [];
+  return tasks
+    .filter((t) => t && typeof t.prompt === "string" && t.prompt.length > 0);
+}
+
 function runChild(prompt, parentEnv, cwd, provider, model, signal, onText) {
   return new Promise((resolve, reject) => {
-    const args = [process.argv[1], "--mode", "rpc", "--no-session", "--no-extensions"];
-    if (provider) args.push("--provider", String(provider));
-    if (model) args.push("--model", String(model));
-
-    const env = {
-      ...parentEnv,
-      // The main agent already received the user's approval for this batch.
-      PI_APPROVE_TOOLS: "0",
-      PI_APPROVE_DENY: "0",
-      PI_DENY_BASH: "0",
-      PI_DENY_EDIT: "0",
-      PI_DENY_WRITE: "0",
-      PI_SUBAGENT: "1",
-    };
-    delete env.PI_SUBAGENT_MODE;
+    const args = buildChildArgs(provider, model);
+    const env = buildChildEnv(parentEnv);
 
     let child;
     try {
@@ -166,7 +181,7 @@ export default function (pi) {
     }),
 
     async execute(toolCallId, params, signal, onUpdate, ctx) {
-      const tasks = Array.isArray(params && params.tasks) ? params.tasks.slice(0, MAX_TASKS) : [];
+      const tasks = sanitizeTasks(params);
       if (!tasks.length) {
         return { content: [{ type: "text", text: "subagent: no tasks supplied" }], isError: true };
       }

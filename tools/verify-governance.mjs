@@ -54,10 +54,10 @@ const vc = gradleApp.match(/versionCode\s*=\s*(\d+)/);
 const vn = gradleApp.match(/versionName\s*=\s*"([^"]+)"/);
 must(!!vc && !!vn, "pi-app/build.gradle.kts: 缺少 versionCode / versionName");
 if (vc && vn) {
-  must(Number(vc[1]) >= 77, `versionCode 必须单调递增（当前 ${vc[1]}，基线 77）`);
+  must(Number(vc[1]) >= 78, `versionCode 必须单调递增（当前 ${vc[1]}，基线 78）`);
   // Derive the semver floor from the highest local tag when available; a
   // shallow CI clone falls back to the checked-in baseline.
-  let base = [1, 1, 5];
+  let base = [1, 1, 6];
   try {
     const tags = execFileSync("git", ["tag", "--list", "v*"], {
       cwd: root, encoding: "utf8", env: gitEnv(),
@@ -78,7 +78,36 @@ if (vc && vn) {
     || (sem[0] === base[0] && (sem[1] > base[1]
       || (sem[1] === base[1] && sem[2] >= base[2])));
   must(newer, `versionName 落后于基线 ${base.join(".")}（当前 ${vn[1]}）`);
+
+  // 文档里的发布基线必须和构建脚本一致，避免文档写 1.1.5、APK 却是另一个版本。
+  const sec = read("SECURITY.md");
+  const ag = read("AGENTS.md");
+  const baseNote = `versionCode ${vc[1]} / versionName ${vn[1]}`;
+  must(sec.includes(baseNote), `SECURITY.md 的版本基线必须是 ${baseNote}`);
+  must(ag.includes(baseNote), `AGENTS.md 的版本基线必须是 ${baseNote}`);
 }
+
+// 权限扩展的唯一源码与打包副本必须逐字节一致；否则设备加载的是旧门禁。
+function sha(rel) {
+  try {
+    return createHash("sha256").update(fs.readFileSync(path.join(root, rel))).digest("hex");
+  } catch {
+    return "";
+  }
+}
+const permSrc = sha("permission-extension.js");
+const permAsset = sha("pi-app/src/main/assets/pi-permission.js");
+must(permSrc !== "", "缺少 permission-extension.js");
+must(permAsset !== "", "缺少 pi-app/src/main/assets/pi-permission.js");
+must(permSrc === permAsset, "permission-extension.js 与 pi-app/src/main/assets/pi-permission.js 不一致");
+
+// Qedium：两个纯 Node 单测必须存在并被 CI 调用。
+for (const rel of ["tools/verify-permission-unit.mjs", "tools/verify-subagent-unit.mjs"]) {
+  must(fs.existsSync(path.join(root, rel)), `缺少函数级单测: ${rel}`);
+}
+const ci = read(".github/workflows/ci.yml");
+must(ci.includes("verify-permission-unit.mjs"), "ci.yml 未运行 verify-permission-unit.mjs");
+must(ci.includes("verify-subagent-unit.mjs"), "ci.yml 未运行 verify-subagent-unit.mjs");
 
 // 2. workflow 供应链卫生
 const wfDir = path.join(root, ".github/workflows");
