@@ -33,6 +33,9 @@ export function textOf(message) {
 
 export function buildChildArgs(provider, model) {
   const args = [process.argv[1], "--mode", "rpc", "--no-session", "--no-extensions"];
+  // Keep the same approval gate in the child; interactive requests are
+  // auto-denied below, and only read-only tools are allow-listed.
+  if (process.env.PI_PERMISSION_EXT) args.push("--extension", process.env.PI_PERMISSION_EXT);
   if (provider) args.push("--provider", String(provider));
   if (model) args.push("--model", String(model));
   return args;
@@ -41,12 +44,10 @@ export function buildChildArgs(provider, model) {
 export function buildChildEnv(parentEnv) {
   const env = {
     ...parentEnv,
-    // The main agent already received the user's approval for this batch.
-    PI_APPROVE_TOOLS: "0",
-    PI_APPROVE_DENY: "0",
-    PI_DENY_BASH: "0",
-    PI_DENY_EDIT: "0",
-    PI_DENY_WRITE: "0",
+    // Enforce the same gate in the child. The orchestrator auto-cancels any
+    // confirmation request, so only the read-only allow-list runs.
+    PI_APPROVE_TOOLS: "1",
+    PI_SUBAGENT_CHILD: "1",
     PI_SUBAGENT: "1",
   };
   delete env.PI_SUBAGENT_MODE;
@@ -179,6 +180,12 @@ function runChild(prompt, parentEnv, cwd, provider, model, signal, onText, meta)
         if (!line) continue;
         let rec;
         try { rec = JSON.parse(line); } catch (e) { continue; }
+        if (rec.type === "extension_ui_request") {
+          try {
+            child.stdin.write(JSON.stringify({ type: "extension_ui_response", id: rec.id, cancelled: true }) + "\n");
+          } catch (e) {}
+          continue;
+        }
         if (rec.type === "response" && rec.success === false) {
           finish(new Error(rec.error || "subagent command failed"));
           return;

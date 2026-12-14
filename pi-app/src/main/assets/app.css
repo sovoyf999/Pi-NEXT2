@@ -4180,8 +4180,8 @@ body.dark.native-shell #composer:focus-within {
   background: rgba(24,25,28,.62) !important;
 }
 
-/* keep card shadows round; content-visibility's paint containment squared them */
-.msg { content-visibility: visible !important; contain: none !important; }
+/* keep card shadows round without disabling render skipping */
+.msg { content-visibility: auto; contain: layout style; contain-intrinsic-size: 0 120px; }
 /* neutral focus rim: the accent ring was tinting the dock's backdrop blue */
 body.native-shell #composer:focus-within,
 body.dark.native-shell #composer:focus-within {
@@ -5385,3 +5385,5 @@ body.app-hidden *, body.app-hidden *::before, body.app-hidden *::after {
 }
 .queue-now { color: var(--accent); }
 .queue-undo { color: var(--fg3); }
+
+.chat.bulk-render .msg, .slot-chat.bulk-render .msg { animation: none !important; }

@@ -498,6 +498,7 @@
     sl.backgroundTasks = null;
     sl.queuedPrompts = null;
     sl.pendingSend = null;
+    if (sl.pendingTimer) { clearTimeout(sl.pendingTimer); sl.pendingTimer = 0; }
     sl.turnStartedAt = 0;
     if (i === renderSlot) S.sessionFile = null;
     renderSlotChips();
@@ -1042,9 +1043,18 @@
     var p = args.path || args.file || args.filePath || args.file_path || args.target || args.output || args.filename || '';
     var abs = artifactAbsPath(p);
     if (!abs && /bash|shell|exec|command/i.test(nm) && args.command) {
-      // screencap/ffmpeg/chart scripts name their output in the command line.
-      var m = String(args.command).match(/[^\s"'`|;&]+\.(png|jpe?g|gif|webp|bmp|svg|pdf|docx?|xlsx?|pptx?|zip|apk|md|html?|txt|csv|json|ya?ml|py|js|ts|java|kt|c|cc|cpp|h|go|rs|sh|log)\b/i);
-      if (m) abs = artifactAbsPath(m[0]);
+      // A PDF job often names both the script and the output. Collect every
+      // candidate and pick the deliverable, not the first (md2pdf.py).
+      var cmd = String(args.command);
+      var writey = />/.test(cmd) || /(^|[;&|]\s*)(cat\s*>|tee\b|cp\b|mv\b|touch\b|mkdir\b|python3?\b|node\b|pandoc\b|weasyprint\b|pdflatex\b|ffmpeg\b|convert\b|magick\b|npm\b|pip3?\b)/i.test(cmd);
+      if (writey) {
+        var re = /[^\s"'`|;&]+\.(png|jpe?g|gif|webp|bmp|svg|pdf|docx?|xlsx?|pptx?|zip|apk|md|html?|txt|csv|json|ya?ml|py|js|ts|java|kt|c|cc|cpp|h|go|rs|sh|log)\b/gi;
+        var all = [], m;
+        while ((m = re.exec(cmd)) !== null) all.push(m[0]);
+        var deliver = all.filter(function (x) { return !isCodeArtifact(x); });
+        if (deliver.length) abs = artifactAbsPath(deliver[0]);
+        else if (all.length) abs = artifactAbsPath(all[0]);
+      }
     }
     if (!abs) return '';
     if (ARTIFACT_TOOL_RE.test(nm) || isArtifactPath(abs)) return abs;
@@ -1065,6 +1075,11 @@
         while ((m = re.exec(String(b.text))) !== null) {
           var abs = artifactAbsPath(m[0]);
           if (abs && out.indexOf(abs) < 0) out.push(abs);
+        }
+        var bare = /\b[\w.-]+\.(?:pdf|docx?|xlsx?|pptx?|zip|apk|png|jpe?g|gif|webp)\b/gi;
+        while ((m = bare.exec(String(b.text))) !== null) {
+          var abs2 = artifactAbsPath(m[0]);
+          if (abs2 && out.indexOf(abs2) < 0) out.push(abs2);
         }
       }
     });
@@ -1095,7 +1110,7 @@
   }
   function recordArtifact(p) {
     try {
-      if (!p) return;
+      if (!p || isCodeArtifact(p)) return;
       var k = artifactKey();
       if (S.sessionFile) {
         var arr = JSON.parse(localStorage.getItem(k) || '[]');
@@ -1217,13 +1232,22 @@
     } catch (e) {}
     return p;
   }
+  var thumbCache = Object.create(null);
+  var thumbCacheN = 0;
   function loadThumb(path, cb) {
     if (!bridge) return;
     path = resolveFilePath(path);
+    if (!path) return;
+    if (thumbCache[path]) { cb(thumbCache[path]); return; }
     try {
       if (bridge.imageThumb) {
         var d = JSON.parse(bridge.imageThumb(path, 360) || '{}');
-        if (d.ok && d.data) { cb('data:' + (d.mime || 'image/jpeg') + ';base64,' + d.data); return; }
+        if (d.ok && d.data) {
+          var src = 'data:' + (d.mime || 'image/jpeg') + ';base64,' + d.data;
+          if (thumbCacheN > 80) { thumbCache = Object.create(null); thumbCacheN = 0; }
+          thumbCache[path] = src; thumbCacheN++;
+          cb(src); return;
+        }
       }
       if (bridge.readFile) {
         var r = JSON.parse(bridge.readFile(path) || '{}');
@@ -1395,15 +1419,9 @@
   var noticeNoiseSeen = Object.create(null);
   function noticeNoise(text) {
     var t = String(text || '');
-    // Benign slot-switch race in the Pi session layer: it retries itself and
-    // only produces noise when several conversations start together.
-    if (/^Session switch cancelled/i.test(t)) return true;
-    // The config plugin times out on every boot in this runtime; keep one
-    // record instead of one every few seconds.
-    if (/0 secrets from env \(0\) pi-config failed/i.test(t)) {
-      if (noticeNoiseSeen.motus) return true;
-      noticeNoiseSeen.motus = true;
-    }
+    // Matches with surrounding prefixes too, not only at string start.
+    if (/motus:|pi-config failed|session switch cancelled/i.test(t)) return true;
+    if (/0 secrets from env \(0\)/i.test(t)) return true;
     return false;
   }
   function addNotice(text) {
@@ -1693,8 +1711,13 @@
     return '调用工具';
   }
   function commandIntent(cmd) {
-    var s = String(cmd || '');
-    if (/pdf|weasyprint|reportlab|md2pdf/i.test(s)) return '生成 PDF';
+    var s = String(cmd || '').replace(/^\s*cd\s+[^;&|]+(\s*(&&|;)\s*)/, '');
+    var first = (s.trim().split(/\s+/)[0] || '').toLowerCase();
+    if (/^(cat|less|more|head|tail|wc|file)$/.test(first) && !/>/.test(s)) return '查看文件';
+    if (/^(grep|rg|ag)$/.test(first)) return '搜索内容';
+    if (/^(find|fd|ls|tree|stat)$/.test(first)) return '查看文件';
+    if (first === 'git') return 'Git 操作';
+    if (/pdf|weasyprint|reportlab|md2pdf/i.test(s) && /(python|node|pandoc|weasy|reportlab|md2pdf)/i.test(s)) return '生成 PDF';
     if (/npm (install|i)\b|pip3? install|pkg install|npm ci/.test(s)) return '安装依赖';
     if (/\bpython3?\b/.test(s)) return '运行 Python 脚本';
     if (/\bnode\b/.test(s)) return '运行 Node 脚本';
@@ -2067,7 +2090,7 @@
       setEmptyVisible(false);
     }
     renderContentBlocks(msg.content, body, toolResults, think);
-    if (msg.stopReason === 'error' && msg.errorMessage) {
+    if (msg.stopReason === 'error' && msg.errorMessage && !noticeNoise(msg.errorMessage)) {
       var er = document.createElement('div');
       er.className = 'card-error';
       er.textContent = msg.errorMessage;
@@ -2107,6 +2130,7 @@
   }
 
   function renderHistory(messages) {
+    chat.classList.add('bulk-render');
     chat.innerHTML = '';
     S.toolCards = Object.create(null);
     S.current = null;
@@ -2131,12 +2155,6 @@
     }
     function closeTurn() {
       if (!lastBot) return;
-      if (!lastBot.el._artifacts) {
-        try {
-          var sa = JSON.parse(localStorage.getItem(artifactKey()) || '[]');
-          if (sa.length) lastBot.el._artifacts = sa;
-        } catch (e) {}
-      }
       if (!lastBot.el.querySelector('.msg-actions')) {
         (function (bot) {
           addMsgActions(bot.el, 'assistant', function () { return botText(bot); });
@@ -2207,6 +2225,7 @@
     resetScrollAnchor();
     trimChatDom();
     scrollBottom(true);
+    requestAnimationFrame(function () { chat.classList.remove('bulk-render'); });
   }
 
   // ---------------- streaming assistant ----------------
@@ -2457,16 +2476,22 @@
       endThinkSpinner(view);
     } else if (up.type === 'toolcall_start') {
       endThinkSpinner(view);
-      var card = ensureToolCard(up.id, up.toolName, {}, view.body);
-      view.blocks[idx] = { type: 'toolCall', id: up.id, name: up.toolName, argsText: '' };
-      view.toolEls[idx] = card;
+      // Pi's toolcall_start carries only contentIndex/partial; the id and name
+      // live in partial.content[contentIndex]. Creating a card with undefined
+      // left a duplicate "运行中" card that never settled.
+      var pb = up.partial && up.partial.content && up.partial.content[idx];
+      var tid = up.id || (pb && (pb.id || pb.toolCallId)) || '';
+      var tname = up.toolName || (pb && (pb.name || pb.toolName)) || 'tool';
+      var targs = (pb && (pb.arguments || pb.args)) || {};
+      view.blocks[idx] = { type: 'toolCall', id: tid || null, name: tname, argsText: '', args: targs };
+      view.toolEls[idx] = tid ? ensureToolCard(tid, tname, targs, view.body) : null;
     } else if (up.type === 'toolcall_delta') {
       var tb = view.blocks[idx];
       if (!tb) {
-        tb = view.blocks[idx] = { type: 'toolCall', id: 'pending-' + idx, name: 'tool', argsText: '' };
+        tb = view.blocks[idx] = { type: 'toolCall', id: null, name: 'tool', argsText: '' };
       }
       tb.argsText = (tb.argsText || '') + (up.delta || '');
-      var c2 = S.toolCards[tb.id];
+      var c2 = tb.id ? S.toolCards[tb.id] : null;
       var argNow = Date.now();
       if (c2 && (!c2._argPaintAt || argNow - c2._argPaintAt >= (isVisibleSlot() ? 140 : 500))) {
         c2.argsEl.textContent = tb.argsText;
@@ -2482,8 +2507,10 @@
       if (S.toolCards[tb2.id]) {
         S.toolCards[tb2.id].argsEl.textContent = pretty(tb2.args);
         S.toolCards[tb2.id].argEl.textContent = toolSummaryArg(tb2.name, tb2.args);
+        S.toolCards[tb2.id].nameEl.textContent = toolHumanName(tb2.name, tb2.args);
       } else {
-        ensureToolCard(tb2.id, tb2.name, tb2.args, view.body);
+        var endCard = ensureToolCard(tb2.id, tb2.name, tb2.args, view.body);
+        view.toolEls[idx] = endCard;
       }
     }
   }
@@ -2549,7 +2576,7 @@
       }
     });
     endThinkSpinner(view);
-    if (msg.stopReason === 'error' && msg.errorMessage) {
+    if (msg.stopReason === 'error' && msg.errorMessage && !noticeNoise(msg.errorMessage)) {
       var er = document.createElement('div');
       er.className = 'card-error';
       er.textContent = msg.errorMessage;
@@ -2848,6 +2875,10 @@
       cb(rec);
     }
     if (!rec.success) {
+      if (noticeNoise(rec.error)) {
+        if (rec.command === 'switch_session' || rec.command === 'new_session') setStatus('live', '就绪');
+        return;
+      }
       if (rec.command !== 'abort') {
         setStatus('err', '操作失败');
         if (rec.error) addNotice(rec.error.split('\n')[0]);
@@ -2935,6 +2966,11 @@
         renderHistory(d.messages || []);
         break;
       case 'new_session':
+        if (d && d.cancelled) {
+          setStatus('live', '就绪');
+          toast('新建会话被取消');
+          break;
+        }
         chat.innerHTML = '';
         S.current = null;
         S.toolCards = Object.create(null);
@@ -3856,6 +3892,7 @@
     if (count && rows.length) count.textContent = (rc ? rc + ' 在跑 · ' : '') + rows.length;
   }
   function openDrawer() {
+    drawerLimit = 120;
     // The native dock floats above the WebView; retract it in the same frame
     // the drawer starts sliding in (waiting for the observer added ~240ms).
     try { if (bridge && bridge.dockVisibleNow) bridge.dockVisibleNow(false); } catch (e) {}
@@ -5780,7 +5817,7 @@
     var ac = $('plusArtifactCount');
     if (ac) {
       var an = 0;
-      try { an = (JSON.parse(localStorage.getItem(artifactKey()) || '[]') || []).length; } catch (e) { an = 0; }
+      try { an = deliverableArtifacts(JSON.parse(localStorage.getItem(artifactKey()) || '[]') || []).length; } catch (e) { an = 0; }
       if (!an && S.pendingArtifacts) an = S.pendingArtifacts.length;
       ac.textContent = an ? an + ' 个' : '';
     }
@@ -7262,6 +7299,7 @@ var slashCache = { at: 0, prompts: [] };
   function switchSession(path, done) {
     if (!path) return;
     if (S.streaming) { toast('这一轮还在跑，先停止再切换会话'); return; }
+    if (S.switching && S.switching !== path) { toast('正在切换会话，请稍候'); return; }
     if (!S.rpcRunning) {
       // Cold start / reconnect: wait for the slot instead of sending into a
       // disconnected process and leaving "正在切换会话…" stuck.
@@ -7287,8 +7325,10 @@ var slashCache = { at: 0, prompts: [] };
       return;
     }
     closeSessions();
+    S.switching = path;
     setStatus('busy', '正在切换会话…');
     sendCmd('switch_session', { sessionPath: path }, function (r) {
+      S.switching = null;
       if (r.success && !(r.data && r.data.cancelled)) {
         chat.innerHTML = '';
         S.current = null;
@@ -7310,9 +7350,15 @@ var slashCache = { at: 0, prompts: [] };
         syncSlotTitlesFromSessions(true);
         if (done) setTimeout(done, 500);
       } else if (r.success && r.data && r.data.cancelled) {
+        setStatus('live', '就绪');
         toast('切换被取消');
+        sendCmd('get_state');
+        sendCmd('get_messages');
       } else {
-        toast('切换失败：' + (r.error || ''));
+        setStatus('live', '就绪');
+        toast('切换失败：' + (r.error || '').slice(0, 120));
+        sendCmd('get_state');
+        sendCmd('get_messages');
       }
     });
   }
@@ -8231,9 +8277,31 @@ var slashCache = { at: 0, prompts: [] };
     if (!checkBudget()) return;
     if (!S.rpcRunning) {
       var ps = slots[activeSlot];
-      ps.pendingSend = { text: text, imgs: imgs };
+      ps.pendingSend = {
+        text: text || '请看这些图片',
+        images: imgs.map(function (x) { return { type: 'image', data: x.data, mimeType: x.mimeType }; })
+      };
+      var pendingBubble = addUser(text, imgs);
+      var ptag = document.createElement('span');
+      ptag.className = 'queue-tag';
+      ptag.textContent = '等待连接 · 启动后自动发送';
+      pendingBubble.querySelector('.bubble').appendChild(ptag);
+      input.value = '';
+      autoGrow();
+      S.images = [];
+      renderAttachChips();
+      updateSendBtn();
       setStatus('busy', '正在连接 Pi…');
       addBootNotice('正在连接 Pi，连接后自动发送这条消息…');
+      if (ps.pendingTimer) clearTimeout(ps.pendingTimer);
+      ps.pendingTimer = setTimeout(function () {
+        if (!ps.pendingSend) return;
+        ps.pendingSend = null;
+        setStatus('err', '连接超时');
+        toast('Pi 启动超时，这条消息没有发出去');
+        addNotice('Pi 启动超时，待发消息未发送；请点右上角刷新连接。');
+        updateSendBtn();
+      }, 20000);
       ensureSlotStarted(activeSlot);
       return;
     }
@@ -8369,7 +8437,7 @@ var slashCache = { at: 0, prompts: [] };
         toast('并行槽都占满了，先停一个再开');
         return;
       }
-      try { sendCmd('stop'); } catch (e) {}
+      try { sendCmd('abort'); } catch (e) {}
       markSlotFresh(activeSlot);
       setStatus('busy', '正在结束当前任务…');
       toast('已停止当前轮，正在新建会话');
@@ -9039,14 +9107,18 @@ var slashCache = { at: 0, prompts: [] };
         if (slots[slot].pendingSend) {
           var pend = slots[slot].pendingSend;
           slots[slot].pendingSend = null;
+          if (slots[slot].pendingTimer) { clearTimeout(slots[slot].pendingTimer); slots[slot].pendingTimer = 0; }
           setTimeout(function () {
             if (slot !== activeSlot || !S.rpcRunning) return;
-            if (!input.value.trim() && pend.text) input.value = pend.text;
-            if ((!S.images || !S.images.length) && pend.imgs && pend.imgs.length) {
-              S.images = pend.imgs;
-              renderAttachChips();
-            }
-            submit();
+            setSendStop(true, slot);
+            setStatus('busy', '已发送');
+            sendCmdTo(slot, 'prompt', { message: pend.text, images: pend.images }, function (r) {
+              if (r && !r.success) {
+                setSendStop(false, slot);
+                addNotice('待发消息发送失败：' + (r.error || '未连接'));
+                setStatus('err', '发送失败');
+              }
+            });
           }, 180);
         }
         if (slots[slot].pendingNew) {
@@ -9064,7 +9136,11 @@ var slashCache = { at: 0, prompts: [] };
         slots[slot].subagentRunId = null;
         slots[slot].backgroundTasks = null;
         slots[slot].queuedPrompts = null;
+        var hadPending = !!slots[slot].pendingSend;
         slots[slot].pendingSend = null;
+        if (slots[slot].pendingTimer) { clearTimeout(slots[slot].pendingTimer); slots[slot].pendingTimer = 0; }
+        clearBootNotice();
+        if (hadPending) addNotice('Pi 没有启动，待发消息没有发送。');
         setSendStop(false, slot);
         setStatus('err', '聊天进程已退出');
         var er = document.createElement('div');
@@ -9083,7 +9159,11 @@ var slashCache = { at: 0, prompts: [] };
         slots[slot].subagentRunId = null;
         slots[slot].backgroundTasks = null;
         slots[slot].queuedPrompts = null;
+        var hadPending2 = !!slots[slot].pendingSend;
         slots[slot].pendingSend = null;
+        if (slots[slot].pendingTimer) { clearTimeout(slots[slot].pendingTimer); slots[slot].pendingTimer = 0; }
+        clearBootNotice();
+        if (hadPending2) addNotice('Pi 启动失败，待发消息没有发送。');
         setSendStop(false, slot);
         setStatus('err', '启动失败');
         var er2 = document.createElement('div');

@@ -732,6 +732,10 @@ public class MainActivity extends ComponentActivity implements PiService.Listene
         super.onResume();
         applyImmersive();
         PiService.appForeground = true;
+        try {
+            android.app.NotificationManager nm = (android.app.NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+            if (nm != null) for (int i = 0; i < PiService.MAX_SLOTS; i++) nm.cancel(9000 + i);
+        } catch (Throwable ignored) { }
         try { if (web != null) web.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false); } catch (Throwable ignored) { }
         if (service != null) {
             service.wake();
@@ -2013,12 +2017,13 @@ public class MainActivity extends ComponentActivity implements PiService.Listene
                 if (base.length() > 0) {
                     java.util.List<File> found = new java.util.ArrayList<File>();
                     findByName(ws, base, 0, 4, found);
-                    if (!found.isEmpty()) {
-                        java.util.Collections.sort(found, new java.util.Comparator<File>() {
-                            @Override public int compare(File a, File b) { return Long.compare(b.lastModified(), a.lastModified()); }
-                        });
-                        return found.get(0).getCanonicalPath();
+                    if (found.size() == 1) {
+                        File only = safeWorkspaceFile(found.get(0).getAbsolutePath());
+                        if (only != null && only.isFile()) return only.getCanonicalPath();
                     }
+                    // Multiple same-name files: do not silently open the newest
+                    // unrelated project file. Let the UI say it is missing.
+                    return "";
                 }
                 return "";
             } catch (Throwable t) {
@@ -2705,7 +2710,10 @@ public class MainActivity extends ComponentActivity implements PiService.Listene
                                 wakeLock = pm.newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "pi:turn");
                                 wakeLock.setReferenceCounted(false);
                             }
-                            if (!wakeLock.isHeld()) wakeLock.acquire(30 * 60 * 1000L);
+                            // Re-acquire on every turn: the 30-minute timeout is
+                            // per acquire, so a long session must renew it.
+                            if (wakeLock.isHeld()) wakeLock.release();
+                            wakeLock.acquire(30 * 60 * 1000L);
                         } else if (wakeLock != null && wakeLock.isHeld()) {
                             wakeLock.release();
                         }

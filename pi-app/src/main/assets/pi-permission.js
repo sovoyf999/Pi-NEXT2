@@ -24,7 +24,19 @@ export default function (pi) {
       return { block: true, reason: "该工具已被权限等级禁止" };
     }
     if (process.env.PI_APPROVE_TOOLS !== "1") return;
-    if (name === "read") return;
+    // Sub-agent children cannot show UI; allow only read-only tools.
+    if (process.env.PI_SUBAGENT_CHILD === "1" &&
+        /^(read|grep|glob|ls|find|web_search|fetch)$/.test(String(name))) return;
+    if (name === "read") {
+      const p = String((event && event.input && (event.input.path || event.input.file_path)) || "");
+      if (/(^|[\\/])\.pi[\\/]agent[\\/](auth|models|models-store)\.json$/i.test(p) ||
+          /(^|[\\/])\.env(\.|$)/i.test(p) ||
+          /(^|[\\/])\.ssh[\\/]/i.test(p) ||
+          /(^|[\\/])id_(rsa|ed25519|ecdsa)$/i.test(p)) {
+        return { block: true, reason: "禁止读取凭据文件" };
+      }
+      return;
+    }
 
     const perTool = process.env["PI_APPROVE_" + String(name).toUpperCase()];
     if (perTool === "0") return;

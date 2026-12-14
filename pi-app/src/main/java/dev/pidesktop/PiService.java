@@ -133,6 +133,7 @@ public class PiService extends Service implements RuntimeInstaller.Progress {
 
     public void setListener(Listener l) {
         listener = l;
+        if (l != null) backgroundRun = false;
         Session s;
         RpcSession[] rs;
         AuthSession a;
@@ -645,6 +646,7 @@ public class PiService extends Service implements RuntimeInstaller.Progress {
                 "PI_DENY_READ=" + (pref("deny_read", false) ? "1" : "0"),
                 "PI_SUBAGENT_MODE=" + (pref("subagent_mode", true) ? "1" : "0"),
                 "PI_DESKTOP_CONTROL_DIR=" + new File(getFilesDir(), "control").getAbsolutePath(),
+                "PI_PERMISSION_EXT=" + (permissionExtensionFile(usr) != null ? permissionExtensionFile(usr).getAbsolutePath() : ""),
                 "GIT_CONFIG_SYSTEM=/dev/null",
                 "GIT_CONFIG_NOSYSTEM=1",
                 "PAGER=cat",
@@ -712,8 +714,9 @@ public class PiService extends Service implements RuntimeInstaller.Progress {
         // The WebView is frozen once the app is in the background, so a reply
         // notification posted from JS never arrives. Emit exactly one native
         // notification per settled turn instead.
-        if ("agent_settled".equals(type) && !appForeground) {
-            notifyReplyDone(slot, line.indexOf("\"aborted\":true") >= 0);
+        if ("agent_settled".equals(type)) {
+            notifyText(line.indexOf("\"aborted\":true") >= 0 ? "Pi 已停止" : "Pi 已就绪");
+            if (!appForeground) notifyReplyDone(slot, line.indexOf("\"aborted\":true") >= 0);
         }
         // Nobody can see a confirmation when the UI is gone or a scheduled run is headless:
         // cancel it at once instead of letting the tool call sit for 120 s.

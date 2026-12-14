@@ -67,3 +67,5 @@
 | 61 | 排队 UI 太像一张卡片，不像 ccc 的待发条 | 已改为简洁待发条：待发 N 条 · 本轮结束后依次发送；每行立即发送/撤销；全部清除；无卡片边框 | UI_CHECK_PASS queuePanelRows=1 |
 | 62 | 新建对话在未连接/停止中直接请求 new_session，导致 Session switch cancelled 与延迟 | 已修复：未连接时 pendingNew 并提示；停止后等 agent_settled 再发 new_session；延后 700ms；过滤插件噪声 toast | BUILD SUCCESSFUL 50/50；APK SHA256 fc0a73b8… |
 | 63 | 只生成脚本时仍出现“产出文件”按钮 | 已修复：源码永远不算交付物；没有 PDF/文档/图片等产物时不创建“产出文件”按钮，已有按钮会移除 | UI_CHECK_PASS；BUILD SUCCESSFUL；APK SHA256 46cb1660… |
+| 64 | 十人真人审计：PDF 产物被脚本抢先、历史产物串轮、同名文件误开、切换会话卡状态、错误卡片噪声 | 已修复：bash 产物取非代码候选、源码不记录/不建按钮/不计数；移除会话级产物回填；同名文件仅唯一命中才回退；switchSession 取消/失败复位；motus/session cancelled 全链路过滤 | UI_CHECK_PASS；BUILD SUCCESSFUL 50/50 |
+| 65 | 真人审计安全项：read 可读凭据、FileProvider 暴露全 files、子代理清空 deny | 已加固：read 拦截 auth/models/.env/.ssh/id_*；FileProvider 仅 workspace；子代理加载权限扩展并只自动放行只读工具，写/命令需确认但无 UI 时 fail-closed | BUILD SUCCESSFUL；APK SHA256 70092314… |
