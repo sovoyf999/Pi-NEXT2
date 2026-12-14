@@ -86,6 +86,7 @@
   var empty = $('empty');
   var input = $('input');
   var sendBtn = $('sendBtn');
+  var stopBtn = $('stopBtn');
   var statusDot = $('statusDot');
   var statusText = $('statusText');
   var statusLine = $('statusLine');
@@ -830,7 +831,7 @@
     if (!sendBtn || !isVisibleSlot()) return;
     var hasText = !!String((input && input.value) || '').trim();
     var hasImgs = !!(S.images && S.images.length);
-    sendBtn.disabled = !S.streaming && !hasText && !hasImgs;
+    sendBtn.disabled = !hasText && !hasImgs;
   }
   var workNotifyAt = 0;
   function notifyWork(text, force) {
@@ -860,11 +861,11 @@
     } catch (e) {}
     try { updateQueueHint(); } catch (e) {}
     if (!visible || !isVisibleSlot()) return;
-    sendBtn.innerHTML = icon(stop ? 'stop' : 'arrow-up');
-    sendBtn.setAttribute('aria-label', stop ? '停止生成' : '发送');
-    sendBtn.classList.toggle('stop', !!stop);
+    // Send and stop are separate controls: sending during a turn inserts or
+    // queues, while the red square is the only way to abort.
+    if (stopBtn) stopBtn.classList.toggle('hidden', !stop);
     updateSendBtn();
-    if (was !== !!stop) {
+    if (!stop && was) {
       sendBtn.classList.remove('pop');
       void sendBtn.offsetWidth;
       sendBtn.classList.add('pop');
@@ -994,6 +995,13 @@
     p = String(p || '').trim();
     if (!p) return '';
     if (p.indexOf('file://') === 0) p = p.slice(7);
+    // The model often writes ~/workspace/test.pdf. Map that onto the real
+    // workspace root instead of creating a literal "~" directory.
+    if (p.indexOf('~/') === 0) {
+      p = p.slice(2);
+      if (p.indexOf('workspace/') === 0) p = p.slice('workspace/'.length);
+    }
+    if (p.indexOf('workspace/') === 0) p = p.slice('workspace/'.length);
     if (p.charAt(0) !== '/') {
       try {
         var ws = bridge && bridge.workspacePath ? bridge.workspacePath() : '';
@@ -1003,6 +1011,8 @@
     return p;
   }
   var ARTIFACT_TOOL_RE = /write|edit|patch|create|apply|move|copy|save|export|screenshot|snapshot|image|render|draw/i;
+  var ARTIFACT_EXT_RE = /\.(png|jpe?g|gif|webp|bmp|svg|pdf|docx?|xlsx?|pptx?|zip|apk|md|html?|txt|csv|json|ya?ml|py|js|mjs|ts|tsx|java|kt|c|cc|cpp|h|hpp|go|rs|sh|sql|log)$/i;
+  function isArtifactPath(p) { return ARTIFACT_EXT_RE.test(String(p || '')); }
   function toolArtifactPath(name, args) {
     if (!args) return '';
     var nm = String(name || '');
@@ -1010,19 +1020,30 @@
     var abs = artifactAbsPath(p);
     if (!abs && /bash|shell|exec|command/i.test(nm) && args.command) {
       // screencap/ffmpeg/chart scripts name their output in the command line.
-      var m = String(args.command).match(/[^\s"'`|;&]+\.(png|jpe?g|gif|webp|bmp)\b/i);
+      var m = String(args.command).match(/[^\s"'`|;&]+\.(png|jpe?g|gif|webp|bmp|svg|pdf|docx?|xlsx?|pptx?|zip|apk|md|html?|txt|csv|json|ya?ml|py|js|ts|java|kt|c|cc|cpp|h|go|rs|sh|log)\b/i);
       if (m) abs = artifactAbsPath(m[0]);
     }
     if (!abs) return '';
-    if (ARTIFACT_TOOL_RE.test(nm) || isImagePath(abs)) return abs;
+    if (ARTIFACT_TOOL_RE.test(nm) || isArtifactPath(abs)) return abs;
     return '';
   }
   function artifactsForMessage(msg) {
     var out = [];
     (msg && msg.content || []).forEach(function (b) {
-      if (!b || b.type !== 'toolCall') return;
-      var p = toolArtifactPath(b.name, b.arguments);
-      if (p && out.indexOf(p) < 0) out.push(p);
+      if (!b) return;
+      if (b.type === 'toolCall') {
+        var p = toolArtifactPath(b.name, b.arguments);
+        if (p && out.indexOf(p) < 0) out.push(p);
+      } else if (b.type === 'text' && b.text) {
+        // The final answer often names the file even when the tool call only
+        // ran a generator script. Pick those paths up as artifacts too.
+        var re = /(?:~\/|\/)[^\s"'`|;&<>]+\.(?:png|jpe?g|gif|webp|bmp|svg|pdf|docx?|xlsx?|pptx?|zip|apk|md|html?|txt|csv|json|ya?ml|py|js|ts|java|kt|c|cc|cpp|h|go|rs|sh|log)/gi;
+        var m;
+        while ((m = re.exec(String(b.text))) !== null) {
+          var abs = artifactAbsPath(m[0]);
+          if (abs && out.indexOf(abs) < 0) out.push(abs);
+        }
+      }
     });
     return out;
   }
@@ -5791,7 +5812,9 @@ var slashCache = { at: 0, prompts: [] };
     // Only the visible slot's state describes what Enter will do; a busy
     // background slot must not make the foreground composer say "insert".
     var a = slots[activeSlot] || {};
-    var active = !!(a.streaming || a.turnOpen || a.turnState === 'busy');
+    // Only an actually running turn makes insert/queue meaningful; a stale
+    // turnOpen or 'busy' label must not leave the chip visible at idle.
+    var active = !!a.streaming;
     b.classList.toggle('hidden', !active);
     if (active) b.textContent = currentSendMode() === 'followUp' ? '排队下一轮' : '插入当前轮';
   }
@@ -8290,11 +8313,8 @@ var slashCache = { at: 0, prompts: [] };
       addAttachFiles(e.target.files);
       e.target.value = '';
     });
-    sendBtn.addEventListener('click', function () {
-      if (S.streaming) {
-        if (input.value.trim()) submit(); else abort();
-      } else submit();
-    });
+    sendBtn.addEventListener('click', function () { submit(); });
+    if (stopBtn) stopBtn.addEventListener('click', function () { abort(); });
     input.addEventListener('input', function () {
       autoGrow();
       updateSendBtn();
@@ -8312,9 +8332,7 @@ var slashCache = { at: 0, prompts: [] };
       var wantsSend = enterSends() ? !ev.shiftKey : (ev.ctrlKey || ev.metaKey);
       if (!wantsSend) return; // let the textarea insert a newline
       ev.preventDefault();
-      if (S.streaming) {
-        if (input.value.trim()) submit(); else abort();
-      } else submit();
+      submit();
     });
 
     chat.addEventListener('click', function (ev) {

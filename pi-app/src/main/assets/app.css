@@ -5290,3 +5290,11 @@ body.app-hidden *, body.app-hidden *::before, body.app-hidden *::after {
   -webkit-tap-highlight-color: transparent;
 }
 .dw-item-chev:active { background: color-mix(in srgb, var(--fg) 8%, transparent); opacity: 1; }
+
+#stopBtn {
+  background: color-mix(in srgb, var(--err) 88%, #000) !important;
+  color: #fff !important;
+  font-size: 13px !important;
+  box-shadow: 0 4px 14px color-mix(in srgb, var(--err) 35%, transparent);
+}
+#stopBtn.hidden { display: none !important; }
