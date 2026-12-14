@@ -188,8 +188,8 @@ button { cursor: pointer; }
 .tool .tool-state { color: var(--fg3); font-size: 10px; }
 .tool .tool-state.ok { color: var(--ok); }
 .tool .tool-state.err { color: var(--err); }
-.tool .tool-body { border-top: 1px solid var(--tool-line); padding: 8px 11px; }
-.tool pre { margin: 0; white-space: pre-wrap; word-break: break-word; font-size: 11px; line-height: 1.5; color: var(--fg2); max-height: 300px; overflow-y: auto; }
+.tool .tool-body { border-top: 1px solid var(--tool-line); padding: 8px 11px; max-height: none; overflow: visible; }
+.tool pre { margin: 0; white-space: pre-wrap; word-break: break-word; font-size: 11px; line-height: 1.5; color: var(--fg2); max-height: none; overflow: visible; }
 .tool .tool-body .label { color: var(--fg3); font-size: 10px; margin: 4px 0 2px; }
 
 .notice {
@@ -5333,8 +5333,10 @@ body.app-hidden *, body.app-hidden *::before, body.app-hidden *::after {
 /* tool cards stay compact when folded; a long run scrolls inside the group */
 .tool:not([open]) .tool-copy { display: none; }
 .tool-group.open .tool-group-body {
-  max-height: min(52vh, 460px);
+  max-height: min(56vh, 520px);
   overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
   overscroll-behavior: contain;
 }
 

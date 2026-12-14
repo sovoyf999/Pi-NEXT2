@@ -3414,8 +3414,9 @@
     max: '最深入，通常最慢',
     off: '不思考，响应最快'
   };
-  var perfStat = { frames: 0, slow: 0, maxGap: 0, last: 0, since: Date.now() };
+  var perfStat = { frames: 0, slow: 0, maxGap: 0, last: 0, since: Date.now(), on: false };
   function perfTick(t) {
+    if (!perfStat.on) return;
     if (perfStat.last) {
       var gap = t - perfStat.last;
       if (gap > 34) perfStat.slow++;
@@ -3425,10 +3426,16 @@
     perfStat.frames++;
     requestAnimationFrame(perfTick);
   }
-  try { requestAnimationFrame(perfTick); } catch (e) {}
+  function startPerf() {
+    perfStat.on = true;
+    perfStat.last = 0;
+    perfStat.since = Date.now();
+    try { requestAnimationFrame(perfTick); } catch (e) {}
+  }
+  function stopPerf() { perfStat.on = false; }
   window.piPerf = function () {
     var sec = Math.max(1, (Date.now() - perfStat.since) / 1000);
-    return { fps: perfStat.frames / sec, slow: perfStat.slow, maxGap: perfStat.maxGap };
+    return perfStat.on ? { fps: perfStat.frames / sec, slow: perfStat.slow, maxGap: perfStat.maxGap } : null;
   };
   function resetPerf() {
     perfStat.frames = 0; perfStat.slow = 0; perfStat.maxGap = 0;
@@ -3439,7 +3446,7 @@
     closeSettings();
     var box = $('diagBody');
     if (!box) return;
-    try { resetPerf(); } catch (e) {}
+    try { resetPerf(); startPerf(); } catch (e) {}
     box.innerHTML = '';
     var ver = '';
     try { ver = bridge.versionName ? bridge.versionName() : ''; } catch (e) {}
@@ -3475,6 +3482,7 @@
     $('diagSheet').classList.remove('hidden');
   }
   function closeDiagnostics() {
+    try { stopPerf(); } catch (e) {}
     $('diagScrim').classList.add('hidden');
     $('diagSheet').classList.add('hidden');
   }
@@ -9414,8 +9422,9 @@ var slashCache = { at: 0, prompts: [] };
     if (showOnboarding) {
       openWelcome();
     } else {
-      startRpc();
-      setTimeout(enforceThink, 2600);
+      // Let the first frame paint before booting Node/Pi and scanning storage.
+      setTimeout(function () { try { startRpc(); } catch (e) {} }, 90);
+      setTimeout(enforceThink, 2700);
     }
   } else {
     setStatus('err', '预览模式：未连接 Android 运行时');

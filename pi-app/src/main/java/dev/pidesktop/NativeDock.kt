@@ -236,14 +236,14 @@ object NativeDock {
         internal fun capture() {
             if (!visible || !this::composeView.isInitialized) return
             val now = System.currentTimeMillis()
-            if (now - lastCaptureAt < 180L) return
+            if (now - lastCaptureAt < 240L) return
             lastCaptureAt = now
             if (!composeView.isShown || composeView.width <= 0 || composeView.height <= 0) return
             if (web.width <= 0 || web.height <= 0 || !web.isShown) return
             try {
                 val w = composeView.width.coerceIn(1, 4096)
                 val h = composeView.height.coerceIn(1, 2048)
-                val scale = 0.5f
+                val scale = 0.35f
                 val bw = (w * scale).toInt().coerceIn(1, 4096)
                 val bh = (h * scale).toInt().coerceIn(1, 2048)
                 // Reuse the surface across captures; allocating a fresh
