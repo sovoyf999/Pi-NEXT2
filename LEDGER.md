@@ -53,3 +53,4 @@
 | 47 | 缺少 APK 安装入口（ccc 0.6.13） | 已加入：预览 .apk 显示安装按钮，FileProvider 授权 + 系统安装确认；APK 仍在工作区内 | 构建通过；Manifest 含 dev.pidesktop.files provider |
 | 48 | 缺少 PDF 预览/逐页查看（ccc 0.7.8 PDF 工具） | 已加入：PdfRenderer 逐页渲染、上一页/下一页、无上传；加密 PDF 报错 | APK SHA256 ba91b219… |
 | 49 | 缺少大文件分享（ccc 0.7.16 零拷贝分享） | 已加入：预览页「分享」走 FileProvider + ACTION_SEND，不复制文件、不限 512 MB，单个上限 2 GB | BUILD SUCCESSFUL 50/50；APK SHA256 5f2560cf… |
+| 50 | 抽屉会话长按无反应，不能置顶/重命名/导出/删除 | 已修复：长按 460ms 打开菜单，移动 12px 才取消，增加 contextmenu 与触屏回退；右侧 ⋯ 也可直接打开 | UI_CHECK_PASS；BUILD SUCCESSFUL 50/50；APK SHA256 d7edb792… |

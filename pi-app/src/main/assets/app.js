@@ -3543,17 +3543,33 @@
       txt.appendChild(nm); txt.appendChild(meta);
       var chev = document.createElement('span');
       chev.className = 'dw-item-chev';
-      chev.textContent = '›';
+      chev.textContent = '⋯';
+      chev.setAttribute('role', 'button');
+      chev.setAttribute('aria-label', '会话操作');
       b.appendChild(dot); b.appendChild(txt); b.appendChild(chev);
-      var pressTimer = 0, longFired = false;
-      b.addEventListener('pointerdown', function () {
+      var pressTimer = 0, longFired = false, sx = 0, sy = 0;
+      function menu() { if (longFired) return; longFired = true; try { if (navigator.vibrate) navigator.vibrate(8); } catch (e) {} openSessionMenu(it); }
+      function startPress(ev) {
+        var p = (ev.touches && ev.touches[0]) || ev;
+        sx = p.clientX || 0; sy = p.clientY || 0;
         longFired = false;
         clearTimeout(pressTimer);
-        pressTimer = setTimeout(function () { longFired = true; openSessionMenu(it); }, 520);
+        pressTimer = setTimeout(menu, 460);
+      }
+      function movePress(ev) {
+        var p = (ev.touches && ev.touches[0]) || ev;
+        if (Math.abs((p.clientX || 0) - sx) > 12 || Math.abs((p.clientY || 0) - sy) > 12) clearTimeout(pressTimer);
+      }
+      function endPress() { clearTimeout(pressTimer); }
+      b.addEventListener('pointerdown', startPress);
+      b.addEventListener('touchstart', startPress, { passive: true });
+      b.addEventListener('pointermove', movePress);
+      b.addEventListener('touchmove', movePress, { passive: true });
+      ['pointerup', 'pointercancel', 'pointerleave', 'touchend', 'touchcancel'].forEach(function (ev) {
+        b.addEventListener(ev, endPress);
       });
-      ['pointerup', 'pointercancel', 'pointerleave', 'pointermove'].forEach(function (ev) {
-        b.addEventListener(ev, function () { clearTimeout(pressTimer); });
-      });
+      b.addEventListener('contextmenu', function (e) { e.preventDefault(); menu(); });
+      chev.addEventListener('click', function (e) { e.preventDefault(); e.stopPropagation(); longFired = true; openSessionMenu(it); });
       b.addEventListener('click', function (e) {
         if (longFired) { e.preventDefault(); longFired = false; return; }
         closeDrawer();
