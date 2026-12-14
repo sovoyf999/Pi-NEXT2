@@ -732,6 +732,10 @@ public class MainActivity extends ComponentActivity implements PiService.Listene
         super.onResume();
         applyImmersive();
         PiService.appForeground = true;
+        try {
+            android.app.NotificationManager nm = (android.app.NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+            if (nm != null) for (int i = 0; i < PiService.MAX_SLOTS; i++) nm.cancel(9000 + i);
+        } catch (Throwable ignored) { }
         try { if (web != null) web.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false); } catch (Throwable ignored) { }
         if (service != null) {
             service.wake();
@@ -2013,12 +2017,13 @@ public class MainActivity extends ComponentActivity implements PiService.Listene
                 if (base.length() > 0) {
                     java.util.List<File> found = new java.util.ArrayList<File>();
                     findByName(ws, base, 0, 4, found);
-                    if (!found.isEmpty()) {
-                        java.util.Collections.sort(found, new java.util.Comparator<File>() {
-                            @Override public int compare(File a, File b) { return Long.compare(b.lastModified(), a.lastModified()); }
-                        });
-                        return found.get(0).getCanonicalPath();
+                    if (found.size() == 1) {
+                        File only = safeWorkspaceFile(found.get(0).getAbsolutePath());
+                        if (only != null && only.isFile()) return only.getCanonicalPath();
                     }
+                    // Multiple same-name files: do not silently open the newest
+                    // unrelated project file. Let the UI say it is missing.
+                    return "";
                 }
                 return "";
             } catch (Throwable t) {
@@ -2296,6 +2301,32 @@ public class MainActivity extends ComponentActivity implements PiService.Listene
         }
 
         @JavascriptInterface
+        public String shareFile(final String rel) {
+            try {
+                File f = safeWorkspaceFile(rel);
+                if (f == null || !f.isFile()) return fileError("文件不存在");
+                if (f.length() > 2L * 1024 * 1024 * 1024) return fileError("文件超过 2 GB");
+                android.net.Uri uri = androidx.core.content.FileProvider.getUriForFile(
+                        MainActivity.this, "dev.pidesktop.files", f);
+                String n = f.getName().toLowerCase(java.util.Locale.US);
+                String mime = n.endsWith(".png") ? "image/png" : n.endsWith(".jpg") || n.endsWith(".jpeg") ? "image/jpeg"
+                        : n.endsWith(".gif") ? "image/gif" : n.endsWith(".webp") ? "image/webp"
+                        : n.endsWith(".pdf") ? "application/pdf" : n.endsWith(".zip") ? "application/zip"
+                        : n.endsWith(".apk") ? "application/vnd.android.package-archive"
+                        : n.endsWith(".mp4") ? "video/mp4" : n.endsWith(".mp3") ? "audio/mpeg"
+                        : n.endsWith(".json") ? "application/json" : "application/octet-stream";
+                Intent i = new Intent(Intent.ACTION_SEND);
+                i.setType(mime);
+                i.putExtra(Intent.EXTRA_STREAM, uri);
+                i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                startActivity(Intent.createChooser(i, "分享文件"));
+                return "{\"ok\":true}";
+            } catch (Throwable t) {
+                return fileError("分享失败：" + t.getMessage());
+            }
+        }
+
+        @JavascriptInterface
         public String installApk(final String rel) {
             try {
                 File f = safeWorkspaceFile(rel);
@@ -2565,7 +2596,7 @@ public class MainActivity extends ComponentActivity implements PiService.Listene
         public int getParallelSlots() {
             int n;
             try {
-                n = getSharedPreferences("pi_settings", MODE_PRIVATE).getInt("parallel_slots", 2);
+                n = getSharedPreferences("pi_settings", MODE_PRIVATE).getInt("parallel_slots", 1);
             } catch (Throwable t) {
                 n = 1;
             }
@@ -2679,7 +2710,10 @@ public class MainActivity extends ComponentActivity implements PiService.Listene
                                 wakeLock = pm.newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "pi:turn");
                                 wakeLock.setReferenceCounted(false);
                             }
-                            if (!wakeLock.isHeld()) wakeLock.acquire(30 * 60 * 1000L);
+                            // Re-acquire on every turn: the 30-minute timeout is
+                            // per acquire, so a long session must renew it.
+                            if (wakeLock.isHeld()) wakeLock.release();
+                            wakeLock.acquire(30 * 60 * 1000L);
                         } else if (wakeLock != null && wakeLock.isHeld()) {
                             wakeLock.release();
                         }
@@ -2864,7 +2898,7 @@ public class MainActivity extends ComponentActivity implements PiService.Listene
                 }
                 w.name("think_default").value(p.getString("think_default", ""));
                 int slots;
-                try { slots = p.getInt("parallel_slots", 2); } catch (Throwable t) { slots = 2; }
+                try { slots = p.getInt("parallel_slots", 1); } catch (Throwable t) { slots = 2; }
                 if (slots < 1) slots = 1;
                 if (slots > PiService.MAX_SLOTS) slots = PiService.MAX_SLOTS;
                 w.name("parallel_slots").value(slots);

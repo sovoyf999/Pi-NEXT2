@@ -4191,7 +4191,7 @@
     var lum = 0.2126 * chan(r) + 0.7152 * chan(g) + 0.0722 * chan(b);
     // White and black have equal contrast around luminance 0.18; switch to
     // dark ink earlier so pale/pastel accents stay readable on buttons.
-    return lum > 0.34 ? '#101215' : '#ffffff';
+    return lum > 0.179 ? '#101215' : '#ffffff';
   }
   function applyAccent(color) {
     color = String(color || '').trim() || '#0071e3';
@@ -6468,13 +6468,8 @@ var slashCache = { at: 0, prompts: [] };
     try { syncSlotTitlesFromSessions(true); } catch (e) {}
     try { renderHome(); } catch (e) {}
     try { window.piTakeShare(); } catch (e) {}
-    // Pick up a native/settings change to parallel_slots without a reload.
-    try {
-      if (bridge && bridge.getParallelSlots) {
-        var n = parseInt(bridge.getParallelSlots(), 10) || 1;
-        if (n !== parallelLimit) applyParallelLimit(n);
-      }
-    } catch (e) {}
+    // The visible conversation is single-slot by design; never revive tabs.
+    try { if (parallelLimit !== 1) applyParallelLimit(1); } catch (e) {}
   };
 
   window.piSettingsBridge = {
@@ -8791,6 +8786,19 @@ var slashCache = { at: 0, prompts: [] };
     });
     var storageRow = $('openStorageRow');
     if (storageRow) storageRow.addEventListener('click', openStorage);
+    var backupRow = $('exportBackupRow');
+    if (backupRow) backupRow.addEventListener('click', function () {
+      if (!bridge || !bridge.exportBackup) { toast('备份接口未连接'); return; }
+      piConfirm('导出备份到 /sdcard/cccodroid？不含 API Key 与 MCP 令牌。', '导出', false).then(function (ok) {
+        if (!ok) return;
+        toast('正在打包…');
+        var r = {};
+        try { r = JSON.parse(bridge.exportBackup() || '{}'); } catch (e) { r = { ok: false, error: e.message }; }
+        if (!r.ok) { toast(r.error || '导出失败'); return; }
+        toast('备份已导出：' + r.path);
+        addNotification('备份已导出：' + r.path);
+      });
+    });
     var helpRow = $('openHelpRow');
     if (helpRow) helpRow.addEventListener('click', openHelp);
     $('helpClose').addEventListener('click', closeHelp);

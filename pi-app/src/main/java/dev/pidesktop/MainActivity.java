@@ -1805,6 +1805,7 @@ public class MainActivity extends ComponentActivity implements PiService.Listene
                     in.close();
                 }
                 String text = "Pi 会话 " + f.getName() + "\n\n" + new String(data, 0, off, "UTF-8");
+                if (text.length() > 180000) text = text.substring(0, 180000) + "\n\n…（内容过长，已截断）";
                 final String shareText = text;
                 runOnUiThread(new Runnable() {
                     @Override public void run() {
@@ -1840,7 +1841,7 @@ public class MainActivity extends ComponentActivity implements PiService.Listene
                 String base = f.getName();
                 if (base.endsWith(".jsonl")) base = base.substring(0, base.length() - 6);
                 File side = new File(f.getParentFile(), base);
-                if (side.isDirectory()) deleteTree(side);
+                deleteNoFollow(side);
                 getSharedPreferences("pi_session_names", MODE_PRIVATE).edit().remove(f.getAbsolutePath()).apply();
                 return "{\"ok\":true}";
             } catch (Throwable t) {
@@ -1871,7 +1872,8 @@ public class MainActivity extends ComponentActivity implements PiService.Listene
         }
 
         private static void deleteTree(File f) {
-            if (f == null || !f.exists()) return;
+            if (f == null || (!f.exists() && !isLink(f))) return;
+            if (isLink(f)) { f.delete(); return; }
             if (f.isDirectory()) {
                 File[] kids = f.listFiles();
                 if (kids != null) for (File k : kids) deleteTree(k);
