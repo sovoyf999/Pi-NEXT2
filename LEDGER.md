@@ -66,3 +66,4 @@
 | 60 | 排队逻辑看不懂、缺可见列表 | 已加入输入框上方“下一轮自动发送 · N 条”面板，逐条可取消；状态栏显示排队数；本轮结束自动发送并提示 | QUEUE_FOLLOWUP queuePanelRows=1；APK SHA256 5bae7119… |
 | 61 | 排队 UI 太像一张卡片，不像 ccc 的待发条 | 已改为简洁待发条：待发 N 条 · 本轮结束后依次发送；每行立即发送/撤销；全部清除；无卡片边框 | UI_CHECK_PASS queuePanelRows=1 |
 | 62 | 新建对话在未连接/停止中直接请求 new_session，导致 Session switch cancelled 与延迟 | 已修复：未连接时 pendingNew 并提示；停止后等 agent_settled 再发 new_session；延后 700ms；过滤插件噪声 toast | BUILD SUCCESSFUL 50/50；APK SHA256 fc0a73b8… |
+| 63 | 只生成脚本时仍出现“产出文件”按钮 | 已修复：源码永远不算交付物；没有 PDF/文档/图片等产物时不创建“产出文件”按钮，已有按钮会移除 | UI_CHECK_PASS；BUILD SUCCESSFUL；APK SHA256 46cb1660… |
