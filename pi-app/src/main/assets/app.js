@@ -130,6 +130,7 @@
       subagentRunId: null,
       backgroundTasks: null,
       queuedPrompts: null,
+      pendingSend: null,
       started: false,
       pendingUi: [],
       sawActivity: false,
@@ -465,6 +466,7 @@
     else updateModelUI();
     renderExtStatus();
     try { refreshChatImages(slots[i].container); } catch (e) {}
+    try { renderQueuedPrompts(); } catch (e) {}
     if (!input.value) loadDraft();
     var hasMsg = !!(slots[i].container && slots[i].container.querySelector('.msg, .login-card, .notice'));
     setEmptyVisible(!hasMsg);
@@ -495,6 +497,7 @@
     sl.subagentRunId = null;
     sl.backgroundTasks = null;
     sl.queuedPrompts = null;
+    sl.pendingSend = null;
     sl.turnStartedAt = 0;
     if (i === renderSlot) S.sessionFile = null;
     renderSlotChips();
@@ -746,7 +749,11 @@
 
   var toastTimer = 0, toastOutTimer = 0;
   function toast(msg) {
-    toastEl.textContent = msg;
+    var t = String(msg == null ? '' : msg).trim();
+    // Runtime/plugin noise must never cover the composer with a wall of text.
+    if (!t || /^motus:|pi-config failed|Session switch cancelled/i.test(t)) return;
+    if (t.length > 160) t = t.slice(0, 157) + '…';
+    toastEl.textContent = t;
     toastEl.classList.remove('hidden', 'out');
     clearTimeout(toastTimer);
     clearTimeout(toastOutTimer);
@@ -2705,8 +2712,9 @@
         renderSlotChips();
         try { syncDrawerRunningMarks(); } catch (e) {}
         try { updateQueueHint(); } catch (e) {}
-        setStatus('busy', '正在干活…');
-        if (slot === activeSlot) notifyWork('正在干活…', true);
+        var qn0 = (asl.queuedPrompts || []).length;
+        setStatus('busy', qn0 ? ('正在执行当前任务 · 已排队 ' + qn0 + ' 条') : '正在干活…');
+        if (slot === activeSlot) notifyWork(qn0 ? ('正在执行任务，已排队 ' + qn0 + ' 条') : '正在干活…', true);
         setSendStop(true, slot);
         try { renderTaskStrip(); } catch (e) {}
         // The first prompt creates the session file; fetch its path so this
@@ -2749,8 +2757,12 @@
             var q = fsl.queuedPrompts;
             if (!q || !q.length) return;
             var item = q.shift();
+            try { renderQueuedPrompts(); } catch (e) {}
             setSendStop(true, slot);
-            if (slot === activeSlot) setStatus('busy', '正在执行排队消息');
+            if (slot === activeSlot) {
+              setStatus('busy', '正在执行排队消息');
+              addNotice('上一轮完成，正在发送排队消息：' + String(item.text || '图片').slice(0, 60));
+            }
             sendCmdTo(slot, 'prompt', { message: item.text, images: item.images }, function (r) {
               if (r && !r.success) {
                 addNotice('排队消息发送失败：' + (r.error || '未连接'));
@@ -5906,6 +5918,42 @@ var slashCache = { at: 0, prompts: [] };
     });
     box.classList.remove('hidden');
   }
+  function renderQueuedPrompts() {
+    var box = $('queuePanel');
+    if (!box) return;
+    var q = (slots[activeSlot] && slots[activeSlot].queuedPrompts) || [];
+    if (!q.length) {
+      box.classList.add('hidden');
+      box.innerHTML = '';
+      return;
+    }
+    box.innerHTML = '';
+    var head = document.createElement('div');
+    head.className = 'queue-panel-head';
+    head.textContent = '下一轮自动发送 · ' + q.length + ' 条';
+    box.appendChild(head);
+    q.forEach(function (item, idx) {
+      var row = document.createElement('div');
+      row.className = 'queue-panel-row';
+      var txt = document.createElement('span');
+      txt.className = 'queue-panel-text';
+      txt.textContent = String(item.text || '图片').replace(/\s+/g, ' ');
+      var cancel = document.createElement('button');
+      cancel.type = 'button';
+      cancel.className = 'queue-panel-cancel';
+      cancel.textContent = '取消';
+      cancel.addEventListener('click', function () {
+        q.splice(idx, 1);
+        renderQueuedPrompts();
+        updateQueueHint();
+        toast('已取消这条排队消息');
+      });
+      row.appendChild(txt); row.appendChild(cancel);
+      box.appendChild(row);
+    });
+    box.classList.remove('hidden');
+  }
+
   function updateQueueHint() {
     var b = $('queueMode');
     if (!b) return;
@@ -8149,7 +8197,10 @@ var slashCache = { at: 0, prompts: [] };
     if (!text && !imgs.length) return;
     if (!checkBudget()) return;
     if (!S.rpcRunning) {
-      toast('正在启动这个会话…');
+      var ps = slots[activeSlot];
+      ps.pendingSend = { text: text, imgs: imgs };
+      setStatus('busy', '正在连接 Pi…');
+      addBootNotice('正在连接 Pi，连接后自动发送这条消息…');
       ensureSlotStarted(activeSlot);
       return;
     }
@@ -8178,6 +8229,7 @@ var slashCache = { at: 0, prompts: [] };
       });
       setStatus('busy', '已排队 ' + qs.queuedPrompts.length + ' 条');
       try { updateQueueHint(); } catch (e) {}
+      try { renderQueuedPrompts(); } catch (e) {}
       toast('已排队，本轮结束后自动发送');
       clearDraft();
       S.images = [];
@@ -8227,6 +8279,9 @@ var slashCache = { at: 0, prompts: [] };
         setSendStop(false);
       }
     }, 10000);
+    setTimeout(function () {
+      if (promptSlot === activeSlot && S.streaming) setStatus('busy', '等待模型响应…');
+    }, 1200);
     setTimeout(function () { scrollBottom(true); }, 90);
     clearDraft();
     S.images = [];
@@ -8238,15 +8293,23 @@ var slashCache = { at: 0, prompts: [] };
     var sl = slots[activeSlot];
     if (sl && sl.queuedPrompts && sl.queuedPrompts.length) {
       sl.queuedPrompts.length = 0;
+      renderQueuedPrompts();
+      updateQueueHint();
       toast('已取消排队消息');
     }
     sendCmd('abort');
     setStatus('busy', '正在停止…');
   }
 
-  function newSession() {
+  function newSession(force) {
     closeDrawer();
     var limit = Math.min(Math.max(1, parallelLimit || 1), SLOT_MAX);
+    if (S.streaming && !force) {
+      piConfirm('当前任务还在运行，新建对话会先停止它。继续？', '新建对话', true).then(function (ok) {
+        if (ok) newSession(true);
+      });
+      return;
+    }
     if (S.streaming) {
       // Never kill a running task: hop to an idle parallel slot instead.
       if (limit > 1) {
@@ -8928,6 +8991,19 @@ var slashCache = { at: 0, prompts: [] };
         setStatus('live', '就绪');
         clearBootNotice();
         reload();
+        if (slots[slot].pendingSend) {
+          var pend = slots[slot].pendingSend;
+          slots[slot].pendingSend = null;
+          setTimeout(function () {
+            if (slot !== activeSlot || !S.rpcRunning) return;
+            if (!input.value.trim() && pend.text) input.value = pend.text;
+            if ((!S.images || !S.images.length) && pend.imgs && pend.imgs.length) {
+              S.images = pend.imgs;
+              renderAttachChips();
+            }
+            submit();
+          }, 180);
+        }
         if (slots[slot].pendingNew) {
           slots[slot].pendingNew = false;
           setTimeout(function () { try { sendCmdTo(slot, 'new_session', {}, null); } catch (e) {} }, 350);
@@ -8943,6 +9019,7 @@ var slashCache = { at: 0, prompts: [] };
         slots[slot].subagentRunId = null;
         slots[slot].backgroundTasks = null;
         slots[slot].queuedPrompts = null;
+        slots[slot].pendingSend = null;
         setSendStop(false, slot);
         setStatus('err', '聊天进程已退出');
         var er = document.createElement('div');
@@ -8961,6 +9038,7 @@ var slashCache = { at: 0, prompts: [] };
         slots[slot].subagentRunId = null;
         slots[slot].backgroundTasks = null;
         slots[slot].queuedPrompts = null;
+        slots[slot].pendingSend = null;
         setSendStop(false, slot);
         setStatus('err', '启动失败');
         var er2 = document.createElement('div');
