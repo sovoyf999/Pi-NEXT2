@@ -943,6 +943,9 @@
       var card = el.closest ? el.closest('.thinking') : null;
       var jb = card && card.querySelector('.think-jump');
       if (jb) jb.classList.toggle('hidden', el._follow !== false);
+      var tg = el.closest ? el.closest('.tool-group') : null;
+      var tj = tg && tg.querySelector('.tg-jump');
+      if (tj) tj.classList.toggle('hidden', el._follow !== false);
     }, { passive: true });
   }
   function followScrollEl(el) {
@@ -1776,7 +1779,8 @@
         '<span class="tg-count">0 ' + (kind === 'subagent' ? '批' : '步') + '</span>' +
         '<span class="tg-chev" aria-hidden="true">›</span>' +
       '</button>' +
-      '<div class="tool-group-body"></div>';
+      '<div class="tool-group-body"></div>' +
+      '<button type="button" class="tg-jump hidden" aria-label="回到工具底部">↓</button>';
     // Keep a stable reading order: work log, background jobs, sub-agents.
     var rank = { work: 0, background: 1, subagent: 2 };
     var before = null;
@@ -1787,6 +1791,13 @@
     });
     host.insertBefore(g, before);
     host[key] = g;
+    var tgBody = g.querySelector('.tool-group-body');
+    if (tgBody) installScrollFollow(tgBody);
+    var tgJump = g.querySelector('.tg-jump');
+    if (tgJump) tgJump.addEventListener('click', function (e) {
+      e.preventDefault(); e.stopPropagation();
+      if (tgBody) { tgBody._follow = true; tgBody.scrollTop = tgBody.scrollHeight; tgJump.classList.add('hidden'); }
+    });
     var head = g.querySelector('.tg-head');
     head.addEventListener('click', function () {
       var open = g.classList.toggle('open');
@@ -1995,6 +2006,10 @@
       card.stateEl.className = 'tool-state ok';
     }
     refreshToolGroup(card);
+    try {
+      var tgBody2 = card.el && card.el.closest ? card.el.closest('.tool-group') : null;
+      if (tgBody2) followScrollEl(tgBody2.querySelector('.tool-group-body'));
+    } catch (e) {}
     scrollBottom();
     return card;
   }
