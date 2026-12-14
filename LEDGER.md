@@ -81,3 +81,5 @@
 | 75 | 折叠工具组后不再跟底、思考卡回底阈值错、上滑 100px 被拽回 | 已修复：大幅高度收缩时重置锚点并跟底；折叠时强制回底；跟随阈值统一 80px；搜索防抖；长路径保留文件名 | APK SHA256 7a891761… |
 | 76 | 第2批真人：定时任务在前台劫持 slot0、后台无 WakeLock、待发消息切会话丢失、新建未连接不清界面 | 已修复：前台不再进入 headless；PiService 按运行轮次持有/释放 WakeLock；待发消息按槽发送；未连接新建清界面/草稿 | BUILD SUCCESSFUL 50/50 |
 | 77 | PDF 只按 72dpi 渲染；会话 sidecar 在 `.jsonl` 空基名时可删整个会话库 | 已修复：PDF 缩放上限 4x；sidecar 空基名拒绝并做 canonical 直接子项校验 | APK SHA256 b0b1e15c… |
+| 78 | 第2批真人：设置返回不复位 Dock、轮盘圆点错位/不读已存色、备份同步阻塞 | 已修复：设置关闭 wrapper 复位 Dock；轮盘 canvas 不再内联 240px 并读取 currentAccent；备份延后 60ms 再打包 | BUILD SUCCESSFUL 50/50 |
+| 79 | 安全补测：子代理读白名单绕过凭据拦截、子代理可写、stdin EPIPE、包检测路径不全、子进程启动 MCP | 已修复：凭据检查优先；子代理白名单外 fail-closed；stdin error 监听；检测 extensions/project 路径；子进程 --no-mcp | APK SHA256 862de1d2… |
