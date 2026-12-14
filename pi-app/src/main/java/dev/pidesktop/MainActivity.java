@@ -1722,7 +1722,7 @@ public class MainActivity extends ComponentActivity implements PiService.Listene
                 int n = 0;
                 for (File f : files) {
                     if (f == null || !f.isFile() || !f.getName().endsWith(".jsonl")) continue;
-                    if (n++ >= 100) break;
+                    if (n++ >= 500) break;
                     String label = "";
                     try {
                         FileInputStream in = new FileInputStream(f);
@@ -1805,7 +1805,6 @@ public class MainActivity extends ComponentActivity implements PiService.Listene
                     in.close();
                 }
                 String text = "Pi 会话 " + f.getName() + "\n\n" + new String(data, 0, off, "UTF-8");
-                if (text.length() > 180000) text = text.substring(0, 180000) + "\n\n…（内容过长，已截断）";
                 final String shareText = text;
                 runOnUiThread(new Runnable() {
                     @Override public void run() {
@@ -1841,7 +1840,7 @@ public class MainActivity extends ComponentActivity implements PiService.Listene
                 String base = f.getName();
                 if (base.endsWith(".jsonl")) base = base.substring(0, base.length() - 6);
                 File side = new File(f.getParentFile(), base);
-                deleteNoFollow(side);
+                if (side.isDirectory()) deleteTree(side);
                 getSharedPreferences("pi_session_names", MODE_PRIVATE).edit().remove(f.getAbsolutePath()).apply();
                 return "{\"ok\":true}";
             } catch (Throwable t) {
@@ -1872,8 +1871,7 @@ public class MainActivity extends ComponentActivity implements PiService.Listene
         }
 
         private static void deleteTree(File f) {
-            if (f == null || (!f.exists() && !isLink(f))) return;
-            if (isLink(f)) { f.delete(); return; }
+            if (f == null || !f.exists()) return;
             if (f.isDirectory()) {
                 File[] kids = f.listFiles();
                 if (kids != null) for (File k : kids) deleteTree(k);
@@ -2598,7 +2596,7 @@ public class MainActivity extends ComponentActivity implements PiService.Listene
         public int getParallelSlots() {
             int n;
             try {
-                n = getSharedPreferences("pi_settings", MODE_PRIVATE).getInt("parallel_slots", 2);
+                n = getSharedPreferences("pi_settings", MODE_PRIVATE).getInt("parallel_slots", 1);
             } catch (Throwable t) {
                 n = 1;
             }
@@ -2900,7 +2898,7 @@ public class MainActivity extends ComponentActivity implements PiService.Listene
                 }
                 w.name("think_default").value(p.getString("think_default", ""));
                 int slots;
-                try { slots = p.getInt("parallel_slots", 2); } catch (Throwable t) { slots = 2; }
+                try { slots = p.getInt("parallel_slots", 1); } catch (Throwable t) { slots = 2; }
                 if (slots < 1) slots = 1;
                 if (slots > PiService.MAX_SLOTS) slots = PiService.MAX_SLOTS;
                 w.name("parallel_slots").value(slots);

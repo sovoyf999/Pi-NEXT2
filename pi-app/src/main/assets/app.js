@@ -984,8 +984,10 @@
     scrollRafId = requestAnimationFrame(function () {
       scrollRafId = 0;
       var h = chatScroll.scrollHeight;
-      // Markdown 流式重绘会短暂缩短内容；跟着缩短往上跳正是“上下鬼畜”的来源。
-      if (!force && h < scrollHeightSeen - 1) return;
+      // Small shrink = a streaming redraw; ignore it. A large collapse means
+      // the user folded a tool group/thinking card, so follow the new bottom.
+      if (!force && h < scrollHeightSeen - 40) scrollHeightSeen = h;
+      else if (!force && h < scrollHeightSeen - 1) return;
       scrollHeightSeen = h;
       chatScroll.scrollTop = h;
       lastScrollTop = chatScroll.scrollTop;
@@ -1595,17 +1597,22 @@
 
   function trimChatDom() {
     try {
-      if (!followBottom) return; // while reading history, never delete under the finger
       var msgs = [];
       for (var i = 0; i < chat.children.length; i++) {
         var c = chat.children[i];
         if (c.classList && c.classList.contains('msg')) msgs.push(c);
       }
-      if (msgs.length <= 300) return;
-      var drop = msgs.length - 260;
+      // While reading history keep a much larger window, but still bound the
+      // DOM; removing from the top is compensated so the view does not jump.
+      var limit = followBottom ? 300 : 500;
+      if (msgs.length <= limit) return;
+      var keep = followBottom ? 260 : 460;
+      var drop = msgs.length - keep;
+      var beforeH = chatScroll ? chatScroll.scrollHeight : 0;
       for (var j = 0; j < drop; j++) {
         if (msgs[j] && msgs[j].parentNode === chat) msgs[j].remove();
       }
+      if (!followBottom && chatScroll) chatScroll.scrollTop += chatScroll.scrollHeight - beforeH;
       if (!chat.querySelector('.trimmed-notice')) {
         var n = document.createElement('div');
         n.className = 'notice trimmed-notice';
@@ -1678,7 +1685,13 @@
     if (j > 0) s = s.slice(0, j);
     var k = s.indexOf('PI_SUBAGENT_ASYNC_JSON');
     if (k > 0) s = s.slice(0, k);
-    return s.trim().slice(0, max || 88);
+    s = s.trim();
+    var lim = max || 88;
+    if (s.length > lim && /[\\/]/.test(s) && !/\s/.test(s)) {
+      var parts = s.split(/[\\/]/).filter(Boolean);
+      if (parts.length > 2) s = '…/' + parts.slice(-2).join('/');
+    }
+    return s.length > lim ? s.slice(0, lim - 1) + '…' : s;
   }
   function isSubagentTool(name) {
     return String(name || '').toLowerCase().indexOf('subagent') === 0;
@@ -1802,6 +1815,7 @@
     head.addEventListener('click', function () {
       var open = g.classList.toggle('open');
       head.setAttribute('aria-expanded', open ? 'true' : 'false');
+      if (!open) { try { resetScrollAnchor(); scrollBottom(true); } catch (e) {} }
     });
     return g;
   }
@@ -2962,9 +2976,11 @@
               }
             }
             if (!pref) {
-              var last = '';
-              try { last = localStorage.getItem('pi.lastModel') || ''; } catch (e) { }
-              if (last) pref = S.models.filter(function (m) { return m.id === last; })[0] || null;
+              var last = '', lastP = '';
+              try { last = localStorage.getItem('pi.lastModel') || ''; lastP = localStorage.getItem('pi.lastProvider') || ''; } catch (e) { }
+              if (last) pref = S.models.filter(function (m) {
+                return m.id === last && (!lastP || (m.provider || '') === lastP);
+              })[0] || null;
             }
             if (!pref) pref = S.models[0];
             S.pendingProvider = null;
@@ -3038,7 +3054,12 @@
 
   function setModel(m) {
     S.model = m;
-    try { if (m && m.id) localStorage.setItem('pi.lastModel', m.id); } catch (e) { }
+    try {
+      if (m && m.id) {
+        localStorage.setItem('pi.lastModel', m.id);
+        localStorage.setItem('pi.lastProvider', m.provider || '');
+      }
+    } catch (e) { }
     if (!isVisibleSlot()) return;
     var name = (m && (m.name || m.id)) || '未配置模型';
     modelName.textContent = (m && m.provider ? m.provider + ' · ' : '') + name;
@@ -3276,9 +3297,15 @@
     } catch (e) {}
     try { if (bridge && bridge.setDefaultModel) bridge.setDefaultModel(m.provider || '', m.id || ''); } catch (e) {}
     // Apply it to the running session too, so the star is not a no-op today.
-    try { sendCmd('set_model', { provider: m.provider, modelId: m.id }, function () {}); } catch (e) {}
-    try { setModel(m); } catch (e) {}
-    toast('已设为默认模型，并切到当前会话');
+    try {
+      sendCmd('set_model', { provider: m.provider, modelId: m.id }, function (r) {
+        if (r && r.success) { try { setModel(m); } catch (e) {} toast('已设为默认模型，并切到当前会话'); }
+        else toast('默认已保存，但当前会话切换失败：' + ((r && r.error) || '未连接'));
+      });
+    } catch (e) {
+      try { setModel(m); } catch (e2) {}
+      toast('已设为默认模型');
+    }
     renderModelList();
   }
   function renderModelList() {
@@ -3768,7 +3795,7 @@
         b.addEventListener(ev, endPress);
       });
       b.addEventListener('contextmenu', function (e) { e.preventDefault(); menu(); });
-      chev.addEventListener('click', function (e) { e.preventDefault(); e.stopPropagation(); longFired = true; openSessionMenu(it); });
+      chev.addEventListener('click', function (e) { e.preventDefault(); e.stopPropagation(); if (longFired) { longFired = false; return; } longFired = true; openSessionMenu(it); });
       b.addEventListener('click', function (e) {
         if (longFired) { e.preventDefault(); longFired = false; return; }
         closeDrawer();
@@ -3811,6 +3838,19 @@
       });
       box.appendChild(more);
     }
+  }
+
+  function sessionInUse(path) {
+    for (var i = 0; i < visibleSlotCount(); i++) {
+      if (slots[i] && slotBusy(slots[i]) && slots[i].sessionFile === path) return i;
+    }
+    return -1;
+  }
+  function forgetPinned(path) {
+    try {
+      var arr = pinnedSessions().filter(function (p) { return p !== path; });
+      localStorage.setItem('pi.pinnedSessions', JSON.stringify(arr));
+    } catch (e) {}
   }
 
   function pinnedSessions() {
@@ -3875,9 +3915,12 @@
       close();
       piConfirm('删除这个会话？删了就找不回来了。', '删除', true).then(function (ok) {
         if (!ok) return;
+        var busySlot = sessionInUse(it.path);
+        if (busySlot >= 0) { toast('会话 ' + (busySlot + 1) + ' 还在运行，先停止再删除'); return; }
         var r = {};
         try { r = JSON.parse(bridge.deleteSession(it.path) || '{}'); } catch (e) {}
         if (!r.ok) { toast(r.error || '删除失败'); return; }
+        forgetPinned(it.path);
         if (it.path === S.sessionFile) { S.sessionFile = ''; newSession(); }
         try { syncSlotTitlesFromSessions(true); } catch (e) {}
         renderDrawerRecent();
@@ -7291,9 +7334,12 @@ var slashCache = { at: 0, prompts: [] };
         del.addEventListener('click', function () {
           piConfirm('删除这个会话？删了就找不回来了。', '删除', true).then(function (ok) {
             if (!ok) return;
+            var busySlot = sessionInUse(it.path);
+            if (busySlot >= 0) { toast('会话 ' + (busySlot + 1) + ' 还在运行，先停止再删除'); return; }
             var r = {};
             try { r = JSON.parse(bridge.deleteSession(it.path) || '{}'); } catch (e) {}
             if (!r.ok) { toast(r.error || '删除失败'); return; }
+            forgetPinned(it.path);
             if (it.path === S.sessionFile) { S.sessionFile = ''; newSession(); }
             try { syncSlotTitlesFromSessions(true); } catch (e) {}
             openSessions();
@@ -7360,6 +7406,7 @@ var slashCache = { at: 0, prompts: [] };
       }, 250);
       return;
     }
+    try { if (input && input.value) saveDraft(); clearTimeout(draftTimer); } catch (e) {}
     closeSessions();
     S.switching = path;
     setStatus('busy', '正在切换会话…');
@@ -8310,6 +8357,11 @@ var slashCache = { at: 0, prompts: [] };
     var text = input.value.trim();
     var imgs = (S.images || []).slice();
     if (!text && !imgs.length) return;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      addNotice('当前没有网络，这条消息没有发送。连上网络后再试。');
+      toast('当前没有网络');
+      return;
+    }
     if (!checkBudget()) return;
     if (!S.rpcRunning) {
       var ps = slots[activeSlot];
@@ -8327,6 +8379,7 @@ var slashCache = { at: 0, prompts: [] };
       S.images = [];
       renderAttachChips();
       updateSendBtn();
+      clearDraft();
       setStatus('busy', '正在连接 Pi…');
       addBootNotice('正在连接 Pi，连接后自动发送这条消息…');
       if (ps.pendingTimer) clearTimeout(ps.pendingTimer);
@@ -8403,6 +8456,8 @@ var slashCache = { at: 0, prompts: [] };
     // not a sub-agent pattern and is intentionally gone.
     sendCmd('prompt', extra, function (r) {
       if (r && !r.success) {
+        var spf = slots[promptSlot];
+        if (spf) spf.promptFailedAt = Date.now();
         if (promptSlot === activeSlot) setSendStop(false);
         addNotice('发送失败：' + (r.error || '未连接') + '（会话 ' + (promptSlot + 1) + '）');
       }
@@ -8412,6 +8467,7 @@ var slashCache = { at: 0, prompts: [] };
       // write a timeout error into whichever slot happens to be visible now.
       if (promptSlot !== activeSlot) return;
       var sl = slots[promptSlot];
+      if (sl && sl.promptFailedAt && Date.now() - sl.promptFailedAt < 15000) return;
       var quiet = !sl || (!sl.sawActivity && !sl.streaming && !sl.current);
       if (quiet) {
         addNotice('Pi 没有响应。点右上角菜单 → 刷新连接，或打开终端查看错误。');
@@ -8712,11 +8768,15 @@ var slashCache = { at: 0, prompts: [] };
     var drawerNewBtn = $('drawerNew');
     if (drawerNewBtn) drawerNewBtn.addEventListener('click', function () { closeDrawer(); newSession(); });
     var drawerSearchInput = $('drawerSearch');
-    if (drawerSearchInput) drawerSearchInput.addEventListener('input', function () {
-      drawerQuery = drawerSearchInput.value || '';
-      drawerLimit = 120;
-      renderDrawerRecent();
-    });
+    if (drawerSearchInput) {
+      var drawerSearchTimer = 0;
+      drawerSearchInput.addEventListener('input', function () {
+        drawerQuery = drawerSearchInput.value || '';
+        drawerLimit = 120;
+        if (drawerSearchTimer) clearTimeout(drawerSearchTimer);
+        drawerSearchTimer = setTimeout(function () { drawerSearchTimer = 0; renderDrawerRecent(); }, 160);
+      });
+    }
     $('drawerFiles').addEventListener('click', openFiles);
     $('filesBack').addEventListener('click', filesBackAction);
     $('filesNewFile').addEventListener('click', function () {
