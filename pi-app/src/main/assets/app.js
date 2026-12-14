@@ -2802,6 +2802,11 @@
             if (!q || !q.length) return;
             var item = q.shift();
             try { renderQueuedPrompts(); } catch (e) {}
+            var qb = addUser(item.text || '请看这些图片', item.images || []);
+            var qtag = document.createElement('span');
+            qtag.className = 'queue-tag';
+            qtag.textContent = '已发送';
+            qb.querySelector('.bubble').appendChild(qtag);
             setSendStop(true, slot);
             if (slot === activeSlot) {
               setStatus('busy', '正在执行排队消息');
@@ -6038,10 +6043,23 @@ var slashCache = { at: 0, prompts: [] };
     var item = q.splice(idx, 1)[0];
     renderQueuedPrompts();
     updateQueueHint();
+    var uel = addUser(item.text || '请看这些图片', item.images || []);
+    var qtag = document.createElement('span');
+    qtag.className = 'queue-tag';
+    qtag.textContent = '已立即发送';
+    uel.querySelector('.bubble').appendChild(qtag);
     var extra = { message: item.text || '请看这些图片', images: item.images || [] };
     if (S.streaming) extra.streamingBehavior = 'steer';
+    S.promptWasStreaming = !!S.streaming;
+    if (S.streaming && slots[activeSlot]) slots[activeSlot].promptWasStreaming = true;
     sendCmd('prompt', extra, function (r) {
-      if (r && !r.success) addNotice('立即发送失败：' + (r.error || '未连接'));
+      if (r && !r.success) {
+        q.unshift(item);
+        renderQueuedPrompts();
+        updateQueueHint();
+        setStatus('err', '立即发送失败');
+        addNotice('立即发送失败：' + (r.error || '未连接'));
+      }
     });
     setStatus('busy', S.streaming ? '已插入当前轮' : '正在发送…');
     toast(S.streaming ? '已立即插入当前轮' : '已立即发送');
@@ -8326,20 +8344,23 @@ var slashCache = { at: 0, prompts: [] };
     var wasStreaming = !!S.streaming;
     var sendMode = currentSendMode();
     S.promptWasStreaming = wasStreaming;
-    var uel = addUser(text, imgs);
-    if (wasStreaming) {
-      uel.classList.add(sendMode === 'followUp' ? 'queued-followup' : 'queued-steer');
-      var tag = document.createElement('span');
-      tag.className = 'queue-tag';
-      tag.textContent = sendMode === 'followUp' ? '排队中 · 本轮结束后自动发送' : '插入中 · 当前工具后生效';
-      uel.querySelector('.bubble').appendChild(tag);
+    var queuedFollow = wasStreaming && sendMode === 'followUp';
+    // A queued follow-up only appears in the pending strip; its bubble is
+    // inserted when it is actually sent, after the current answer ends.
+    if (!queuedFollow) {
+      var uel = addUser(text, imgs);
+      if (wasStreaming) {
+        uel.classList.add('queued-steer');
+        var tag = document.createElement('span');
+        tag.className = 'queue-tag';
+        tag.textContent = '插入中 · 当前工具后生效';
+        uel.querySelector('.bubble').appendChild(tag);
+      }
     }
     input.value = '';
     autoGrow();
     updateSendBtn();
-    // followUp is enforced in the app: Pi's internal queue can deliver at a
-    // tool boundary. Keeping it here guarantees the current turn finishes.
-    if (wasStreaming && sendMode === 'followUp') {
+    if (queuedFollow) {
       var qs = slots[activeSlot];
       if (!qs.queuedPrompts) qs.queuedPrompts = [];
       qs.queuedPrompts.push({

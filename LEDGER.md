@@ -76,3 +76,4 @@
 | 70 | 工具卡参数默认展开、工具组内滚不动且没有回到底部按钮 | 已修复：closed details 强制隐藏参数体；工具组接入独立 scroll-follow，组内右下角加 ↓ 返回底部；新工具到达时自动跟随（用户上滑则暂停） | UI_CHECK_PASS；BUILD SUCCESSFUL；APK SHA256 e08206f5… |
 | 71 | 工具组出现整排空白横条且无法滚动 | 根因：`.tool { content-visibility:auto }` 在嵌套滚动容器里把工具卡内容跳过；改为 visible，并给组体加 touch-action/overscroll | 构建成功；APK SHA256 7c02a62f… |
 | 72 | 工具参数框内部滑不动；启动仍卡 | 已去掉工具内层滚动，只保留工具组单一滚动容器；帧监视只在诊断页运行；首帧后再启动 Pi；底栏截帧降为 0.35/240ms | UI_CHECK_PASS；BUILD SUCCESSFUL；APK SHA256 6755f563… |
+| 73 | 排队用户消息提前插进上一轮，导致问答顺序错乱；消息卡只有单层方形阴影 | 已修复：followUp 只在待发条显示，真正发送时才插入气泡；消息卡改为多层阴影+渐变+统一大圆角 | UI_CHECK_PASS；BUILD SUCCESSFUL 50/50；APK SHA256 8940b38c… |
