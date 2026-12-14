@@ -87,6 +87,7 @@
   var input = $('input');
   var sendBtn = $('sendBtn');
   var stopBtn = $('stopBtn');
+  var sendKeys = $('sendKeys');
   var statusDot = $('statusDot');
   var statusText = $('statusText');
   var statusLine = $('statusLine');
@@ -128,6 +129,7 @@
       turnStartedAt: 0,
       subagentRunId: null,
       backgroundTasks: null,
+      queuedPrompts: null,
       started: false,
       pendingUi: [],
       sawActivity: false,
@@ -492,6 +494,7 @@
     sl.subagentTasks = null;
     sl.subagentRunId = null;
     sl.backgroundTasks = null;
+    sl.queuedPrompts = null;
     sl.turnStartedAt = 0;
     if (i === renderSlot) S.sessionFile = null;
     renderSlotChips();
@@ -864,6 +867,7 @@
     // Send and stop are separate controls: sending during a turn inserts or
     // queues, while the red square is the only way to abort.
     if (stopBtn) stopBtn.classList.toggle('hidden', !stop);
+    if (sendKeys) sendKeys.classList.toggle('has-stop', !!stop);
     updateSendBtn();
     if (!stop && was) {
       sendBtn.classList.remove('pop');
@@ -2672,6 +2676,22 @@
         setSendStop(false, slot);
         try { updateQueueHint(); } catch (e) {}
         try { renderTaskStrip(); } catch (e) {}
+        if (!ev.aborted && fsl.queuedPrompts && fsl.queuedPrompts.length) {
+          setTimeout(function () {
+            var q = fsl.queuedPrompts;
+            if (!q || !q.length) return;
+            var item = q.shift();
+            setSendStop(true, slot);
+            if (slot === activeSlot) setStatus('busy', '正在执行排队消息');
+            sendCmdTo(slot, 'prompt', { message: item.text, images: item.images }, function (r) {
+              if (r && !r.success) {
+                addNotice('排队消息发送失败：' + (r.error || '未连接'));
+                if (q.length) setTimeout(function () { /* next settle retries */ }, 0);
+              }
+            });
+            try { updateQueueHint(); } catch (e) {}
+          }, 260);
+        }
         try { if (slot === activeSlot) refreshChatImages(fsl.container); } catch (e) {}
         try { sendCmdTo(slot, 'get_state'); } catch (e) {}
         setTimeout(function () { syncSlotTitlesFromSessions(true); }, 350);
@@ -5824,6 +5844,12 @@ var slashCache = { at: 0, prompts: [] };
     // Only the visible slot's state describes what Enter will do; a busy
     // background slot must not make the foreground composer say "insert".
     var a = slots[activeSlot] || {};
+    var qn = (a.queuedPrompts || []).length;
+    if (qn) {
+      b.classList.remove('hidden');
+      b.textContent = '已排队 ' + qn + ' 条';
+      return;
+    }
     // Only an actually running turn makes insert/queue meaningful; a stale
     // turnOpen or 'busy' label must not leave the chip visible at idle.
     var active = !!a.streaming;
@@ -8059,20 +8085,46 @@ var slashCache = { at: 0, prompts: [] };
       ensureSlotStarted(activeSlot);
       return;
     }
-    S.promptWasStreaming = !!S.streaming;
-    addUser(text, imgs);
+    var wasStreaming = !!S.streaming;
+    var sendMode = currentSendMode();
+    S.promptWasStreaming = wasStreaming;
+    var uel = addUser(text, imgs);
+    if (wasStreaming) {
+      uel.classList.add(sendMode === 'followUp' ? 'queued-followup' : 'queued-steer');
+      var tag = document.createElement('span');
+      tag.className = 'queue-tag';
+      tag.textContent = sendMode === 'followUp' ? '排队中 · 本轮结束后自动发送' : '插入中 · 当前工具后生效';
+      uel.querySelector('.bubble').appendChild(tag);
+    }
     input.value = '';
     autoGrow();
+    updateSendBtn();
+    // followUp is enforced in the app: Pi's internal queue can deliver at a
+    // tool boundary. Keeping it here guarantees the current turn finishes.
+    if (wasStreaming && sendMode === 'followUp') {
+      var qs = slots[activeSlot];
+      if (!qs.queuedPrompts) qs.queuedPrompts = [];
+      qs.queuedPrompts.push({
+        text: text || '请看这些图片',
+        images: imgs.map(function (x) { return { type: 'image', data: x.data, mimeType: x.mimeType }; })
+      });
+      setStatus('busy', '已排队 ' + qs.queuedPrompts.length + ' 条');
+      try { updateQueueHint(); } catch (e) {}
+      toast('已排队，本轮结束后自动发送');
+      clearDraft();
+      S.images = [];
+      renderAttachChips();
+      setTimeout(function () { scrollBottom(true); }, 60);
+      return;
+    }
     setStatus('busy', '已发送');
     setSendStop(true);
     var extra = { message: text || '请看这些图片' };
-    if (S.streaming) extra.streamingBehavior = currentSendMode();
+    if (wasStreaming) extra.streamingBehavior = 'steer';
     if (imgs.length) {
       extra.images = imgs.map(function (x) { return { type: 'image', data: x.data, mimeType: x.mimeType }; });
     }
-    if (S.streaming) {
-      toast(currentSendMode() === 'followUp' ? '已排队，本轮结束后发送' : '已插入当前轮');
-    }
+    if (wasStreaming) toast('已插入当前轮');
     var promptSlot = renderSlot;
     var sentAt = Date.now();
     try {
@@ -8115,6 +8167,11 @@ var slashCache = { at: 0, prompts: [] };
 
   function abort() {
     if (!S.rpcRunning) return;
+    var sl = slots[activeSlot];
+    if (sl && sl.queuedPrompts && sl.queuedPrompts.length) {
+      sl.queuedPrompts.length = 0;
+      toast('已取消排队消息');
+    }
     sendCmd('abort');
     setStatus('busy', '正在停止…');
   }
@@ -8817,6 +8874,7 @@ var slashCache = { at: 0, prompts: [] };
         slots[slot].subagentTasks = null;
         slots[slot].subagentRunId = null;
         slots[slot].backgroundTasks = null;
+        slots[slot].queuedPrompts = null;
         setSendStop(false, slot);
         setStatus('err', '聊天进程已退出');
         var er = document.createElement('div');
@@ -8834,6 +8892,7 @@ var slashCache = { at: 0, prompts: [] };
         slots[slot].subagentTasks = null;
         slots[slot].subagentRunId = null;
         slots[slot].backgroundTasks = null;
+        slots[slot].queuedPrompts = null;
         setSendStop(false, slot);
         setStatus('err', '启动失败');
         var er2 = document.createElement('div');

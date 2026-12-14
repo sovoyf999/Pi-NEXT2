@@ -5298,3 +5298,34 @@ body.app-hidden *, body.app-hidden *::before, body.app-hidden *::after {
   box-shadow: 0 4px 14px color-mix(in srgb, var(--err) 35%, transparent);
 }
 #stopBtn.hidden { display: none !important; }
+
+/* send/stop share one capsule so the two controls look like a pair */
+.send-keys {
+  flex: 0 0 auto; display: inline-flex; align-items: center; gap: 3px;
+  padding: 2px; border-radius: 999px; background: transparent;
+  border: .5px solid transparent; transition: background .16s ease, border-color .16s ease;
+}
+.send-keys.has-stop {
+  background: color-mix(in srgb, var(--fg) 6%, transparent);
+  border-color: var(--line);
+}
+#sendKeys .send-key {
+  width: 34px; height: 34px; border-radius: 50%; border: 0;
+  display: inline-flex; align-items: center; justify-content: center;
+  font-size: 18px; line-height: 1; padding: 0;
+}
+#sendKeys .send-main { background: var(--accent); color: var(--on-accent, #fff); }
+#sendKeys .send-main:disabled { background: var(--bg4); color: var(--fg3); }
+#sendKeys .stop-key { background: transparent; color: var(--err); font-size: 11px; }
+#sendKeys .stop-key:active { background: color-mix(in srgb, var(--err) 14%, transparent); }
+#sendKeys .stop-key.hidden { display: none; }
+
+.queue-tag {
+  display: inline-flex; align-items: center; margin-top: 6px;
+  padding: 3px 8px; border-radius: 999px;
+  font-size: 10px; color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  border: .5px solid color-mix(in srgb, var(--accent) 28%, transparent);
+}
+.msg.user.queued-followup .bubble { opacity: .88; }
+.msg.user.queued-steer .bubble { opacity: .92; }
