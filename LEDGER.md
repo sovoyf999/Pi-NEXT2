@@ -69,3 +69,5 @@
 | 63 | 只生成脚本时仍出现“产出文件”按钮 | 已修复：源码永远不算交付物；没有 PDF/文档/图片等产物时不创建“产出文件”按钮，已有按钮会移除 | UI_CHECK_PASS；BUILD SUCCESSFUL；APK SHA256 46cb1660… |
 | 64 | 十人真人审计：PDF 产物被脚本抢先、历史产物串轮、同名文件误开、切换会话卡状态、错误卡片噪声 | 已修复：bash 产物取非代码候选、源码不记录/不建按钮/不计数；移除会话级产物回填；同名文件仅唯一命中才回退；switchSession 取消/失败复位；motus/session cancelled 全链路过滤 | UI_CHECK_PASS；BUILD SUCCESSFUL 50/50 |
 | 65 | 真人审计安全项：read 可读凭据、FileProvider 暴露全 files、子代理清空 deny | 已加固：read 拦截 auth/models/.env/.ssh/id_*；FileProvider 仅 workspace；子代理加载权限扩展并只自动放行只读工具，写/命令需确认但无 UI 时 fail-closed | BUILD SUCCESSFUL；APK SHA256 70092314… |
+| 66 | 流式 toolcall_start 无 id 导致重复“运行中”卡片、工具组永转；历史批量渲染动画卡顿 | 已修复：从 partial 取 id/name/args；无 id 不建卡；批量历史禁用入场动画；恢复 content-visibility | UI_CHECK_PASS；BUILD SUCCESSFUL |
+| 67 | 任务条随 detail 每 300ms 重建、子代理第二批复用旧行、runId 未到可误停整轮 | 已修复：任务条只按结构重建、详情原地更新；新 toolCallId 重置子代理行；runId 未到禁用停止；错误中文化 | BUILD SUCCESSFUL；APK SHA256 85b42570… |
