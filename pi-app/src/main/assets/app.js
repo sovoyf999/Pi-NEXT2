@@ -1036,11 +1036,15 @@
   function isArtifactPath(p) { return ARTIFACT_EXT_RE.test(String(p || '')); }
   var CODE_ARTIFACT_RE = /\.(py|pyw|sh|bash|zsh|js|mjs|cjs|ts|tsx|jsx|c|cc|cpp|cxx|h|hpp|go|rs|java|kt|kts|rb|php|lua|sql)$/i;
   function isCodeArtifact(p) { return CODE_ARTIFACT_RE.test(String(p || '')); }
+  function artifactExists(p) {
+    if (!bridge || !bridge.fileExists) return true;
+    try { return !!bridge.fileExists(artifactAbsPath(p)); } catch (e) { return false; }
+  }
   function deliverableArtifacts(arr) {
     var list = Array.isArray(arr) ? arr : [];
     // "产出文件" is for deliverables. Scripts/source stay in the tool details;
     // a PDF job must never surface md2pdf.py as its product.
-    return list.filter(function (p) { return !isCodeArtifact(p); });
+    return list.filter(function (p) { return !isCodeArtifact(p); }).slice(0, 12);
   }
   function toolArtifactPath(name, args) {
     if (!args) return '';
@@ -1088,7 +1092,7 @@
         }
       }
     });
-    return deliverableArtifacts(out);
+    return deliverableArtifacts(out.filter(artifactExists));
   }
   // The action row is built before later tool loops run; add the entry later
   // without tearing down the existing buttons.
@@ -1115,7 +1119,7 @@
   }
   function recordArtifact(p) {
     try {
-      if (!p || isCodeArtifact(p)) return;
+      if (!p || isCodeArtifact(p) || !artifactExists(p)) return;
       var k = artifactKey();
       if (S.sessionFile) {
         var arr = JSON.parse(localStorage.getItem(k) || '[]');
@@ -1166,7 +1170,11 @@
       arr = [];
       try { arr = JSON.parse(localStorage.getItem(artifactKey()) || '[]'); } catch (e) {}
     }
-    arr = deliverableArtifacts(arr);
+    var allArr = arr;
+    arr = deliverableArtifacts(arr).filter(artifactExists);
+    if (arr.length !== allArr.length && !Array.isArray(list)) {
+      try { localStorage.setItem(artifactKey(), JSON.stringify(arr)); } catch (e) {}
+    }
     box.innerHTML = '';
     var title = document.querySelector('#artifactSheet .sheet-title');
     if (title) title.textContent = arr.length ? ('产出文件 · ' + arr.length) : '产出文件';
@@ -8367,13 +8375,16 @@ var slashCache = { at: 0, prompts: [] };
       var ps = slots[activeSlot];
       ps.pendingSend = {
         text: text || '请看这些图片',
-        images: imgs.map(function (x) { return { type: 'image', data: x.data, mimeType: x.mimeType }; })
+        images: imgs.map(function (x) { return { type: 'image', data: x.data, mimeType: x.mimeType }; }),
+        composerImgs: imgs
       };
       var pendingBubble = addUser(text, imgs);
       var ptag = document.createElement('span');
       ptag.className = 'queue-tag';
       ptag.textContent = '等待连接 · 启动后自动发送';
       pendingBubble.querySelector('.bubble').appendChild(ptag);
+      ps.pendingBubble = pendingBubble;
+      ps.pendingTag = ptag;
       input.value = '';
       autoGrow();
       S.images = [];
@@ -8384,12 +8395,17 @@ var slashCache = { at: 0, prompts: [] };
       addBootNotice('正在连接 Pi，连接后自动发送这条消息…');
       if (ps.pendingTimer) clearTimeout(ps.pendingTimer);
       ps.pendingTimer = setTimeout(function () {
-        if (!ps.pendingSend) return;
+        var pend = ps.pendingSend;
+        if (!pend) return;
         ps.pendingSend = null;
+        if (ps.pendingBubble && ps.pendingBubble.remove) ps.pendingBubble.remove();
+        input.value = pend.text || '';
+        S.images = pend.composerImgs || [];
+        renderAttachChips(); autoGrow(); updateSendBtn();
+        clearBootNotice();
         setStatus('err', '连接超时');
-        toast('Pi 启动超时，这条消息没有发出去');
-        addNotice('Pi 启动超时，待发消息未发送；请点右上角刷新连接。');
-        updateSendBtn();
+        toast('Pi 启动超时，消息已放回输入框');
+        addNotice('Pi 启动超时，待发消息已放回输入框，可重试。');
       }, 20000);
       ensureSlotStarted(activeSlot);
       return;

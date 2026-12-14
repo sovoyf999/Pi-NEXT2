@@ -2286,6 +2286,16 @@ public class MainActivity extends ComponentActivity implements PiService.Listene
         }
 
         @JavascriptInterface
+        public boolean fileExists(final String rel) {
+            try {
+                File f = safeWorkspaceFile(rel);
+                return f != null && f.isFile();
+            } catch (Throwable t) {
+                return false;
+            }
+        }
+
+        @JavascriptInterface
         public String deleteFile(final String rel) {
             try {
                 File ws = new File(getFilesDir(), "home/workspace");

@@ -83,3 +83,4 @@
 | 77 | PDF 只按 72dpi 渲染；会话 sidecar 在 `.jsonl` 空基名时可删整个会话库 | 已修复：PDF 缩放上限 4x；sidecar 空基名拒绝并做 canonical 直接子项校验 | APK SHA256 b0b1e15c… |
 | 78 | 第2批真人：设置返回不复位 Dock、轮盘圆点错位/不读已存色、备份同步阻塞 | 已修复：设置关闭 wrapper 复位 Dock；轮盘 canvas 不再内联 240px 并读取 currentAccent；备份延后 60ms 再打包 | BUILD SUCCESSFUL 50/50 |
 | 79 | 安全补测：子代理读白名单绕过凭据拦截、子代理可写、stdin EPIPE、包检测路径不全、子进程启动 MCP | 已修复：凭据检查优先；子代理白名单外 fail-closed；stdin error 监听；检测 extensions/project 路径；子进程 --no-mcp | APK SHA256 862de1d2… |
+| 80 | 产出文件列表含不存在文件、卡片阴影被裁成方形、工具详情代码无法上下滑 | 已修复：产物入列/渲染/点击前都校验文件存在并最多 12 条；消息卡恢复 content-visibility:visible 保住多层圆角阴影；工具详情改成独立 260px 滚动体，与思考卡一致 | UI_CHECK_PASS；BUILD SUCCESSFUL；APK SHA256 52c1c72c… |
