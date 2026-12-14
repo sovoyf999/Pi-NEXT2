@@ -8355,6 +8355,13 @@ var slashCache = { at: 0, prompts: [] };
     });
     $('filesRefresh').addEventListener('click', function () { loadFiles(S.filesPath); });
     $('previewBack').addEventListener('click', closePreview);
+    if ($('previewShare')) $('previewShare').addEventListener('click', function () {
+      if (!S.previewPath) { toast('没有可分享的文件'); return; }
+      if (!bridge || !bridge.shareFile) { toast('分享接口未连接'); return; }
+      var r = {};
+      try { r = JSON.parse(bridge.shareFile(S.previewPath) || '{}'); } catch (e) { r = { ok: false, error: e.message }; }
+      if (!r.ok) toast(r.error || '分享失败');
+    });
     $('previewEdit').addEventListener('click', togglePreviewEdit);
     $('previewCopy').addEventListener('click', function () {
       var p = $('workspacePath').textContent || '';

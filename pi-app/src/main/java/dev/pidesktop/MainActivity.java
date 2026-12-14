@@ -2056,6 +2056,148 @@ public class MainActivity extends ComponentActivity implements PiService.Listene
             }
         }
 
+        private static boolean zipNameUnsafe(String name) {
+            if (name == null || name.isEmpty()) return true;
+            String n = name.replace('\\', '/');
+            if (n.startsWith("/") || n.indexOf(':') >= 0) return true;
+            for (String seg : n.split("/")) if (seg.equals("..")) return true;
+            return false;
+        }
+
+        @JavascriptInterface
+        public String pdfInfo(final String rel) {
+            try {
+                File f = safeWorkspaceFile(rel);
+                if (f == null || !f.isFile()) return fileError("PDF 不存在");
+                android.os.ParcelFileDescriptor pfd = android.os.ParcelFileDescriptor.open(
+                        f, android.os.ParcelFileDescriptor.MODE_READ_ONLY);
+                android.graphics.pdf.PdfRenderer r = new android.graphics.pdf.PdfRenderer(pfd);
+                try {
+                    return "{\"ok\":true,\"pages\":" + r.getPageCount() + "}";
+                } finally { r.close(); pfd.close(); }
+            } catch (Throwable t) {
+                return fileError("无法打开 PDF：" + t.getMessage());
+            }
+        }
+
+        @JavascriptInterface
+        public String pdfPage(final String rel, final int index, final int maxPx) {
+            try {
+                File f = safeWorkspaceFile(rel);
+                if (f == null || !f.isFile()) return fileError("PDF 不存在");
+                android.os.ParcelFileDescriptor pfd = android.os.ParcelFileDescriptor.open(
+                        f, android.os.ParcelFileDescriptor.MODE_READ_ONLY);
+                android.graphics.pdf.PdfRenderer r = new android.graphics.pdf.PdfRenderer(pfd);
+                try {
+                    int n = r.getPageCount();
+                    if (n <= 0) return fileError("PDF 没有页面");
+                    int i = Math.max(0, Math.min(n - 1, index));
+                    android.graphics.pdf.PdfRenderer.Page p = r.openPage(i);
+                    try {
+                        int limit = Math.max(400, Math.min(2400, maxPx));
+                        float scale = Math.min(1f, (float) limit / Math.max(p.getWidth(), p.getHeight()));
+                        int w = Math.max(1, Math.round(p.getWidth() * scale));
+                        int h = Math.max(1, Math.round(p.getHeight() * scale));
+                        android.graphics.Bitmap bmp = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888);
+                        android.graphics.Canvas c = new android.graphics.Canvas(bmp);
+                        c.drawColor(android.graphics.Color.WHITE);
+                        android.graphics.Matrix m = new android.graphics.Matrix();
+                        m.setScale(scale, scale);
+                        p.render(bmp, null, m, android.graphics.pdf.PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY);
+                        java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+                        bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 92, bos);
+                        bmp.recycle();
+                        String b64 = android.util.Base64.encodeToString(bos.toByteArray(), android.util.Base64.NO_WRAP);
+                        return "{\"ok\":true,\"page\":" + i + ",\"pages\":" + n + ",\"data\":\"" + b64 + "\"}";
+                    } finally { p.close(); }
+                } finally { r.close(); pfd.close(); }
+            } catch (Throwable t) {
+                return fileError("PDF 渲染失败：" + t.getMessage());
+            }
+        }
+
+        @JavascriptInterface
+        public String listArchive(final String rel) {
+            try {
+                File f = safeWorkspaceFile(rel);
+                if (f == null || !f.isFile()) return fileError("压缩包不存在");
+                java.util.zip.ZipFile z = new java.util.zip.ZipFile(f);
+                StringWriter sw = new StringWriter();
+                JsonWriter w = new JsonWriter(sw);
+                w.beginObject(); w.name("ok").value(true); w.name("entries").beginArray();
+                try {
+                    java.util.Enumeration<? extends java.util.zip.ZipEntry> en = z.entries();
+                    int n = 0;
+                    while (en.hasMoreElements() && n++ < 1000) {
+                        java.util.zip.ZipEntry e = en.nextElement();
+                        if (zipNameUnsafe(e.getName())) continue;
+                        w.beginObject();
+                        w.name("name").value(e.getName());
+                        w.name("size").value(Math.max(0, e.getSize()));
+                        w.name("dir").value(e.isDirectory());
+                        w.endObject();
+                    }
+                } finally { z.close(); }
+                w.endArray(); w.endObject(); w.close();
+                return sw.toString();
+            } catch (Throwable t) {
+                return fileError("无法读取压缩包：" + t.getMessage());
+            }
+        }
+
+        @JavascriptInterface
+        public String extractArchive(final String rel, final String destRel) {
+            try {
+                File src = safeWorkspaceFile(rel);
+                if (src == null || !src.isFile()) return fileError("压缩包不存在");
+                String base = src.getName();
+                int dot = base.lastIndexOf('.');
+                if (dot > 0) base = base.substring(0, dot);
+                String dest = (destRel == null || destRel.trim().isEmpty())
+                        ? "extracted/" + base : destRel.trim();
+                File outDir = safeWorkspaceFile(dest);
+                if (outDir == null) return fileError("目标目录不在工作区里");
+                if (!outDir.isDirectory() && !outDir.mkdirs()) return fileError("无法创建目标目录");
+                String prefix = outDir.getCanonicalPath() + File.separator;
+                long total = 0; int files = 0;
+                java.util.zip.ZipFile z = new java.util.zip.ZipFile(src);
+                try {
+                    java.util.Enumeration<? extends java.util.zip.ZipEntry> en = z.entries();
+                    int guard = 0;
+                    while (en.hasMoreElements() && guard++ < 5000) {
+                        java.util.zip.ZipEntry e = en.nextElement();
+                        String name = e.getName();
+                        if (zipNameUnsafe(name)) continue;
+                        File out = new File(outDir, name);
+                        if (!out.getCanonicalPath().startsWith(prefix)) continue;
+                        if (e.isDirectory()) { out.mkdirs(); continue; }
+                        File parent = out.getParentFile();
+                        if (parent != null && !parent.isDirectory() && !parent.mkdirs()) continue;
+                        if (total > 300L * 1024 * 1024) break;
+                        java.io.InputStream in = z.getInputStream(e);
+                        java.io.FileOutputStream os = new java.io.FileOutputStream(out);
+                        try {
+                            byte[] buf = new byte[65536]; int r;
+                            while ((r = in.read(buf)) > 0) {
+                                total += r;
+                                if (total > 300L * 1024 * 1024) break;
+                                os.write(buf, 0, r);
+                            }
+                        } finally { try { in.close(); } catch (Throwable ignored) { } try { os.close(); } catch (Throwable ignored) { } }
+                        files++;
+                    }
+                } finally { z.close(); }
+                StringWriter sw = new StringWriter();
+                JsonWriter w = new JsonWriter(sw);
+                w.beginObject(); w.name("ok").value(true);
+                w.name("dir").value(dest); w.name("files").value(files); w.name("bytes").value(total);
+                w.endObject(); w.close();
+                return sw.toString();
+            } catch (Throwable t) {
+                return fileError("解压失败：" + t.getMessage());
+            }
+        }
+
         @JavascriptInterface
         public String readFile(final String rel) {
             try {
@@ -2150,6 +2292,50 @@ public class MainActivity extends ComponentActivity implements PiService.Listene
                 return "{\"ok\":true,\"freed\":" + freed + "}";
             } catch (Throwable t) {
                 return fileError(t.getMessage());
+            }
+        }
+
+        @JavascriptInterface
+        public String shareFile(final String rel) {
+            try {
+                File f = safeWorkspaceFile(rel);
+                if (f == null || !f.isFile()) return fileError("文件不存在");
+                if (f.length() > 2L * 1024 * 1024 * 1024) return fileError("文件超过 2 GB");
+                android.net.Uri uri = androidx.core.content.FileProvider.getUriForFile(
+                        MainActivity.this, "dev.pidesktop.files", f);
+                String n = f.getName().toLowerCase(java.util.Locale.US);
+                String mime = n.endsWith(".png") ? "image/png" : n.endsWith(".jpg") || n.endsWith(".jpeg") ? "image/jpeg"
+                        : n.endsWith(".gif") ? "image/gif" : n.endsWith(".webp") ? "image/webp"
+                        : n.endsWith(".pdf") ? "application/pdf" : n.endsWith(".zip") ? "application/zip"
+                        : n.endsWith(".apk") ? "application/vnd.android.package-archive"
+                        : n.endsWith(".mp4") ? "video/mp4" : n.endsWith(".mp3") ? "audio/mpeg"
+                        : n.endsWith(".json") ? "application/json" : "application/octet-stream";
+                Intent i = new Intent(Intent.ACTION_SEND);
+                i.setType(mime);
+                i.putExtra(Intent.EXTRA_STREAM, uri);
+                i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                startActivity(Intent.createChooser(i, "分享文件"));
+                return "{\"ok\":true}";
+            } catch (Throwable t) {
+                return fileError("分享失败：" + t.getMessage());
+            }
+        }
+
+        @JavascriptInterface
+        public String installApk(final String rel) {
+            try {
+                File f = safeWorkspaceFile(rel);
+                if (f == null || !f.isFile()) return fileError("APK 不存在");
+                if (!f.getName().toLowerCase(java.util.Locale.US).endsWith(".apk")) return fileError("不是 APK 文件");
+                android.net.Uri uri = androidx.core.content.FileProvider.getUriForFile(
+                        MainActivity.this, "dev.pidesktop.files", f);
+                Intent i = new Intent(Intent.ACTION_VIEW);
+                i.setDataAndType(uri, "application/vnd.android.package-archive");
+                i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+                startActivity(i);
+                return "{\"ok\":true}";
+            } catch (Throwable t) {
+                return fileError("无法打开安装器：" + t.getMessage());
             }
         }
 

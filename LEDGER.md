@@ -52,3 +52,4 @@
 | 46 | 缺少压缩包浏览/解压（ccc 0.6.11/0.7.9） | 已加入原生 ZIP 模块：列条目、限制 1000 条、解压到工作区，拒绝 `..`/绝对路径/越界，300 MB 上限 | BUILD SUCCESSFUL 50/50 |
 | 47 | 缺少 APK 安装入口（ccc 0.6.13） | 已加入：预览 .apk 显示安装按钮，FileProvider 授权 + 系统安装确认；APK 仍在工作区内 | 构建通过；Manifest 含 dev.pidesktop.files provider |
 | 48 | 缺少 PDF 预览/逐页查看（ccc 0.7.8 PDF 工具） | 已加入：PdfRenderer 逐页渲染、上一页/下一页、无上传；加密 PDF 报错 | APK SHA256 ba91b219… |
+| 49 | 缺少大文件分享（ccc 0.7.16 零拷贝分享） | 已加入：预览页「分享」走 FileProvider + ACTION_SEND，不复制文件、不限 512 MB，单个上限 2 GB | BUILD SUCCESSFUL 50/50；APK SHA256 5f2560cf… |
