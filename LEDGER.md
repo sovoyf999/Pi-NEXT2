@@ -56,3 +56,4 @@
 | 50 | 抽屉会话长按无反应，不能置顶/重命名/导出/删除 | 已修复：长按 460ms 打开菜单，移动 12px 才取消，增加 contextmenu 与触屏回退；右侧 ⋯ 也可直接打开 | UI_CHECK_PASS；BUILD SUCCESSFUL 50/50；APK SHA256 d7edb792… |
 | 51 | 发送键在思考中变成停止键，无法一边生成一边插入/排队 | 已拆分：发送键始终是发送（带 streamingBehavior），新增独立红色停止按钮，仅运行时显示 | UI_CHECK_PASS；BUILD SUCCESSFUL 50/50 |
 | 52 | ~/workspace/test.pdf 这类产出文件不显示“产出文件” | 已修复：识别 ~/workspace 路径、bash 输出扩展名、助手正文中的文件路径；PDF/Office/ZIP/APK 等都算产物 | BUILD SUCCESSFUL；APK SHA256 45c0ef5a… |
+| 53 | 思考结束后 summary 的转圈一直转 | 已修复：thinking_end / text_start / toolcall_start / message_end 都清 thinkRoundActive 并重绘 summary；只有 thinking_delta 期间保留 | UI_CHECK_PASS；BUILD SUCCESSFUL 50/50；APK SHA256 3bd1b37d… |

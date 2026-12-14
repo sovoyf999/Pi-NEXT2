@@ -2007,6 +2007,7 @@
       er.textContent = msg.errorMessage;
       body.appendChild(er);
     }
+    endThinkSpinner(think);
     return { el: el, body: body, think: think };
   }
 
@@ -2131,6 +2132,11 @@
   // ---------------- streaming assistant ----------------
   // One visible thinking window per turn; each model iteration appends a
   // "第 N 轮思考" section instead of adding another collapsible card.
+  function endThinkSpinner(view) {
+    if (!view) return;
+    view.thinkRoundActive = false;
+    refreshThinkSummary(view);
+  }
   function refreshThinkSummary(view) {
     if (!view || !view.thinkCard) return;
     var s = view.thinkCard.querySelector('summary');
@@ -2312,6 +2318,7 @@
     var view = ensureCurrent();
     var idx = up.contentIndex;
     if (up.type === 'text_start') {
+      endThinkSpinner(view);
       view.blocks[idx] = { type: 'text', text: '' };
       var el = document.createElement('div');
       el.className = 'text';
@@ -2365,7 +2372,11 @@
           view.thinkEls[idx] = null;
         }
       }
+      // Thinking is over the moment the model starts answering or calling a
+      // tool; the spinner must not keep turning through the rest of the turn.
+      endThinkSpinner(view);
     } else if (up.type === 'toolcall_start') {
+      endThinkSpinner(view);
       var card = ensureToolCard(up.id, up.toolName, {}, view.body);
       view.blocks[idx] = { type: 'toolCall', id: up.id, name: up.toolName, argsText: '' };
       view.toolEls[idx] = card;
@@ -2457,6 +2468,7 @@
         card.argEl.textContent = toolSummaryArg(block.name, block.arguments);
       }
     });
+    endThinkSpinner(view);
     if (msg.stopReason === 'error' && msg.errorMessage) {
       var er = document.createElement('div');
       er.className = 'card-error';
