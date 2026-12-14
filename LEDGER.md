@@ -59,3 +59,5 @@
 | 53 | 思考结束后 summary 的转圈一直转 | 已修复：thinking_end / text_start / toolcall_start / message_end 都清 thinkRoundActive 并重绘 summary；只有 thinking_delta 期间保留 | UI_CHECK_PASS；BUILD SUCCESSFUL 50/50；APK SHA256 3bd1b37d… |
 | 54 | 发送/停止两个圆钮样式突兀 | 已改为同一胶囊：发送是强调色圆钮，停止是同一胶囊内的红色方钮，运行时才出现 | UI_CHECK_PASS；BUILD SUCCESSFUL |
 | 55 | 选“排队下一轮”仍立刻发送并截断当前轮；排队无提示 | 已改为应用层排队：followUp 只入队不调 Pi，agent_settled 后自动发送；用户气泡带“排队中”标签，提示条显示已排队 N 条；停止时清空队列 | QUEUE_FOLLOWUP heldNoSend=true queueTags=1 sentAfterSettle=true；BUILD SUCCESSFUL；APK SHA256 577ee61f… |
+| 56 | 回答后思考/工具记录仍展开，工具列表又长又难懂 | 已设计新层级：运行中只保留中文摘要，本轮结束自动收起思考和工具组；工具组内部滚动、折叠时隐藏复制按钮；工具名/意图中文化 | UI_CHECK_PASS；BUILD SUCCESSFUL 50/50 |
+| 57 | 生成 PDF 时把 md2pdf.py 等源码也塞进产出文件 | 已修复：产物分交付物/源码，存在 PDF/Office/图片/ZIP 等时只显示交付物；只有源码时才回退显示脚本 | 构建通过；APK SHA256 ec050c84… |

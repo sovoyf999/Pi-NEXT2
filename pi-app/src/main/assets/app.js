@@ -854,6 +854,10 @@
     var visible = slot === undefined || slot === activeSlot;
     var was = S.streaming;
     S.streaming = !!stop;
+    // Slots feed the queue hint and wake-lock scan; update this one now so a
+    // settled turn does not leave "插入当前轮" on screen until the next repaint.
+    var liveSlot = slot === undefined ? activeSlot : slot;
+    if (slots[liveSlot]) slots[liveSlot].streaming = !!stop;
     // Wake lock is global: keep it while any slot is still generating, not
     // only while the visible one is. A background slot ending must not let
     // the foreground turn lose its keep-awake.
@@ -1017,6 +1021,13 @@
   var ARTIFACT_TOOL_RE = /write|edit|patch|create|apply|move|copy|save|export|screenshot|snapshot|image|render|draw/i;
   var ARTIFACT_EXT_RE = /\.(png|jpe?g|gif|webp|bmp|svg|pdf|docx?|xlsx?|pptx?|zip|apk|md|html?|txt|csv|json|ya?ml|py|js|mjs|ts|tsx|java|kt|c|cc|cpp|h|hpp|go|rs|sh|sql|log)$/i;
   function isArtifactPath(p) { return ARTIFACT_EXT_RE.test(String(p || '')); }
+  var CODE_ARTIFACT_RE = /\.(py|pyw|sh|bash|zsh|js|mjs|cjs|ts|tsx|jsx|c|cc|cpp|cxx|h|hpp|go|rs|java|kt|kts|rb|php|lua|sql)$/i;
+  function isCodeArtifact(p) { return CODE_ARTIFACT_RE.test(String(p || '')); }
+  function deliverableArtifacts(arr) {
+    var list = Array.isArray(arr) ? arr : [];
+    var docs = list.filter(function (p) { return !isCodeArtifact(p); });
+    return docs.length ? docs : list;
+  }
   function toolArtifactPath(name, args) {
     if (!args) return '';
     var nm = String(name || '');
@@ -1049,7 +1060,7 @@
         }
       }
     });
-    return out;
+    return deliverableArtifacts(out);
   }
   // The action row is built before later tool loops run; add the entry later
   // without tearing down the existing buttons.
@@ -1071,7 +1082,7 @@
     b.className = 'msg-act has-label';
     b.setAttribute('data-artifacts', '1');
     b.innerHTML = icon('file') + '<span>产出文件</span>';
-    b.addEventListener('click', function () { openArtifacts(el._artifacts); });
+    b.addEventListener('click', function () { openArtifacts(deliverableArtifacts(el._artifacts)); });
     row.appendChild(b);
   }
   function recordArtifact(p) {
@@ -1657,6 +1668,47 @@
     return isSubagentTool(name) ? 'subagent' : isBackgroundTool(name, args) ? 'background' : 'work';
   }
 
+  function toolLabel(name) {
+    var n = String(name || '').toLowerCase();
+    if (/bash|shell|exec|command/.test(n)) return '运行命令';
+    if (/read/.test(n)) return '读取文件';
+    if (/write/.test(n)) return '写入文件';
+    if (/edit|patch|replace/.test(n)) return '修改文件';
+    if (/grep|search/.test(n)) return '搜索内容';
+    if (/glob|find|fd|ls/.test(n)) return '查找文件';
+    if (/subagent/.test(n)) return '子代理';
+    if (/web|fetch|browse|url/.test(n)) return '网页访问';
+    if (/image|draw|render/.test(n)) return '生成图片';
+    if (/task|todo/.test(n)) return '任务清单';
+    if (/mcp/.test(n)) return '外部工具';
+    return '调用工具';
+  }
+  function commandIntent(cmd) {
+    var s = String(cmd || '');
+    if (/pdf|weasyprint|reportlab|md2pdf/i.test(s)) return '生成 PDF';
+    if (/npm (install|i)\b|pip3? install|pkg install|npm ci/.test(s)) return '安装依赖';
+    if (/\bpython3?\b/.test(s)) return '运行 Python 脚本';
+    if (/\bnode\b/.test(s)) return '运行 Node 脚本';
+    if (/\bffmpeg\b|\bffprobe\b/.test(s)) return '处理音视频';
+    if (/\bgit\b/.test(s)) return 'Git 操作';
+    if (/\bmkdir\b/.test(s)) return '创建目录';
+    if (/\bcat\s*>|\btee\b/.test(s)) return '写入文件';
+    if (/\bls\b|\bfind\b|\bfd\b/.test(s)) return '查看文件';
+    if (/\bgrep\b|\brg\b/.test(s)) return '搜索内容';
+    if (/\bcurl\b|\bwget\b/.test(s)) return '下载内容';
+    return '执行 shell';
+  }
+  function toolHumanName(name, args) {
+    var label = toolLabel(name);
+    if (label === '运行命令') return '运行命令 · ' + commandIntent(args && args.command);
+    if (label === '读取文件' || label === '写入文件' || label === '修改文件') {
+      var p = (args && (args.path || args.file_path || args.file || args.target)) || '';
+      var base = String(p).split('/').pop();
+      if (base) return label + ' · ' + base;
+    }
+    return label;
+  }
+
   function toolSummaryArg(name, args) {
     if (!args) return '';
     var raw = '';
@@ -1760,7 +1812,8 @@
     el.innerHTML =
       '<summary><span class="tool-name"></span><span class="tool-arg"></span><span class="tool-state">运行中</span><button type="button" class="tool-copy">复制</button></summary>' +
       '<div class="tool-body"><div class="label">参数</div><pre class="tool-args"></pre><div class="label">输出</div><pre class="tool-out"></pre></div>';
-    el.querySelector('.tool-name').textContent = name || 'tool';
+    el.querySelector('.tool-name').textContent = toolHumanName(name, args);
+    el.querySelector('.tool-name').title = name || 'tool';
     el.querySelector('.tool-arg').textContent = toolSummaryArg(name, args);
     el.querySelector('.tool-args').textContent = pretty(args || {});
     var host = parent || (S.current && S.current.body) || chat;
@@ -2013,6 +2066,20 @@
     }
     endThinkSpinner(think);
     return { el: el, body: body, think: think };
+  }
+
+  function collapseTurnDetails(sl) {
+    try {
+      var host = (sl && sl.container) || chat;
+      Array.prototype.forEach.call(host.querySelectorAll('.tool-group.open'), function (g) {
+        g.classList.remove('open');
+        var h = g.querySelector('.tg-head');
+        if (h) h.setAttribute('aria-expanded', 'false');
+      });
+      Array.prototype.forEach.call(host.querySelectorAll('details.thinking[open]'), function (d) {
+        d.open = false;
+      });
+    } catch (e) {}
   }
 
   function missingToolCalls(messages) {
@@ -2674,6 +2741,7 @@
         renderSlotChips();
         try { syncDrawerRunningMarks(); } catch (e) {}
         setSendStop(false, slot);
+        collapseTurnDetails(fsl);
         try { updateQueueHint(); } catch (e) {}
         try { renderTaskStrip(); } catch (e) {}
         if (!ev.aborted && fsl.queuedPrompts && fsl.queuedPrompts.length) {

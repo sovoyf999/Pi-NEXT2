@@ -5329,3 +5329,13 @@ body.app-hidden *, body.app-hidden *::before, body.app-hidden *::after {
 }
 .msg.user.queued-followup .bubble { opacity: .88; }
 .msg.user.queued-steer .bubble { opacity: .92; }
+
+/* tool cards stay compact when folded; a long run scrolls inside the group */
+.tool:not([open]) .tool-copy { display: none; }
+.tool-group.open .tool-group-body {
+  max-height: min(52vh, 460px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.tool .tool-name { font-family: var(--sans); letter-spacing: 0; font-weight: 600; }
