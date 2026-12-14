@@ -49,3 +49,6 @@
 | 43 | 对照 cccodroid 缺少前台工作状态（work island） | 已加入：agent start/tool start/settled 更新常驻通知“正在干活/正在运行 X/已就绪”，1.5s 节流 | BUILD SUCCESSFUL 50/50 |
 | 44 | 文件页只能看不能删；对应 ccc 0.6.16 文件删除 | 已加入：每行 ⋯ 删除，二次确认，拒绝工作区根目录与符号链接逃逸 | BUILD SUCCESSFUL；APK SHA256 c3e1a211… |
 | 45 | 对照 ccc 0.8.5 缺少可迁移备份 | 已加入：设置→导出备份，ZIP 打包 workspace/sessions/AGENTS/MEMORY/skills/prompts/extensions，排除 Key 与 auth.json，写入 /sdcard/cccodroid | 构建通过；备份路径返回 |
+| 46 | 缺少压缩包浏览/解压（ccc 0.6.11/0.7.9） | 已加入原生 ZIP 模块：列条目、限制 1000 条、解压到工作区，拒绝 `..`/绝对路径/越界，300 MB 上限 | BUILD SUCCESSFUL 50/50 |
+| 47 | 缺少 APK 安装入口（ccc 0.6.13） | 已加入：预览 .apk 显示安装按钮，FileProvider 授权 + 系统安装确认；APK 仍在工作区内 | 构建通过；Manifest 含 dev.pidesktop.files provider |
+| 48 | 缺少 PDF 预览/逐页查看（ccc 0.7.8 PDF 工具） | 已加入：PdfRenderer 逐页渲染、上一页/下一页、无上传；加密 PDF 报错 | APK SHA256 ba91b219… |

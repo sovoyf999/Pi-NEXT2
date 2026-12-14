@@ -7243,9 +7243,143 @@ var slashCache = { at: 0, prompts: [] };
     return EDITABLE_EXT.indexOf(ext) >= 0;
   }
 
+  function openPdfPreview(path, origin) {
+    if (!bridge || !bridge.pdfInfo || !bridge.pdfPage) { toast('PDF 接口未连接'); return; }
+    var info = {};
+    try { info = JSON.parse(bridge.pdfInfo(path) || '{}'); } catch (e) { info = { ok: false, error: e.message }; }
+    if (!info.ok) { toast(info.error || '无法打开 PDF'); return; }
+    S.previewOrigin = origin || (S.mode === 'chat' ? 'chat' : 'files');
+    S.previewPath = path;
+    S.previewData = null;
+    $('previewTitle').textContent = String(path).split('/').pop();
+    $('previewEdit').classList.add('hidden');
+    var body = $('previewBody');
+    body.innerHTML = '';
+    var bar = document.createElement('div');
+    bar.className = 'preview-toolbar pdf-toolbar';
+    var prev = document.createElement('button'); prev.type = 'button'; prev.className = 'chip'; prev.textContent = '‹';
+    var lab = document.createElement('span'); lab.className = 'pdf-page-label';
+    var next = document.createElement('button'); next.type = 'button'; next.className = 'chip'; next.textContent = '›';
+    bar.appendChild(prev); bar.appendChild(lab); bar.appendChild(next);
+    var img = document.createElement('img');
+    img.className = 'pdf-page';
+    img.alt = 'PDF 页面';
+    body.appendChild(bar); body.appendChild(img);
+    var page = 0, pages = Number(info.pages) || 0;
+    function paint() {
+      lab.textContent = (page + 1) + ' / ' + pages;
+      var r = {};
+      try { r = JSON.parse(bridge.pdfPage(path, page, 1500) || '{}'); } catch (e) { r = { ok: false, error: e.message }; }
+      if (!r.ok) { img.removeAttribute('src'); toast(r.error || '页面渲染失败'); return; }
+      img.src = 'data:image/png;base64,' + r.data;
+      pages = Number(r.pages) || pages;
+      page = Number(r.page) || 0;
+      lab.textContent = (page + 1) + ' / ' + pages;
+    }
+    prev.addEventListener('click', function () { if (page > 0) { page--; paint(); } });
+    next.addEventListener('click', function () { if (page + 1 < pages) { page++; paint(); } });
+    paint();
+    $('filePreview').classList.remove('hidden');
+    body.scrollTop = 0;
+  }
+
+  function openArchivePreview(path, origin) {
+    if (!bridge || !bridge.listArchive) { toast('压缩包接口未连接'); return; }
+    var d = {};
+    try { d = JSON.parse(bridge.listArchive(path) || '{}'); } catch (e) { d = { ok: false, error: e.message }; }
+    if (!d.ok) { toast(d.error || '无法读取压缩包'); return; }
+    S.previewOrigin = origin || (S.mode === 'chat' ? 'chat' : 'files');
+    S.previewPath = path;
+    S.previewData = null;
+    S.previewEditing = false;
+    var name = String(path).split('/').pop();
+    $('previewTitle').textContent = name;
+    $('previewEdit').classList.add('hidden');
+    var body = $('previewBody');
+    body.innerHTML = '';
+    var bar = document.createElement('div');
+    bar.className = 'preview-toolbar';
+    var note = document.createElement('span');
+    var entries = d.entries || [];
+    note.textContent = entries.length + ' 个条目 · ZIP';
+    var unzip = document.createElement('button');
+    unzip.type = 'button';
+    unzip.className = 'chip';
+    unzip.textContent = '解压到工作区';
+    unzip.addEventListener('click', function () {
+      var base = name.replace(/\.[^.]+$/, '');
+      piPrompt('解压到目录', 'extracted/' + base).then(function (dest) {
+        if (dest == null) return;
+        var r = {};
+        try { r = JSON.parse(bridge.extractArchive(path, dest) || '{}'); } catch (e) { r = { ok: false, error: e.message }; }
+        if (!r.ok) { toast(r.error || '解压失败'); return; }
+        toast('已解压 ' + (r.files || 0) + ' 个文件到 ' + (r.dir || dest));
+        addNotification('压缩包已解压到 ' + (r.dir || dest));
+      });
+    });
+    bar.appendChild(note); bar.appendChild(unzip);
+    body.appendChild(bar);
+    var list = document.createElement('div');
+    list.className = 'archive-list';
+    entries.slice(0, 600).forEach(function (e) {
+      var row = document.createElement('div');
+      row.className = 'archive-row' + (e.dir ? ' dir' : '');
+      var n = document.createElement('span');
+      n.className = 'archive-name';
+      n.textContent = e.name;
+      var s = document.createElement('span');
+      s.className = 'archive-size';
+      s.textContent = e.dir ? '目录' : fmtSize(e.size);
+      row.appendChild(n); row.appendChild(s);
+      list.appendChild(row);
+    });
+    if (entries.length > 600) {
+      var more = document.createElement('div');
+      more.className = 'preview-note';
+      more.textContent = '还有 ' + (entries.length - 600) + ' 个条目未显示';
+      list.appendChild(more);
+    }
+    body.appendChild(list);
+    $('filePreview').classList.remove('hidden');
+    body.scrollTop = 0;
+  }
+
+  function openApkPreview(path, origin) {
+    S.previewOrigin = origin || (S.mode === 'chat' ? 'chat' : 'files');
+    S.previewPath = path;
+    S.previewData = null;
+    var name = String(path).split('/').pop();
+    $('previewTitle').textContent = name;
+    $('previewEdit').classList.add('hidden');
+    var body = $('previewBody');
+    body.innerHTML = '';
+    var note = document.createElement('div');
+    note.className = 'preview-note';
+    note.textContent = 'Android 安装包。安装前系统会显示应用名称、包名和版本，请确认来源可信。';
+    body.appendChild(note);
+    var btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'chip';
+    btn.textContent = '安装 APK';
+    btn.addEventListener('click', function () {
+      piConfirm('安装「' + name + '」？请确认这个 APK 来自可信来源。', '安装', false).then(function (ok) {
+        if (!ok) return;
+        var r = {};
+        try { r = JSON.parse(bridge.installApk ? bridge.installApk(path) : '{"ok":false,"error":"接口未连接"}'); } catch (e) { r = { ok: false, error: e.message }; }
+        if (!r.ok) toast(r.error || '无法打开安装器');
+      });
+    });
+    body.appendChild(btn);
+    $('filePreview').classList.remove('hidden');
+  }
+
   function openPreview(path, origin) {
     if (!bridge || !bridge.readFile) { toast('文件接口未连接'); return; }
     path = resolveFilePath(path);
+    var lower = String(path).toLowerCase();
+    if (/\.pdf$/.test(lower)) { openPdfPreview(path, origin); return; }
+    if (/\.zip$/.test(lower)) { openArchivePreview(path, origin); return; }
+    if (/\.apk$/.test(lower)) { openApkPreview(path, origin); return; }
     var d;
     try { d = JSON.parse(bridge.readFile(path)); } catch (e) { toast('读取失败'); return; }
     if (!d || !d.ok) { toast((d && d.error) || '读取失败'); return; }
