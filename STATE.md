@@ -4,9 +4,9 @@
 - 分支：`feat/1.1.7-home`（PR #10）
 - 版本：1.1.9 / versionCode 81
 - 最近构建：`/sdcard/cccodroid/PiDesktop-1.1.9.apk`
-  SHA-256 `5bae71190e47b1ade253d8a5e80e5b55f5390258b79bb6d14cef87a4c91bc88b`
+  SHA-256 `fc0a73b82532aed17ae549869b4a348ed97eae168c3c99742ac65131736f5230`
 - 构建源：`/data/user/0/cc.codroid/files/home/workspace/LiquidDock`
 - 门禁：`node tools/verify-governance.mjs`、`tools/verify-permission-unit.mjs`、
   `tools/verify-subagent-unit.mjs`；APK 构建用 `./gradlew :pi-app:assembleRelease`
 - 说明：构建源在 `LiquidDock/`，提交前用 rsync 同步 `pi-app/src/main` 到本仓库。
-- 迭代：LEDGER 已完成 60 轮；BACKLOG 持续更新；STOP 文件不存在。
+- 迭代：LEDGER 已完成 62 轮；BACKLOG 持续更新；STOP 文件不存在。

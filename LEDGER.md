@@ -64,3 +64,5 @@
 | 58 | 工具组一次展开 50+ 行，阅读负担大 | 已加入时间线布局与“更早 N 步”：每组只显示最近 8 步，早期步骤可一键展开；结束自动收起思考与工具组 | UI_CHECK_PASS；BUILD SUCCESSFUL 50/50；APK SHA256 885c7433… |
 | 59 | 新建任务/对话报 motus、Session switch cancelled 等插件错误；发送后再连 API 无提示 | 已过滤插件噪声 toast，超长错误截断；未连接时保留待发消息并在 running 后自动发送；发送 1.2s 后显示“等待模型响应…”；新建对话前确认会停止当前任务 | UI_CHECK_PASS；BUILD SUCCESSFUL |
 | 60 | 排队逻辑看不懂、缺可见列表 | 已加入输入框上方“下一轮自动发送 · N 条”面板，逐条可取消；状态栏显示排队数；本轮结束自动发送并提示 | QUEUE_FOLLOWUP queuePanelRows=1；APK SHA256 5bae7119… |
+| 61 | 排队 UI 太像一张卡片，不像 ccc 的待发条 | 已改为简洁待发条：待发 N 条 · 本轮结束后依次发送；每行立即发送/撤销；全部清除；无卡片边框 | UI_CHECK_PASS queuePanelRows=1 |
+| 62 | 新建对话在未连接/停止中直接请求 new_session，导致 Session switch cancelled 与延迟 | 已修复：未连接时 pendingNew 并提示；停止后等 agent_settled 再发 new_session；延后 700ms；过滤插件噪声 toast | BUILD SUCCESSFUL 50/50；APK SHA256 fc0a73b8… |

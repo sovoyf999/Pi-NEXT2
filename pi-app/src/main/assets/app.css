@@ -5357,3 +5357,31 @@ body.app-hidden *, body.app-hidden *::before, body.app-hidden *::after {
   font-size: 10.5px; padding: 4px 6px; border-radius: 8px;
 }
 .queue-panel-cancel:active { background: color-mix(in srgb, var(--err) 12%, transparent); color: var(--err); }
+
+/* pending queue: a thin status strip, not another card */
+.queue-panel {
+  margin: 0 12px 4px; padding: 0; border: 0; background: transparent;
+  border-radius: 0;
+}
+.queue-panel-head {
+  display: flex; align-items: center; justify-content: space-between;
+  font-size: 10.5px; color: var(--fg3); margin-bottom: 2px;
+}
+.queue-clear {
+  border: 0; background: transparent; color: var(--fg3);
+  font-size: 10.5px; text-decoration: underline; padding: 2px 0;
+}
+.queue-panel-row {
+  display: flex; align-items: center; gap: 8px; padding: 2px 0;
+}
+.queue-panel-text {
+  flex: 1; min-width: 0; font-size: 12px; color: var(--fg2);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.queue-row-acts { flex: none; display: inline-flex; gap: 10px; align-items: center; }
+.queue-now, .queue-undo {
+  border: 0; background: transparent; font-size: 10.5px; padding: 2px 0;
+  text-decoration: underline;
+}
+.queue-now { color: var(--accent); }
+.queue-undo { color: var(--fg3); }

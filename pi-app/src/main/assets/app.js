@@ -1032,8 +1032,9 @@
   function isCodeArtifact(p) { return CODE_ARTIFACT_RE.test(String(p || '')); }
   function deliverableArtifacts(arr) {
     var list = Array.isArray(arr) ? arr : [];
-    var docs = list.filter(function (p) { return !isCodeArtifact(p); });
-    return docs.length ? docs : list;
+    // "产出文件" is for deliverables. Scripts/source stay in the tool details;
+    // a PDF job must never surface md2pdf.py as its product.
+    return list.filter(function (p) { return !isCodeArtifact(p); });
   }
   function toolArtifactPath(name, args) {
     if (!args) return '';
@@ -1145,6 +1146,7 @@
       arr = [];
       try { arr = JSON.parse(localStorage.getItem(artifactKey()) || '[]'); } catch (e) {}
     }
+    arr = deliverableArtifacts(arr);
     box.innerHTML = '';
     var title = document.querySelector('#artifactSheet .sheet-title');
     if (title) title.textContent = arr.length ? ('产出文件 · ' + arr.length) : '产出文件';
@@ -5930,7 +5932,19 @@ var slashCache = { at: 0, prompts: [] };
     box.innerHTML = '';
     var head = document.createElement('div');
     head.className = 'queue-panel-head';
-    head.textContent = '下一轮自动发送 · ' + q.length + ' 条';
+    var title = document.createElement('span');
+    title.textContent = '待发 ' + q.length + ' 条 · 本轮结束后依次发送';
+    var clear = document.createElement('button');
+    clear.type = 'button';
+    clear.className = 'queue-clear';
+    clear.textContent = '全部清除';
+    clear.addEventListener('click', function () {
+      q.length = 0;
+      renderQueuedPrompts();
+      updateQueueHint();
+      toast('已清空排队消息');
+    });
+    head.appendChild(title); head.appendChild(clear);
     box.appendChild(head);
     q.forEach(function (item, idx) {
       var row = document.createElement('div');
@@ -5938,20 +5952,39 @@ var slashCache = { at: 0, prompts: [] };
       var txt = document.createElement('span');
       txt.className = 'queue-panel-text';
       txt.textContent = String(item.text || '图片').replace(/\s+/g, ' ');
-      var cancel = document.createElement('button');
-      cancel.type = 'button';
-      cancel.className = 'queue-panel-cancel';
-      cancel.textContent = '取消';
-      cancel.addEventListener('click', function () {
+      var acts = document.createElement('span');
+      acts.className = 'queue-row-acts';
+      var now = document.createElement('button');
+      now.type = 'button'; now.className = 'queue-now'; now.textContent = '立即发送';
+      now.addEventListener('click', function () { sendQueuedNow(idx); });
+      var undo = document.createElement('button');
+      undo.type = 'button'; undo.className = 'queue-undo'; undo.textContent = '撤销';
+      undo.addEventListener('click', function () {
         q.splice(idx, 1);
         renderQueuedPrompts();
         updateQueueHint();
-        toast('已取消这条排队消息');
+        toast('已撤销这条排队消息');
       });
-      row.appendChild(txt); row.appendChild(cancel);
+      acts.appendChild(now); acts.appendChild(undo);
+      row.appendChild(txt); row.appendChild(acts);
       box.appendChild(row);
     });
     box.classList.remove('hidden');
+  }
+
+  function sendQueuedNow(idx) {
+    var q = (slots[activeSlot] && slots[activeSlot].queuedPrompts) || [];
+    if (idx < 0 || idx >= q.length) return;
+    var item = q.splice(idx, 1)[0];
+    renderQueuedPrompts();
+    updateQueueHint();
+    var extra = { message: item.text || '请看这些图片', images: item.images || [] };
+    if (S.streaming) extra.streamingBehavior = 'steer';
+    sendCmd('prompt', extra, function (r) {
+      if (r && !r.success) addNotice('立即发送失败：' + (r.error || '未连接'));
+    });
+    setStatus('busy', S.streaming ? '已插入当前轮' : '正在发送…');
+    toast(S.streaming ? '已立即插入当前轮' : '已立即发送');
   }
 
   function updateQueueHint() {
@@ -8338,11 +8371,23 @@ var slashCache = { at: 0, prompts: [] };
       }
       try { sendCmd('stop'); } catch (e) {}
       markSlotFresh(activeSlot);
-      setTimeout(function () { try { sendCmdTo(activeSlot, 'new_session'); } catch (e) {} }, 260);
+      setStatus('busy', '正在结束当前任务…');
       toast('已停止当前轮，正在新建会话');
+      var tries = 0;
+      (function waitIdle() {
+        if (slots[activeSlot].streaming && tries++ < 30) { setTimeout(waitIdle, 200); return; }
+        try { sendCmdTo(activeSlot, 'new_session'); } catch (e) {}
+      })();
       return;
     }
-    if (!S.rpcRunning) { startRpc(); return; }
+    if (!S.rpcRunning) {
+      slots[activeSlot].pendingNew = true;
+      ensureSlotStarted(activeSlot);
+      setStatus('busy', '正在准备新会话…');
+      addBootNotice('正在启动 Pi，连接后自动新建会话…');
+      toast('正在启动新会话…');
+      return;
+    }
     clearDraft();
     input.value = '';
     autoGrow();
@@ -9006,7 +9051,7 @@ var slashCache = { at: 0, prompts: [] };
         }
         if (slots[slot].pendingNew) {
           slots[slot].pendingNew = false;
-          setTimeout(function () { try { sendCmdTo(slot, 'new_session', {}, null); } catch (e) {} }, 350);
+          setTimeout(function () { try { sendCmdTo(slot, 'new_session', {}, null); } catch (e) {} }, 700);
         }
       } else if (state === 'exited') {
         S.rpcRunning = false;
