@@ -26,14 +26,14 @@ function runIn(dir) {
 
 // ---- 1. 真实仓库里跑通 ----
 const real = runIn(root);
-chk("real_repo_passes", real.code === 0 && /pi-ask unit gate OK: 13\/13/.test(real.out),
+chk("real_repo_passes", real.code === 0 && /pi-ask unit gate OK: 16\/16/.test(real.out),
   real.out.slice(0, 300));
 
 // ---- 2. 用例数对得上源码里的注释编号 ----
 const src = fs.readFileSync(path.join(here, "verify-ask-unit.mjs"), "utf8");
 const nums = [...src.matchAll(/^\/\/ (\d+)\. /gm)].map((m) => Number(m[1]));
 const maxCase = nums.length ? Math.max(...nums) : 0;
-chk("case_count_matches", /13\/13/.test(real.out) && maxCase === 13, { maxCase });
+chk("case_count_matches", /16\/16/.test(real.out) && maxCase === 16, { maxCase });
 
 // ---- 3. 注入回归 → 必须红 ----
 // 回归一：用户取消被当成同意（返回"好"），门禁必须抓到。

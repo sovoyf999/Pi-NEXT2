@@ -149,7 +149,9 @@ function askedOf(title) {
   const ctx = { ui: { async input() { return undefined; } } };
   const r = await tool.execute("id5", { question: "继续吗？", options: [{ label: "是" }] },
     undefined, undefined, ctx);
-  assert.match(r.content[0].text, /没有回答/);
+  // 取消和超时现在能区分：快速返回按「不回答」，撑满超时才说超时。
+  assert.match(r.content[0].text, /不回答|超时/);
+  assert.equal(r.details.noAnswer, true);
   assert.equal(r.isError, undefined);
   passed++;
 }
@@ -161,7 +163,8 @@ function askedOf(title) {
   const ctx = { ui: { async input() { return JSON.stringify({ answers: [{ selected: [], free: "" }] }); } } };
   const r = await tool.execute("id6", { question: "名字？", options: [{ label: "A" }] },
     undefined, undefined, ctx);
-  assert.match(r.content[0].text, /没有选择任何选项/);
+  assert.match(r.content[0].text, /空答案/);
+  assert.equal(r.details.empty, true);
   passed++;
 }
 
@@ -222,6 +225,46 @@ function askedOf(title) {
   assert.equal(formatAnswer(null, []), "");
   assert.equal(formatAnswer({ answers: [] }, []), "");
   assert.equal(formatAnswer({ answers: [{ selected: [] }] }, [{}]), "");
+  passed++;
+}
+
+// 14. 多选别名：模型写 multiSelect / multi 也要认成多选
+{
+  const qs = normalizeQuestions({
+    questions: [
+      { question: "A", options: [{ label: "x" }], multiSelect: true },
+      { question: "B", options: [{ label: "y" }], multi: true },
+      { question: "C", options: [{ label: "z" }] },
+    ],
+  });
+  assert.equal(qs[0].multiple, true, "multiSelect 别名要认");
+  assert.equal(qs[1].multiple, true, "multi 别名要认");
+  assert.equal(qs[2].multiple, false, "没写就是单选");
+  passed++;
+}
+
+// 15. 多选答案：多个选项要全部回传给模型（不能只留最后一个）
+{
+  stripEnv();
+  const [tool] = load();
+  const ctx = { ui: { async input() {
+    return JSON.stringify({ answers: [{ selected: ["甲", "乙", "丙"], free: "" }] });
+  } } };
+  const r = await tool.execute("id10", {
+    question: "选几个", multiple: true,
+    options: [{ label: "甲" }, { label: "乙" }, { label: "丙" }],
+  }, undefined, undefined, ctx);
+  assert.equal(r.content[0].text, "甲、乙、丙");
+  passed++;
+}
+
+// 16. 工具描述必须明确写出支持多选（模型靠这段判断能力，写漏了它会说「不支持」）
+{
+  stripEnv();
+  const [tool] = load();
+  assert.match(tool.description, /multi-select|multiple/i, "描述里要提到多选");
+  const all = tool.promptGuidelines.join("\n");
+  assert.match(all, /multiple:\s*true/i, "指引里要写清 multiple: true 怎么用");
   passed++;
 }
 
