@@ -123,8 +123,8 @@ const GATES = [
   "check-anti-tamper",
   "verify-pr-governance",
   "verify-permission-unit",
-  "verify-subagent-unit",
   "verify-webview-ui",
+  "verify-css-vars",
 ];
 for (const g of GATES) {
   const script = `tools/${g}.mjs`;

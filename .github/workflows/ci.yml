@@ -53,6 +53,11 @@ jobs:
         # runner 上有 chromium（ubuntu-latest 预装 google-chrome）；没有时门禁自己 SKIP。
         run: node tools/verify-webview-ui.mjs
 
+      - name: CSS computed-style gate
+        # app.css 里的变量被 body.light / body.dark / #dock 反复覆盖，
+        # 结构重排可能改了层叠顺序却通过语法检查。真浏览器算一遍 stylesheet。
+        run: node tools/verify-css-vars.mjs
+
       - name: Gate self-tests (门禁自测)
         # 门禁脚本自己也要有测试：一个悄悄失效的门禁比没有门禁更危险。
         run: |
@@ -62,6 +67,7 @@ jobs:
           node tools/check-anti-tamper.test.mjs
           node tools/verify-pr-governance.test.mjs
           node tools/verify-webview-ui.test.mjs
+          node tools/verify-css-vars.test.mjs
 
       - name: JNI C syntax check
         run: |

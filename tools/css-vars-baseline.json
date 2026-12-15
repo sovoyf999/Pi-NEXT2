@@ -1,0 +1,93 @@
+{
+  "themes": {
+    "dark": {
+      "html": {
+        "--bg": "#1f1e1d",
+        "--accent": "#d97757",
+        "--sans": "\"MiSans\", \"Mi Sans\", \"Pi Sans\", \"Pi Hei\", system-ui, sans-serif",
+        "--glass-light": "linear-gradient(140deg, rgba(255,255,255,.66), rgba(255,255,255,.38))",
+        "--ease-ios": "cubic-bezier(.22, 1, .36, 1)"
+      },
+      "body": {
+        "--bg": "#0e0f11",
+        "--fg": "#f1f2f4",
+        "--accent": "#4c8dff",
+        "--sans": "\"MiSans\", \"Mi Sans\", \"Pi Sans\", \"Pi Hei\", system-ui, sans-serif",
+        "--chat-font": "15px",
+        "--dur-2": "220ms",
+        "background-color": "rgba(0, 0, 0, 0)",
+        "color": "rgb(241, 242, 244)"
+      },
+      "#dock": {
+        "--dock-w": "min(71.5vw, 302px)",
+        "--dock-h": "calc(min(71.5vw, 302px) / 4.58)",
+        "--dock-ico": "calc(0.34 * calc(min(71.5vw, 302px) / 4.58))",
+        "--slot-w": "calc((min(71.5vw, 302px) - 0.43 * calc(min(71.5vw, 302px) / 4.58)) / 4)",
+        "width": "auto",
+        "height": "auto"
+      },
+      "#topbar": {
+        "background-color": "rgba(250, 250, 252, 0.96)",
+        "border-radius": "0px"
+      },
+      "#composer": {
+        "background-color": "rgba(250, 250, 252, 0.94)",
+        "border-radius": "22px"
+      },
+      "#sendBtn": {
+        "background-color": "rgb(236, 236, 238)",
+        "color": "rgb(123, 126, 132)",
+        "border-radius": "50%"
+      },
+      ".mi-card": {
+        "background-color": "rgba(38, 40, 46, 0.62)",
+        "border-radius": "24px"
+      }
+    },
+    "light": {
+      "html": {
+        "--bg": "#1f1e1d",
+        "--accent": "#d97757",
+        "--sans": "\"MiSans\", \"Mi Sans\", \"Pi Sans\", \"Pi Hei\", system-ui, sans-serif",
+        "--glass-light": "linear-gradient(140deg, rgba(255,255,255,.66), rgba(255,255,255,.38))",
+        "--ease-ios": "cubic-bezier(.22, 1, .36, 1)"
+      },
+      "body": {
+        "--bg": "#f2f3f5",
+        "--fg": "#17181a",
+        "--accent": "#3482ff",
+        "--sans": "\"MiSans\", \"Mi Sans\", \"Pi Sans\", \"Pi Hei\", system-ui, sans-serif",
+        "--chat-font": "15px",
+        "--dur-2": "220ms",
+        "background-color": "rgba(0, 0, 0, 0)",
+        "color": "rgb(23, 24, 26)"
+      },
+      "#dock": {
+        "--dock-w": "min(71.5vw, 302px)",
+        "--dock-h": "calc(min(71.5vw, 302px) / 4.58)",
+        "--dock-ico": "calc(0.34 * calc(min(71.5vw, 302px) / 4.58))",
+        "--slot-w": "calc((min(71.5vw, 302px) - 0.43 * calc(min(71.5vw, 302px) / 4.58)) / 4)",
+        "width": "auto",
+        "height": "auto"
+      },
+      "#topbar": {
+        "background-color": "rgba(250, 250, 252, 0.96)",
+        "border-radius": "0px"
+      },
+      "#composer": {
+        "background-color": "rgba(250, 250, 252, 0.94)",
+        "border-radius": "22px"
+      },
+      "#sendBtn": {
+        "background-color": "rgb(236, 236, 238)",
+        "color": "rgb(107, 111, 117)",
+        "border-radius": "50%"
+      },
+      ".mi-card": {
+        "background-color": "rgba(255, 255, 255, 0.7)",
+        "border-radius": "24px"
+      }
+    }
+  },
+  "ready": true
+}

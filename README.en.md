@@ -354,14 +354,16 @@ node tools/verify-governance.mjs          # static governance gate
 node tools/check-anti-tamper.mjs          # anti-tamper / core freeze
 node tools/verify-pr-governance.mjs       # PR lifecycle (remote parts skipped without PR context)
 node tools/verify-webview-ui.mjs          # actually runs the page: headless chromium + fake bridge
+node tools/verify-css-vars.mjs           # CSS computed-style snapshot against theme/layout drift
 
-# Gate self-tests: prove the six above actually fail when they should
+# Gate self-tests: prove the seven above actually fail when they should
 node tools/verify-governance.test.mjs
 node tools/check-anti-tamper.test.mjs
 node tools/verify-pr-governance.test.mjs
 node tools/verify-permission-unit.test.mjs
 node tools/verify-subagent-unit.test.mjs
 node tools/verify-webview-ui.test.mjs
+node tools/verify-css-vars.test.mjs
 ```
 
 ### What `tools/verify-governance.mjs` checks (7 groups)
@@ -422,6 +424,13 @@ line, so they are not checks that only ever print "OK".
   and fail on device — exactly the migration direction we most need to catch), and it asserts that
   things rendered, not merely that nothing threw (a script that silently returns early would
   otherwise pass). Prints SKIP and exits 0 where chromium is not installed.
+- **`tools/verify-css-vars.mjs`** — app.css defines 106 global custom properties, and the same
+  property gets overwritten later by `body.light`, `body.dark`, `#dock` and friends. Text checks
+  cannot tell which value actually wins. This gate runs the page in headless chromium, samples
+  `getComputedStyle` on key elements in both light and dark themes, and diffs against
+  `tools/css-vars-baseline.json`. Any CSS restructuring, `:root` merge, or token change must keep
+  the snapshot stable, so a theme cannot silently change color while all syntax checks pass.
+  Prints SKIP and exits 0 where chromium is not installed.
 
 ### CI
 

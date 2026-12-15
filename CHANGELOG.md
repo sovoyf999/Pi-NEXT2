@@ -172,6 +172,24 @@ CORS 挡掉、6 个必需元素在、7 个 Java 侧回调在、`bridge` 真的�
 找出既不在本地定义、又没带 `bridge.` 前缀的调用，注释行不算。全仓命中 `copyText` 一处，
 另一个候选 `listSessions` 只在注释里，零误报。
 
+### 新增：CSS 计算样式快照门禁
+
+`app.css` 有 5997 行、767 个 `!important`，同一个变量会被 `body.light`、`body.dark`、
+`#dock` 等规则反复覆盖——`--accent` 最初是暖橙 `#d97757`，最终生效的是蓝色 `#4c8dff`；
+`--bg` 在三个不同块里被改成浅色。仅靠文本检查无法知道最终生效值，把 5 个 `:root`
+合并到文件头很容易改变层叠顺序，让主题悄悄变色。
+
+`tools/verify-css-vars.mjs` 用 headless chromium 真跑页面，在 dark / light 两套主题下
+采样 `html` / `body` / `#dock` 等元素的 `getComputedStyle`，与
+`tools/css-vars-baseline.json` 逐项比对。同时采样根初始值（`html`）与主题覆盖值（`body`），
+改任何一处都会红；配套 4 项自测覆盖「改 body 变量」「改 :root 变量」「恢复后通过」。
+没有 chromium 时打印 SKIP 并返回 0。
+
+本次 CSS 整理：5 处 `:root` 合并为 3 处，typography / glass / motion / safe-area 分组，
+删掉两处纯重复的 `:root, body.light, body.dark` 与 `:root, body`（easing）。保留的
+`:root, body`（duration tokens）与 `:root { --accent-text }` 必须留在原处——它们的
+`body` 选择器参与层叠，移到头部会改变生效值。
+
 ### 修复：防篡改门禁对「清单没跟上」报警
 
 `main` 上曾出现 PR 全绿、合进去却变红：改了受保护文件却没重跑

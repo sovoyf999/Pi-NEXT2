@@ -36,9 +36,17 @@
   --err-bg: #311d1a;
   --err-line: #6b3229;
   --radius: 14px;
+  /* Typography */
   --mono: "Pi Mono", ui-monospace, "Droid Sans Mono", "Noto Sans Mono CJK SC", monospace;
   --sans: "MiSans", "Mi Sans", "Pi Sans", "Pi Hei", system-ui, sans-serif;
   --serif: "Pi Serif", "Pi Song", "Pi Hei", Georgia, serif;
+  /* Glass */
+  --glass-light: linear-gradient(140deg, rgba(255,255,255,.66), rgba(255,255,255,.38));
+  --glass-dark: linear-gradient(140deg, rgba(64,66,74,.58), rgba(28,29,34,.46));
+  /* Motion */
+  --ease-ios: cubic-bezier(.22, 1, .36, 1);
+  --ease-ios-in: cubic-bezier(.4, 0, 1, 1);
+  /* Safe area */
   --safe-t: env(safe-area-inset-top, 0px);
   --safe-b: env(safe-area-inset-bottom, 0px);
   color-scheme: dark;
@@ -853,12 +861,6 @@ body.dark .ms-mini { background: #2c2c2e; color: #0a84ff; }
 /* ════════════════════════════════════════════════════════════════
    Miuix / HyperOS + Liquid Glass — final visual layer
    ════════════════════════════════════════════════════════════════ */
-
-:root, body.light, body.dark {
-  --sans: "MiSans", "Mi Sans", "Pi Sans", "Pi Hei", system-ui, sans-serif;
-  --glass-light: linear-gradient(140deg, rgba(255,255,255,.66), rgba(255,255,255,.38));
-  --glass-dark: linear-gradient(140deg, rgba(64,66,74,.58), rgba(28,29,34,.46));
-}
 
 /* Soft aurora backdrop: gives the glass something to refract. */
 #ambient { position: fixed; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; }
@@ -2815,6 +2817,8 @@ body.native-shell #bookmarkList { padding-bottom: 180px !important; }
    impeccable animate (motion thesis), taste-skill (quiet micro-motion),
    math-curve-loaders (rose curve loader).
    ============================================================ */
+/* Motion tokens stay here (rather than in the head :root) on purpose:
+   the late `body` selector wins over earlier declarations. */
 :root, body {
   --ease-out: cubic-bezier(.16, 1, .3, 1);
   --ease-soft: cubic-bezier(.22, .8, .24, 1);
@@ -3314,10 +3318,6 @@ body.native-shell #composerWrap { padding-bottom: 6px !important; }
    ============================================================ */
 
 /* Shared iOS spring easings. */
-:root, body {
-  --ease-ios: cubic-bezier(.22, 1, .36, 1);
-  --ease-ios-in: cubic-bezier(.4, 0, 1, 1);
-}
 
 /* ---------- 1. Settings: real glass think-strength chips ---------- */
 #miuixSettingsRoot .ms-think-grid button {

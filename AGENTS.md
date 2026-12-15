@@ -35,12 +35,14 @@ node tools/verify-governance.mjs
 node tools/check-anti-tamper.mjs
 node tools/verify-pr-governance.mjs
 node tools/verify-webview-ui.mjs
+node tools/verify-css-vars.mjs
 node tools/verify-governance.test.mjs
 node tools/check-anti-tamper.test.mjs
 node tools/verify-pr-governance.test.mjs
 node tools/verify-permission-unit.test.mjs
 node tools/verify-subagent-unit.test.mjs
 node tools/verify-webview-ui.test.mjs
+node tools/verify-css-vars.test.mjs
 gcc -fsyntax-only -Wall -Wextra \
   -I"$JAVA_HOME/include" -I"$JAVA_HOME/include/linux" pi-app/src/main/jni/pty.c
 ```

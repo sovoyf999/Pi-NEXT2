@@ -312,14 +312,16 @@ node tools/verify-governance.mjs          # 静态治理门禁
 node tools/check-anti-tamper.mjs          # 防篡改 / 核心冻结
 node tools/verify-pr-governance.mjs       # PR 生命周期（需 PR 上下文，本地跳过远端部分）
 node tools/verify-webview-ui.mjs          # 真跑页面：headless chromium + 假 bridge
+node tools/verify-css-vars.mjs           # CSS 计算样式快照：主题/变量重排回归
 
-# 门禁自测：证明上面六个在失效时真的会红，而不是永远打印 OK
+# 门禁自测：证明上面七个在失效时真的会红，而不是永远打印 OK
 node tools/verify-governance.test.mjs
 node tools/check-anti-tamper.test.mjs
 node tools/verify-pr-governance.test.mjs
 node tools/verify-permission-unit.test.mjs
 node tools/verify-subagent-unit.test.mjs
 node tools/verify-webview-ui.test.mjs
+node tools/verify-css-vars.test.mjs
 ```
 
 ### `tools/verify-governance.mjs` 检查的 7 组
@@ -368,6 +370,11 @@ node tools/verify-webview-ui.test.mjs
   `setAllowFileAccessFromFileURLs` 默认 false，开了这个 flag 会让 ES module 在本地跑通、
   在真机上炸，正好骗过 TS 迁移最危险的那个方向）；断言「渲染出了东西」而不只是「没报错」
   （只断言没报错的话，脚本静默提前 return 也能过）。本机没装 chromium 时打印 SKIP 并返回 0。
+- **`tools/verify-css-vars.mjs`** —— app.css 里有 106 个全局变量，且同一个变量会在
+  `body.light` / `body.dark` / `#dock` 等处反复覆盖；光看文本无法知道最终生效值。这一道
+  用 headless chromium 真跑页面，在 light/dark 两套主题下采样关键元素的 `getComputedStyle`，
+  与 `tools/css-vars-baseline.json` 逐项比对。改 CSS 结构、合并 `:root`、调变量都必须先让
+  快照一致，防止「语法过了但主题悄悄换了色」。本机没装 chromium 时打印 SKIP 并返回 0。
 
 ### CI
 

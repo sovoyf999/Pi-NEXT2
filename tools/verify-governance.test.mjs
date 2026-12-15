@@ -50,6 +50,7 @@ function makeRepo() {
     "tools/verify-permission-unit.mjs": "// p\n",
     "tools/verify-subagent-unit.mjs": "// s\n",
     "tools/verify-webview-ui.mjs": "// wu\n",
+    "tools/verify-css-vars.mjs": "// cv\n",
     // 每个治理脚本都要有配套自测，主门禁会机械校验这一点。
     "tools/check-anti-tamper.mjs": "// at\n",
     "tools/verify-pr-governance.mjs": "// prg\n",
@@ -59,6 +60,7 @@ function makeRepo() {
     "tools/verify-permission-unit.test.mjs": "// pt\n",
     "tools/verify-subagent-unit.test.mjs": "// st\n",
     "tools/verify-webview-ui.test.mjs": "// wut\n",
+    "tools/verify-css-vars.test.mjs": "// cvt\n",
     ".github/workflows/ci.yml":
       "permissions:\n  contents: read\njobs:\n  v:\n    timeout-minutes: 5\n    steps:\n"
       + "      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7\n"
@@ -71,6 +73,7 @@ function makeRepo() {
       + "      - run: node tools/verify-permission-unit.test.mjs\n"
       + "      - run: node tools/verify-subagent-unit.test.mjs\n"
       + "      - run: node tools/verify-webview-ui.test.mjs\n"
+      + "      - run: node tools/verify-css-vars.test.mjs\n"
       // 新增脚本必须进语法清单，否则没人检查；主门禁机械比对这两处。
       + "      - run: node --check pi-app/src/main/assets/app.js\n"
       + "      - run: node --check pi-app/src/main/assets/pi-permission.js\n",
@@ -79,12 +82,12 @@ function makeRepo() {
     "README.md": "架构：约 0.0k 行 JS（1 个 @JavascriptInterface 方法）\n"
       + "门禁：`tools/verify-permission-unit.mjs` `tools/verify-subagent-unit.mjs`\n"
       + "`tools/check-anti-tamper.mjs` `tools/verify-pr-governance.mjs` `tools/verify-governance.mjs`\n"
-      + "`tools/verify-webview-ui.mjs`\n"
+      + "`tools/verify-webview-ui.mjs` `tools/verify-css-vars.mjs`\n"
       + "工作流：`ci.yml` `codeql.yml` `scorecard.yml`\n",
     "README.en.md": "Architecture: ~0.0k lines JS (1 @JavascriptInterface methods)\n"
       + "Gates: `tools/verify-permission-unit.mjs` `tools/verify-subagent-unit.mjs`\n"
       + "`tools/check-anti-tamper.mjs` `tools/verify-pr-governance.mjs` `tools/verify-governance.mjs`\n"
-      + "`tools/verify-webview-ui.mjs`\n"
+      + "`tools/verify-webview-ui.mjs` `tools/verify-css-vars.mjs`\n"
       + "Workflows: `ci.yml` `codeql.yml` `scorecard.yml`\n",
     ".github/workflows/codeql.yml": "permissions:\n  contents: read\njobs:\n  a:\n    timeout-minutes: 5\n    steps:\n      - run: echo hi\n",
     ".github/workflows/scorecard.yml": "permissions:\n  contents: read\njobs:\n  a:\n    timeout-minutes: 5\n    steps:\n      - run: echo hi\n",
