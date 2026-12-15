@@ -1,6 +1,17 @@
 "use strict";
 (() => {
   // tools/ts/protocol.ts
+  function encodeCommand(command) {
+    return JSON.stringify(command);
+  }
+  function decodeRecord(text) {
+    try {
+      const record = JSON.parse(text);
+      return record && typeof record.type === "string" ? record : null;
+    } catch {
+      return null;
+    }
+  }
   function splitRecords(buffer) {
     const records = [];
     let start = 0;
@@ -144,6 +155,6 @@
 
   // tools/ts/index.ts
   if (typeof window !== "undefined") {
-    window.piProtocol = { RpcClient, initialState, reduce, splitRecords };
+    window.piProtocol = { RpcClient, initialState, reduce, splitRecords, encodeCommand, decodeRecord };
   }
 })();

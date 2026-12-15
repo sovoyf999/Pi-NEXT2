@@ -13,7 +13,7 @@ const root = path.resolve(here, "..");
 // 把测试文件和 TS 源一起打成 CJS，再用 node 跑。
 const testEntry = path.join(os.tmpdir(), `pi-protocol-test-${process.pid}.mjs`);
 const testSource = `
-import { splitRecords } from ${JSON.stringify(path.join(here, "ts/protocol.ts"))};
+import { splitRecords, encodeCommand, decodeRecord } from ${JSON.stringify(path.join(here, "ts/protocol.ts"))};
 import { RpcClient } from ${JSON.stringify(path.join(here, "ts/rpc-client.ts"))};
 import { initialState, reduce } from ${JSON.stringify(path.join(here, "ts/message-reducer.ts"))};
 
@@ -32,6 +32,13 @@ eq("split_crlf", splitRecords('{"a":1}\\r\\n'), { records: ['{"a":1}'], rest: ""
 eq("split_partial", splitRecords('{"a":1}\\n{"b":'), { records: ['{"a":1}'], rest: '{"b":' });
 // U+2028 在 JSON 字符串里合法，不是记录边界
 eq("split_u2028", splitRecords('{"t":"a\\u2028b"}\\n').records.length, 1);
+
+// ---- 命令编码 / 记录解码 ----
+eq("encode_command", JSON.parse(encodeCommand({ id: "r1", type: "prompt", message: "hi" })), { id: "r1", type: "prompt", message: "hi" });
+eq("decode_response", decodeRecord('{"type":"response","command":"get_state","success":true}').type, "response");
+eq("decode_event", decodeRecord('{"type":"agent_start"}').type, "agent_start");
+ok("decode_bad_json", decodeRecord("{oops") === null);
+ok("decode_no_type", decodeRecord('{"foo":1}') === null);
 
 // ---- RPC 客户端 ----
 const sent = [];

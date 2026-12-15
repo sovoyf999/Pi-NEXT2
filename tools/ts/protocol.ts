@@ -143,6 +143,21 @@ export interface GetStateCommand {
 
 export type RpcCommand = PromptCommand | GetStateCommand | { id?: string; type: string; [k: string]: unknown };
 
+/** 把命令序列化成 Pi RPC 的一行 JSON。WebView 侧唯一的命令出路口。 */
+export function encodeCommand(command: RpcCommand): string {
+  return JSON.stringify(command);
+}
+
+/** 解析 Java 侧经 base64 传来的单条 RPC 记录。坏记录返回 null，由调用方提示。 */
+export function decodeRecord(text: string): RpcResponse | import("./protocol").SessionEvent | null {
+  try {
+    const record = JSON.parse(text) as RpcResponse | import("./protocol").SessionEvent;
+    return record && typeof record.type === "string" ? record : null;
+  } catch {
+    return null;
+  }
+}
+
 // ---- JSONL 分帧（rpc.md / json.md）----
 // 只按 LF 切记录；U+2028/U+2029 在 JSON 字符串里合法，不是记录边界。
 export function splitRecords(buffer: string): { records: string[]; rest: string } {

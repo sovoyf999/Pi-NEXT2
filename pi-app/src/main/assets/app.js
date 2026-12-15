@@ -1527,8 +1527,9 @@
   // ---------------- rpc commands ----------------
   function rpcSendTo(slot, obj) {
     try {
-      if (bridge && bridge.rpcSendTo) bridge.rpcSendTo(slot, JSON.stringify(obj));
-      else if (slot === 0 && bridge && bridge.rpcSend) bridge.rpcSend(JSON.stringify(obj));
+      var line = window.piProtocol.encodeCommand(obj);
+      if (bridge && bridge.rpcSendTo) bridge.rpcSendTo(slot, line);
+      else if (slot === 0 && bridge && bridge.rpcSend) bridge.rpcSend(line);
     } catch (e) {}
   }
 
@@ -11835,8 +11836,8 @@ var slashCache = { at: 0, prompts: [], skills: [] };
     slot = clampSlot(slot);
     var text;
     try { text = b64decodeUtf8(b64); } catch (e) { return; }
-    var rec;
-    try { rec = JSON.parse(text); } catch (e) {
+    var rec = window.piProtocol.decodeRecord(text);
+    if (!rec) {
       withSlotContext(slot, function () { addNotice('无法解析 Pi 输出：' + text.slice(0, 120)); });
       return;
     }
@@ -11856,10 +11857,8 @@ var slashCache = { at: 0, prompts: [], skills: [] };
         if (!b) continue;
         var text;
         try { text = b64decodeUtf8(b); } catch (e) { continue; }
-        var rec;
-        try {
-          rec = JSON.parse(text);
-        } catch (e) {
+        var rec = window.piProtocol.decodeRecord(text);
+        if (!rec) {
           try { addNotice('无法解析 Pi 输出：' + String(text).slice(0, 120)); } catch (e2) {}
           continue;
         }

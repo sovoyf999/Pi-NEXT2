@@ -34,6 +34,21 @@ for (const f of ["protocol.ts", "rpc-client.ts", "message-reducer.ts", "index.ts
   if (!fs.existsSync(path.join(TS_DIR, f))) problems.push(`缺少 tools/ts/${f}`);
 }
 
+// app.js 的 RPC 出/入口必须走协议层。裸 JSON.stringify/parse 会让分帧和错误
+// 处理另起一套，TS 层的 single source of truth 就名存实亡。
+const APP_JS = path.join(root, "pi-app/src/main/assets/app.js");
+if (fs.existsSync(APP_JS)) {
+  const app = fs.readFileSync(APP_JS, "utf8");
+  if (!/window\.piProtocol\.encodeCommand\(/.test(app)) problems.push("app.js 没有调用 piProtocol.encodeCommand");
+  if (!/window\.piProtocol\.decodeRecord\(/.test(app)) problems.push("app.js 没有调用 piProtocol.decodeRecord");
+  const sendFn = (app.match(/function rpcSendTo\(slot, obj\)\s*\{[\s\S]*?\n  \}/) || [""])[0];
+  if (sendFn && /JSON\.stringify\(/.test(sendFn)) problems.push("rpcSendTo 里仍有裸 JSON.stringify");
+  for (const name of ["piSlotRpc", "piSlotRpcMany"]) {
+    const fn = (app.match(new RegExp(`window\\.${name}\\s*=\\s*function[\\s\\S]*?\\n  \\};`)) || [""])[0];
+    if (fn && /JSON\.parse\(/.test(fn)) problems.push(`${name} 里仍有裸 JSON.parse`);
+  }
+}
+
 if (problems.length) {
   console.error("PROTOCOL: FAIL");
   for (const p of problems) console.error("  x " + p);

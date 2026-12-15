@@ -203,6 +203,11 @@ CORS 挡掉、6 个必需元素在、7 个 Java 侧回调在、`bridge` 真的�
   `window.piProtocol`）与 17 项单测；CI 里 `tsc` 严格检查 + 重新打包 diff（防忘打包）。
 - 仓库建 `package.json`（esbuild + typescript），锁文件提交、`node_modules/` 进 gitignore。
 
+接着把协议层接到 app.js 的 RPC 边界：`encodeCommand` 是命令 JSON 的唯一出路口，
+`decodeRecord` 是 Java 侧.base64 记录的唯一入路口（坏记录返回 null，由调用方提示），
+删除了原来的裸 `JSON.stringify`/`JSON.parse` 兜底——协议层是构建产物，缺失属于构建错误，
+不该静默走另一套实现。`verify-protocol` 门禁加静态断言防止这两处回退，单测补到 22 项。
+
 ### 重构：桥接契约抽成顶层 WebBridge
 
 `MainActivity` 里的 `Bridge` 内部类有 4419 行、140 个 `@JavascriptInterface` 方法，
