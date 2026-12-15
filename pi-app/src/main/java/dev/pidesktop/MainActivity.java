@@ -3972,7 +3972,7 @@ public class MainActivity extends ComponentActivity implements PiService.Listene
                     return fileError("JSON 格式错误");
                 }
                 File f = mcpConfigFile();
-                Map<String, Object> root = readMapFile(f);
+                Map<String, Object> root = readMapFileStrict(f);
                 Object servers = root.get("mcpServers");
                 Map<String, Object> sm = servers instanceof Map
                         ? castMap(servers) : new LinkedHashMap<String, Object>();
@@ -4001,7 +4001,7 @@ public class MainActivity extends ComponentActivity implements PiService.Listene
                     return fileError("JSON 格式错误");
                 }
                 File f = mcpConfigFile();
-                Map<String, Object> root = readMapFile(f);
+                Map<String, Object> root = readMapFileStrict(f);
                 Object servers = root.get("mcpServers");
                 if (!(servers instanceof Map)) return fileError("还没有配置服务器");
                 Map<String, Object> sm = castMap(servers);
@@ -4332,7 +4332,7 @@ public class MainActivity extends ComponentActivity implements PiService.Listene
                     return fileError("JSON 格式错误");
                 }
                 File f = settingsFile();
-                Map<String, Object> root = readMapFile(f);
+                Map<String, Object> root = readMapFileStrict(f);
 
                 Object comp = root.get("compaction");
                 Map<String, Object> cm = comp instanceof Map

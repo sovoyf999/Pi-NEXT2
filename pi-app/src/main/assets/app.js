@@ -8512,6 +8512,12 @@ var slashCache = { at: 0, prompts: [], skills: [] };
   function openUpdate() {
     showSheetLayer($('updateSheet'), $('updateScrim'));
     renderUpdateInfo();
+    // 重新打开时把上次残留的按钮状态理顺：没在下载就别再显示「下载中…」，
+    // 没在检查就别再显示「检查中…」，否则关一次再开就点不动了。
+    var cbtn = $('updCheck');
+    if (cbtn && !updState.checking) { cbtn.disabled = false; cbtn.textContent = '检查更新'; }
+    var dbtn = $('updDownload');
+    if (dbtn && !updState.downloading) { dbtn.disabled = false; dbtn.textContent = '下载并安装'; }
     if (updState.result) applyUpdateResult(updState.result, true);
   }
   function closeUpdate() { hideSheetLayer($('updateSheet'), $('updateScrim')); }
@@ -8611,6 +8617,8 @@ var slashCache = { at: 0, prompts: [], skills: [] };
     clearTimeout(updState.checkTimer);
     updState.checkTimer = 0;
     updState.checking = false;
+    // 看门狗也会走到这里，顺手把 silent 复位，别让一次静默检查影响下一次手动检查
+    updState.silent = false;
     if (btn) { btn.disabled = false; btn.textContent = '检查更新'; }
     if (!r || typeof r !== 'object') r = { ok: false, detail: '返回格式错误' };
     updState.result = r;
