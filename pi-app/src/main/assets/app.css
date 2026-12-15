@@ -4383,7 +4383,6 @@ body.native-shell #composerWrap::after { display: none !important; }
 
 /* keyboard open: the floating composer sits right on the IME, no big gap */
 body.kbd-open.native-shell #composerWrap { bottom: 6px !important; }
-body.kbd-open.native-shell #chatScroll { padding-bottom: 100px; }
 
 /* tool-approval chip + status row: glass instead of a flat pill */
 #statusLine .access-chip, .access-chip {
@@ -4430,7 +4429,12 @@ body.dark.native-shell #statusLine {
 
 /* keep the last message's action row above the floating composer */
 body.native-shell #chatScroll { padding-bottom: 250px; }
-body.kbd-open.native-shell #chatScroll { padding-bottom: 130px; }
+/* 键盘弹起时 composer 贴在 IME 上（bottom: 6px），高度不变。之前这里写死 130px，
+   比 composer 实际高度还小，于是卡片的按钮被压在 composer 底下。改成跟着
+   --chat-pad（由 composer 高度 + 键盘偏移实时算出来）走。 */
+body.kbd-open.native-shell #chatScroll {
+  padding-bottom: calc(var(--chat-pad, 220px) + 12px) !important;
+}
 #drawer .dw-bottom { padding-bottom: calc(16px + var(--safe-b)) !important; }
 #drawer .dw-path { min-height: 18px; }
 
@@ -5066,6 +5070,13 @@ body.no-motion *, body.no-motion *::before, body.no-motion *::after {
   right: 14px;
   bottom: calc(var(--chat-pad, 220px) - 18px);
   justify-content: center;
+  transition: bottom .18s var(--ease-ios), opacity .18s var(--ease-ios);
+}
+/* 键盘弹起时 --chat-pad 会跟着变小，按钮就落到卡片按钮那一行上压住它们。
+   这里统一抬到卡片上沿之上，并缩小一点让位。 */
+body.kbd-open #jumpBottom {
+  bottom: calc(var(--chat-pad, 220px) + 8px);
+  width: 34px; height: 34px; font-size: 16px;
 }
 .thinking { position: relative; }
 .think-jump {

@@ -138,6 +138,36 @@ need(/type: 'extension_ui_response', id: card\.id, value: JSON\.stringify\(\{ an
   `${APP}: 提交时没有把 answers 回填给 Pi（卡片会永远停着）`);
 need(/cancelled: true/.test(app), `${APP}: 跳过时没有回 cancelled`);
 
+// 8. 键盘弹起时卡片不能被 composer 压住。
+//    这处的失败形态很具体：卡片渲染正确、按钮也在，只是被浮在上面的输入框
+//    盖住了 —— 用户看到的是「按钮点不到」，控制台一片干净。
+const CSS = "pi-app/src/main/assets/app.css";
+const css = read(CSS);
+need(css !== "", `缺少 ${CSS}`);
+// 键盘打开时聊天区的下留白必须跟着 composer 的实际高度走，不能写死小数值。
+{
+  const kbdRule = (css.match(/body\.kbd-open\.native-shell #chatScroll\s*\{[^}]*\}/) || [""])[0];
+  need(kbdRule !== "", `${CSS}: 缺少 body.kbd-open.native-shell #chatScroll 规则`);
+  if (kbdRule) {
+    const pad = (kbdRule.match(/padding-bottom:\s*([^;]+);/) || [])[1] || "";
+    need(/--chat-pad/.test(pad),
+      `${CSS}: 键盘打开时 #chatScroll 的 padding-bottom 应跟着 --chat-pad 走（当前 "${pad.trim()}"）。`
+      + "写死小数值会让卡片的按钮被浮在上面的 composer 压住");
+  }
+}
+// 跳转按钮在键盘打开时要让开卡片按钮那一行。
+need(/body\.kbd-open #jumpBottom\s*\{[^}]*--chat-pad/.test(css),
+  `${CSS}: 键盘打开时 #jumpBottom 没有让开（会压住卡片的「提交回答/不回答」）`);
+// 聚焦卡片输入框必须主动滚进可见区，否则键盘一弹输入框就跑到屏幕外。
+need(/scrollAskInputIntoView/.test(app),
+  `${APP}: 缺少 scrollAskInputIntoView()，聚焦卡片输入框时不会滚到可见区`);
+need(/addEventListener\('focus', function \(\) \{\s*scrollAskInputIntoView\(input\)/.test(app),
+  `${APP}: 卡片输入框没有挂 focus → scrollAskInputIntoView`);
+
+// 9. 状态行要显示中文工具名，不是原始 ask_user。
+need(/tsl\.currentTool = cleanToolSummary\(human/.test(app),
+  `${APP}: 状态行仍在显示原始工具名（ask_user 会显示成「正在ask_u…」）`);
+
 if (problems.length) {
   console.error("PI RUNTIME UPDATE: FAIL");
   for (const p of problems) console.error("  x " + p);
