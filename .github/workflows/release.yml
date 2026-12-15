@@ -1,0 +1,89 @@
+name: Release
+
+# 发布门禁。
+#
+# 这个仓库的发布有个绕不开的限制：APK 必须带 131 MB 的 usr.zip 运行时，
+# 而它不进 Git、云端也拼不出来（要 Termux 官方仓库的 arm64 包）。
+# 所以发布产物仍然是本地构建后手工上传。
+#
+# 那么这条工作流管什么？管「上传之前，别让文档和二进制对不上」：
+# AGENTS.md 要求源码先合入 main 再发 Release，且 Release 说明必须带 SHA-256。
+# 这里就在 Release 发布时机械校验这两条，不合规就让发布作业失败。
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "要校验的 tag（如 v1.4.3）"
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.event.release.tag_name || inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  verify-release:
+    name: Verify release consistency
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: "22.22"
+
+      - name: Check tag is on main
+        env:
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+        run: |
+          set -eu
+          git fetch --tags --force origin
+          if ! git rev-parse "refs/tags/$TAG" >/dev/null 2>&1; then
+            echo "::error::找不到 tag $TAG"; exit 1
+          fi
+          sha=$(git rev-list -n 1 "refs/tags/$TAG")
+          git fetch origin main --depth=1 || true
+          if git merge-base --is-ancestor "$sha" origin/main; then
+            echo "tag $TAG 的提交已在 main 上 ✓"
+          else
+            echo "::error::tag $TAG 指向的提交不在 main 上。AGENTS.md 要求源码先合入 main 再发 Release。"
+            echo "::error::请先合并对应的 PR，再重新打 tag。"
+            exit 1
+          fi
+
+      - name: Check release notes carry SHA-256 and version
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+        run: |
+          set -eu
+          body=$(gh release view "$TAG" --json body -q .body || echo "")
+          if [ -z "$body" ]; then
+            echo "::error::Release $TAG 没有说明正文"; exit 1
+          fi
+          if ! printf '%s' "$body" | grep -Eqi 'sha-?256|sha256'; then
+            echo "::error::Release 说明里没有 SHA-256。AGENTS.md 要求每个 APK 附校验值。"
+            exit 1
+          fi
+          vn=$(grep -oE 'versionName *= *"[^"]+"' pi-app/build.gradle.kts | sed 's/.*"\(.*\)"/\1/')
+          if ! printf '%s' "$body" | grep -q "$vn"; then
+            echo "::error::Release 说明里没有出现当前 versionName（$vn），文档与源码可能对不上。"
+            exit 1
+          fi
+          echo "Release 说明包含 SHA-256 与版本号 $vn ✓"
+
+      - name: Governance gates
+        run: |
+          node tools/verify-governance.mjs
+          node tools/check-anti-tamper.mjs

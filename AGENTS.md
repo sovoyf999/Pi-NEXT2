@@ -32,14 +32,21 @@ node --check permission-extension.js
 node tools/verify-permission-unit.mjs
 node tools/verify-subagent-unit.mjs
 node tools/verify-governance.mjs
+node tools/check-anti-tamper.mjs
+node tools/verify-pr-governance.mjs
+node tools/verify-governance.test.mjs
+node tools/check-anti-tamper.test.mjs
+node tools/verify-pr-governance.test.mjs
+node tools/verify-permission-unit.test.mjs
+node tools/verify-subagent-unit.test.mjs
 gcc -fsyntax-only -Wall -Wextra \
   -I"$JAVA_HOME/include" -I"$JAVA_HOME/include/linux" pi-app/src/main/jni/pty.c
 ```
 
-> **门禁范围声明**：以上是静态语法与供应链检查，云端 CI **不编译 Java、不打 APK**，因为
-> `targetSdk 28`、Compose/Kotlin 与设备侧运行时需要真实的 Android SDK。涉及
-> `pi-app/src/main/java/**` 或 `build.gradle.kts` 的改动，必须在本地跑一次
-> `./gradlew :pi-app:assembleRelease` 并在 PR 描述里贴出结果。
+> **门禁范围声明**：云端 CI 现在会真的编译 Java/Kotlin（`android-build` job，JDK 21 +
+> Android SDK + `assembleRelease`），所以 Java 侧的语法与资源链接错误能在 CI 里发现。
+> 但仓库不含 `usr.zip`（131 MB，走 Release 分发），云端产物**不含运行时**，
+> 只用于证明「源码能编译」；可发布的安装包仍须本地带运行时构建，并在 PR 里贴出 SHA-256。
 
 `usr.zip` 不随仓库分发。本地构建前从 Release APK 取出，或使用自己的运行时包：
 
@@ -57,15 +64,31 @@ unzip -p PiDesktop-*.apk assets/usr.zip > pi-app/src/main/assets/usr.zip
    - `Require status checks to succeed` → 加入 **`Harness & Static Gates`**、**`Analyze (javascript-typescript)`**、**`Analyze (java-kotlin)`**、**`Analyze (actions)`**；
    - `Block merges by new contributors`（本仓已接受过外部 bot fork 的 PR，建议开启）。
 
-   注意：`tools/verify-governance.mjs` 与被测代码在同一棵树里，**任何 PR 都能改掉门禁本身**；没有 required checks + review 时，AGENTS.md 的红线只是装饰。
-2. **源码与 Release 二进制严格一致**：发布任何 GitHub Release APK 前，必须先将对应版本源码（含 `versionCode` / `versionName` 与构建脚本）合入仓库，并在 Release 说明中附带每个 APK 的 **SHA-256 校验值**。当前基线：`versionCode 95 / versionName 1.4.2`。
-3. **禁止向 Git 提交构建产物与敏感文件**：严禁提交 `.apk`、`.aab`、`.dex`、`.keystore`、`.jks`、`usr.zip` 或任何 API Key / Token。
+   > **防篡改门禁**：`tools/verify-governance.mjs` 与被测代码同树，光靠分支保护挡不住
+   > 「顺手把门禁改松」。`tools/check-anti-tamper.mjs` 因此把门禁脚本、工作流、`CODEOWNERS`、
+   > 本文件与 `SECURITY.md`、以及权限扩展的两份副本按 SHA-256 冻结；改动它们需要维护者加
+   > `allow-gate-edit` 标签。信任边界实现（`PiService.java`、`RuntimeInstaller.java`、
+   > `pty.c`、`pi-subagent.js`、`pi-memory.js`）同样冻结，需要 `allow-core-edit`。
+   > 两道校验：哈希比对 + 相对 base 的 git diff（只改哈希挡不住「同时改文件和清单」）。
+   > 冻结基线在 `tools/frozen-manifest.json`，用 `node tools/check-anti-tamper.mjs --write` 更新
+   > （该命令在 PR 上下文里要求已带标签）。
+
+2. **PR 生命周期门禁**：`.github/workflows/pr-governance.yml` 由 `tools/verify-pr-governance.mjs`
+   驱动，检查 Conventional 标题、正文是否写成实内容（剔除模板占位符后 ≥60 字符）、
+   爆炸半径（>120 文件或 >12000 行要求拆分）、分支是否落后 base 过多、正文里有没有真凭据
+   或指向外部粘贴站、以及改 `versionCode` 时三处文档与 CHANGELOG 是否同步。
+   豁免标签：`large-pr-approved`（半径）、`stale-base-ok`（新鲜度）；标题/正文/凭据不可豁免。
+3. **门禁自己必须有测试**：每个 `tools/*.mjs` 治理脚本都配一份 `.test.mjs`，
+   在临时目录里真的制造违规、真的跑脚本、确认它会红。`verify-governance.mjs` 会机械校验
+   这五对文件存在且 `ci.yml` 真的调用了它们——门禁静默失效比没有门禁更危险。
+4. **源码与 Release 二进制严格一致**：发布任何 GitHub Release APK 前，必须先将对应版本源码（含 `versionCode` / `versionName` 与构建脚本）合入仓库，并在 Release 说明中附带每个 APK 的 **SHA-256 校验值**。当前基线：`versionCode 96 / versionName 1.4.3`。
+5. **禁止向 Git 提交构建产物与敏感文件**：严禁提交 `.apk`、`.aab`、`.dex`、`.keystore`、`.jks`、`usr.zip` 或任何 API Key / Token。
    仅有两个带源码的例外：`gradle/wrapper/gradle-wrapper.jar`（Gradle 官方 wrapper）与
    `pi-app/src/main/jniLibs/arm64-v8a/libpty.so`（由同目录 `jni/pty.c` 编译，8 KB）。
-4. **第三方依赖可追踪**：`pi-app/src/main/assets/` 下的 vendored 库（`marked.js`、`purify.js`、`xterm.js`）、
+6. **第三方依赖可追踪**：`pi-app/src/main/assets/` 下的 vendored 库（`marked.js`、`purify.js`、`xterm.js`）、
    Compose 依赖（backdrop/shapes）以及打包进运行时的组件（Node、bash、git、curl、jq、ripgrep、fd、Python、ffmpeg 等）
    必须在 `THIRD-PARTY.md` 中如实登记版本与许可证。
-5. **Android 安全基线**：`targetSdk` 固定为 28 是硬约束——Android 10 起禁止从应用私有目录
+7. **Android 安全基线**：`targetSdk` 固定为 28 是硬约束——Android 10 起禁止从应用私有目录
    `exec()`，而本地 Node/Pi 运行时以应用 UID 执行。若未来改用系统可执行路径或拆分运行时，
    再评估提升 `targetSdk`。`android:usesCleartextTraffic="true"` 仅用于本地回环模型接口，
    改动网络配置前必须先确认没有远程明文流量。

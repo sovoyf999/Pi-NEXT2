@@ -115,6 +115,24 @@ const ci = read(".github/workflows/ci.yml");
 must(ci.includes("verify-permission-unit.mjs"), "ci.yml 未运行 verify-permission-unit.mjs");
 must(ci.includes("verify-subagent-unit.mjs"), "ci.yml 未运行 verify-subagent-unit.mjs");
 
+// 门禁自己也要有测试。一个悄悄失效的门禁比没有门禁更危险：
+// 它给人“已经检查过了”的错觉，而实际上正则写错、异常被吞，永远输出 OK。
+// 所以这里强制每个治理脚本都配一份 .test.mjs，并且 CI 必须真的调用。
+const GATES = [
+  "verify-governance",
+  "check-anti-tamper",
+  "verify-pr-governance",
+  "verify-permission-unit",
+  "verify-subagent-unit",
+];
+for (const g of GATES) {
+  const script = `tools/${g}.mjs`;
+  const test = `tools/${g}.test.mjs`;
+  must(fs.existsSync(path.join(root, script)), `缺少治理脚本: ${script}`);
+  must(fs.existsSync(path.join(root, test)), `治理脚本没有自测: ${test}（门禁失效时没人会发现）`);
+  must(ci.includes(`${g}.test.mjs`), `ci.yml 未运行 ${test}`);
+}
+
 // 2. workflow 供应链卫生
 const wfDir = path.join(root, ".github/workflows");
 // 一个仓库只拉一次 tag 列表，避免逐条 ls-remote 把 CI 拖慢。

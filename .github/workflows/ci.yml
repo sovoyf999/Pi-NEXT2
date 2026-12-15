@@ -47,6 +47,15 @@ jobs:
           node tools/verify-permission-unit.mjs
           node tools/verify-subagent-unit.mjs
 
+      - name: Gate self-tests (门禁自测)
+        # 门禁脚本自己也要有测试：一个悄悄失效的门禁比没有门禁更危险。
+        run: |
+          node tools/verify-permission-unit.test.mjs
+          node tools/verify-subagent-unit.test.mjs
+          node tools/verify-governance.test.mjs
+          node tools/check-anti-tamper.test.mjs
+          node tools/verify-pr-governance.test.mjs
+
       - name: JNI C syntax check
         run: |
           set -eu
@@ -65,7 +74,76 @@ jobs:
           echo "JNI headers: $JNI_INC"
           gcc -fsyntax-only -Wall -Wextra -I"$JNI_INC" -I"$JNI_INC/linux" pi-app/src/main/jni/pty.c
 
+      - name: Actionlint (workflow YAML)
+        uses: raven-actions/actionlint@b2c081142d48083ced1b35912160cab58b91b816 # v2.3.0
+        with:
+          # shellcheck 不装在 runner 上就只做 actionlint 本身的语法/表达式检查
+          shellcheck: "false"
+
       - name: Governance & supply-chain hygiene gate
         env:
           SKIP_PIN_CHECK: "0"
         run: node tools/verify-governance.mjs
+
+      - name: Anti-tamper & core freeze gate
+        env:
+          GITHUB_BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: node tools/check-anti-tamper.mjs
+
+  # 云端真正编译 Java/Kotlin。
+  # 之前 CI 只做 node --check 与 gcc -fsyntax-only，Java 侧一个语法错误都发现不了，
+  # 发布产物完全依赖设备本地编译后手工上传 —— 可复现性无从谈起。
+  #
+  # usr.zip 不在仓库里（131 MB，走 Release 分发），但编译不需要它：
+  # 它只在 RuntimeInstaller 运行时才被解压。所以这里照常 assembleRelease，
+  # 只是打出来的 APK 不含运行时，仅用于证明「源码能编译、资源能链接」。
+  android-build:
+    name: Android Build (compile + assemble)
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Setup JDK 21
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+        with:
+          packages: "platforms;android-37.0 build-tools;37.0.0"
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@d9d69bd53b82c40a04b07db222e699e178d0a04e # v6.5.0
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+
+      - name: Assemble release (runtime pack absent, compile-only artifact)
+        run: |
+          set -eu
+          if [ ! -f pi-app/src/main/assets/usr.zip ]; then
+            echo "::notice::仓库不含 usr.zip（走 Release 分发），本次产物只用于验证编译与资源链接。"
+          fi
+          ./gradlew :pi-app:assembleRelease --no-daemon --stacktrace -x lintVitalAnalyzeRelease -x lintVitalRelease
+
+      - name: Report artifact
+        run: |
+          set -eu
+          apk=pi-app/build/outputs/apk/release/pi-app-release.apk
+          test -f "$apk" || { echo "::error::assembleRelease 没有产出 APK"; exit 1; }
+          ls -l "$apk"
+          sha256sum "$apk"
+          echo "::notice::云端产物不含 usr.zip，不是可发布的安装包；发布请用带运行时的本地构建。"
+
+      - name: Upload build report
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: release-build-report
+          path: pi-app/build/outputs/apk/release/output-metadata.json
+          retention-days: 7
+          if-no-files-found: warn

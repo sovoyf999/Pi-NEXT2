@@ -15,6 +15,101 @@
 
 ---
 
+## 1.4.3 — versionCode 96
+
+主题是**补治理架构**。1.4.2 之前仓库只有「单仓静态门禁」：能检查代码写得对不对，
+但拦不住有人顺手把门禁改松、拦不住 PR 正文写成空壳、也从来不在云端编译 Java。
+这一版把这几层补上。
+
+### 新增：防篡改门禁与核心冻结（Anti-Tamper / Core Freeze）
+
+此前 `tools/verify-governance.mjs` 与被测代码同树，任何 PR 都能改掉门禁本身，
+AGENTS.md 里虽然写明这条红线，但**没有任何机器校验**，只靠分支保护兜底。
+
+- 新增 `tools/check-anti-tamper.mjs`，把受保护文件分成两组按 SHA-256 冻结：
+  - `gate` 组（标签 `allow-gate-edit`）：治理脚本、五个工作流、`CODEOWNERS`、
+    `AGENTS.md`、`SECURITY.md`、权限扩展的两份副本。
+  - `core` 组（标签 `allow-core-edit`）：`PiService.java`、`RuntimeInstaller.java`、
+    `pty.c`、`pi-subagent.js`、`pi-memory.js`。
+- 两道校验：**哈希比对** + **相对 base 的 git diff**。只用哈希是不够的——
+  同时改文件和清单就能自洽；所以只要在 PR 上下文里，就直接问 git「这个 PR 动了哪些文件」，
+  受保护路径出现在 diff 里就必须有对应标签，与清单内容无关。清单自身被改同样需要标签。
+- 标签不串用：`allow-gate-edit` 不能放行 core 组，反之亦然。
+- 本地无 PR 上下文时视为未授权（如实报出，不静默放行）。
+- `--write` 重写冻结清单在 PR 上下文里必须已带标签，防止随手改基线。
+
+### 新增：PR 治理闭环
+
+仓库此前没有任何 PR 治理工作流，也没有 PR / Issue 模板，结果是 PR #7–#10 四个版本
+全堆在外面没合并。新增 `.github/workflows/pr-governance.yml` 与
+`tools/verify-pr-governance.mjs`，六项检查：
+
+1. **Conventional Title** —— 标题决定 Release 分类；只写版本号也拦（会生成一堆 "1.1.x"）。
+2. **正文防摆设** —— 剔除模板占位符（`- [ ]`、`_No response_`、`TBD`、`N/A`）后
+   真内容不足 60 字符即失败。
+3. **爆炸半径** —— 单 PR 超 120 文件或 12000 行要求拆分；`large-pr-approved` 可豁免。
+4. **门禁新鲜度** —— 分支落后 base 超 25 个提交时，旧门禁跑绿没有意义；`stale-base-ok` 可豁免。
+5. **凭据 / 外发守卫** —— 正文里出现 OpenAI / Anthropic / GitHub / AWS / Slack / JWT / 私钥
+   形状的串直接拦；指向 pastebin、gist、transfer.sh 等外部粘贴站也拦（内容外发且不可审计）。
+6. **版本一致性** —— 改了 `versionCode` 就必须同步 `SECURITY.md`、`AGENTS.md` 与
+   `CHANGELOG.md` 段落。
+
+标题、正文、凭据三项**不可豁免**。
+
+### 新增：门禁自测（5 份）
+
+此前治理脚本本身零测试覆盖。现在每个门禁都配一份 `.test.mjs`，做法是在临时目录里
+搭假仓库、真的改文件、真的跑脚本，确认它会红：
+
+- `tools/check-anti-tamper.test.mjs` —— 18 项：清单缺失、改 gate/core 文件、标签串用、
+  删受保护文件、**删清单条目绕过**、清单整体被删、无标签时拒绝 `--write`。
+- `tools/verify-pr-governance.test.mjs` —— 14 项：好 PR 通过、坏标题、只有版本号的标题、
+  空正文、占位符正文、三类真凭据、粘贴站、**占位符假 key 不误报**、版本漂移与同步、
+  半径超限与豁免、无 PR 上下文。
+- `tools/verify-governance.test.mjs` —— 16 项：缺文档、版本漂移、CHANGELOG 缺段落、
+  权限扩展副本不一致、缺 `permissions` / `timeout`、`pull_request_target`、未锁 SHA、
+  缺 `persist-credentials: false`、写死 Pi 版本、调不存在的 bridge 方法、
+  只挂一次 `--extension`、权限扩展受 `extensions` 开关控制、跟踪 `.apk`、跟踪 `.pyc`。
+- `tools/verify-permission-unit.test.mjs` —— 4 项：真实仓库 12/12、用例数与注释编号一致、
+  注入「全部放行」的假扩展后门禁必须红。
+- `tools/verify-subagent-unit.test.mjs` —— 3 项：真实仓库 8/8、用例数一致、注入坏模块后变红。
+
+主门禁新增一条机械校验：**五个治理脚本都必须存在对应的 `.test.mjs`，且 `ci.yml` 必须真的调用它**。
+
+### 新增：云端编译 Java/Kotlin
+
+此前 GitHub Actions 只跑 `node --check`、两个纯 Node 单测、`gcc -fsyntax-only`
+和 `build-mode: none` 的 CodeQL，**云端从不编译 Java/Kotlin，也不打 APK**，
+Java 侧一个语法错误都发现不了，发布产物完全依赖设备本地编译后手工上传。
+
+- `ci.yml` 新增 `android-build` job：JDK 21 + Android SDK（`platforms;android-37.0`、
+  `build-tools;37.0.0`）+ Gradle 缓存，跑 `:pi-app:assembleRelease`。
+- `usr.zip` 不在仓库里（131 MB，走 Release 分发），但编译不需要它——它只在
+  `RuntimeInstaller` 运行时才解压。所以云端照常编译，产物不含运行时，
+  **仅用于证明源码能编译、资源能链接**；发布仍用带运行时的本地构建。
+- 新增 actionlint（`raven-actions/actionlint@v2.3.0`）检查工作流 YAML 语法。
+
+### 改进：仓库卫生
+
+- `STATE.md` 不再记录本机路径（原先直接提交了 `/data/user/0/...` 与外部镜像目录名）。
+  同时修正说明：仓库内 `pi-app/` 就是构建源，不存在需要手工 rsync 的第二份副本。
+- `BACKLOG.md` 去重（原有一条重复）。
+- `.pyc` / `__pycache__` 黑名单在 1.4.1 的分支上已修好，但 `main` 仍跟踪
+  `tools/__pycache__/check-runtime-pack.cpython-314.pyc`；本版合入后即清除，
+  并在 `verify-governance.test.mjs` 里加了「跟踪 `.pyc` 必须变红」的回归。
+
+### 说明
+
+- 本轮所有 Action SHA 都用 `git ls-remote --tags` 反查核对过与注释 tag 一致
+  （`actions/setup-java@v6.3.0`、`android-actions/setup-android@v4.0.4`、
+  `gradle/actions/setup-gradle@v6.5.0`、`actions/upload-artifact@v4.6.2`、
+  `raven-actions/actionlint@v2.3.0`）。
+- Android SDK 包名同样核对过：公开仓库里是 `platforms;android-37.0`，
+  不是 `android-37`（后者会让云端 job 直接失败）。
+- 未做真机验证：Shizuku 未运行，`priv` 不可用。
+
+---
+
 ## 1.4.2 — versionCode 95
 
 主题是**四个用户报上来的界面缺陷**：一个按钮被原生底栏盖住、三个图标两两撞车、
