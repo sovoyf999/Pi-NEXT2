@@ -98,8 +98,8 @@ declare global {
     piSettingsBridge?: any;
     /** 设置页 Vue 应用实例。 */
     miuixSettings?: any;
-    /** TS 协议层（esbuild 产物）。 */
-    piProtocol?: any;
+    // piProtocol 的精确类型由 tools/ts/index.ts 声明，这里不要重复声明成 any，
+    // 否则两个 tsconfig 一起编译时会报「声明类型不一致」。
     /** 原生 shell 标记。 */
     piNativeShell?: boolean;
 
