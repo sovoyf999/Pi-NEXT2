@@ -179,7 +179,7 @@ for (const g of GATES) {
     if (claimedCss !== null) {
       must(claimedCss === cssLines, `${doc}: 声称 ${claimedCss}k 行 CSS，实际 ${cssLines}k`);
     }
-    const bridged = String((readJavaOrKt("MainActivity")
+    const bridged = String(((readJavaOrKt("WebBridge") || readJavaOrKt("MainActivity"))
       .match(/@JavascriptInterface/g) || []).length);
     const claimedIf = claim(/\((\d+) @JavascriptInterface methods\)/, /（(\d+) 个 @JavascriptInterface 方法）/);
     must(claimedIf !== null, `${doc}: 架构图没写 @JavascriptInterface 数量`);
@@ -447,7 +447,7 @@ for (const f of fs.readdirSync(path.join(root, assetDir))) {
 //    挂着 @JavascriptInterface。少一个就是设备上静默失效（点了没反应、不报错），
 //    比崩溃更难查——所以让它在 CI 里直接红。
 {
-  const javaSrc = readJavaOrKt("MainActivity");
+  const javaSrc = readJavaOrKt("WebBridge") || readJavaOrKt("MainActivity");
   const exposed = new Set();
   const re = /@JavascriptInterface\s*(?:@[\w.]+\s*)*public\s+[\w<>\[\].]+\s+(\w+)\s*\(/g;
   let m;

@@ -217,7 +217,8 @@ Pi Desktop 反过来——运行时、文件、会话、密钥全部在设备本
 ```
 pi-app/src/main
 ├─ java/dev/pidesktop/
-│  ├─ MainActivity.java      全屏 WebView + AndroidBridge（141 个 @JavascriptInterface 方法）
+│  ├─ MainActivity.java      全屏 WebView + AndroidBridge
+│  ├─ WebBridge.java         桥接契约（140 个 @JavascriptInterface 方法），逐个委托给 MainActivity
 │  ├─ PiService.java         前台服务，最多 5 个独立 RPC 会话槽 + PTY
 │  ├─ MediaServer.kt       回环 HTTP，按 Range 提供工作区媒体
 │  ├─ RuntimeInstaller.java  assets/usr.zip → files/usr（STAMP 门控）
@@ -362,7 +363,7 @@ node tools/verify-css-vars.test.mjs
   （剔除占位符后 ≥60 字）、爆炸半径不超过 120 文件 / 12000 行、不落后 base 超过 25 个提交、
   不含密钥与粘贴站链接、改 `versionCode` 必须同步 `SECURITY.md` / `AGENTS.md` / `CHANGELOG.md`。
 - **`tools/verify-webview-ui.mjs`** —— 前五道门禁全是静态文本检查，没有一条会真正执行
-  `app.js`。这一道把 `assets/` 复制到临时目录，从 `MainActivity.java` 的
+  `app.js`。这一道把 `assets/` 复制到临时目录，从 `WebBridge.java` 的
   `@JavascriptInterface` **自动生成**假 bridge（Java 加方法这里自动跟上，不手写），注入探针，
   再用 headless chromium 跑页面，断言：没有未捕获错误、没有脚本被 CORS 挡、6 个必需元素在、
   7 个 Java 侧回调在、bridge 真的被调用过。约 2 秒。

@@ -52,6 +52,7 @@ const GROUPS = {
       "tools/verify-webview-ui.test.mjs",
       "tools/verify-css-vars.test.mjs",
       "tools/css-vars-baseline.json",
+      "pi-app/src/main/java/dev/pidesktop/WebBridge.java",
       ".github/workflows/ci.yml",
       ".github/workflows/codeql.yml",
       ".github/workflows/scorecard.yml",

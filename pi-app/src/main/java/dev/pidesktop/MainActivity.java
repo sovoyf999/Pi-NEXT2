@@ -352,7 +352,7 @@ public class MainActivity extends ComponentActivity implements PiService.Listene
                 }, 5000);
             }
         });
-        web.addJavascriptInterface(new Bridge(), "AndroidBridge");
+        web.addJavascriptInterface(new WebBridge(new Bridge()), "AndroidBridge");
         try { web.setBackgroundColor(android.graphics.Color.TRANSPARENT); } catch (Throwable ignored) { }
         FrameLayout content = new FrameLayout(this);
         content.addView(web, new FrameLayout.LayoutParams(

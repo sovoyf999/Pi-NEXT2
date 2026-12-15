@@ -255,7 +255,8 @@ and the bundled Node / Pi runtime must execute as the app UID from `files/usr`. 
 ```
 pi-app/src/main
 ├─ java/dev/pidesktop/
-│  ├─ MainActivity.java      full-screen WebView + AndroidBridge (141 @JavascriptInterface methods)
+│  ├─ MainActivity.java      full-screen WebView + AndroidBridge
+│  ├─ WebBridge.java         bridge contract (140 @JavascriptInterface methods), delegating to MainActivity
 │  ├─ PiService.java         foreground service, up to 5 RPC session slots + PTY
 │  ├─ MediaServer.kt       loopback HTTP serving workspace media over Range
 │  ├─ RuntimeInstaller.java  assets/usr.zip → files/usr (STAMP-gated)
@@ -415,7 +416,7 @@ line, so they are not checks that only ever print "OK".
   `SECURITY.md` / `AGENTS.md` / `CHANGELOG.md`.
 - **`tools/verify-webview-ui.mjs`** — the five gates above are all static text checks; none of them
   ever executes `app.js`. This one copies `assets/` to a temp dir, **generates** a fake bridge from
-  the `@JavascriptInterface` methods in `MainActivity.java` (add a Java method and it follows
+  the `@JavascriptInterface` methods in `WebBridge.java` (add a Java method and it follows
   automatically — nothing hand-written), injects a probe, and runs the page in headless chromium.
   It asserts: no uncaught errors, no script blocked by CORS, the 6 required elements exist, the 7
   Java-side callbacks exist, and the bridge was actually called. Takes about 2 seconds.

@@ -4,7 +4,7 @@
 // 不写死版本号……），没有一条会真正跑 app.js。11954 行的前端改一行，CI 只验
 // `node --check` 的语法，跑不通也照样绿。
 //
-// 做法：把 assets 复制到临时目录 → 从 MainActivity.java 的 @JavascriptInterface
+// 做法：把 assets 复制到临时目录 → 从 WebBridge.java 的 @JavascriptInterface
 // 自动生成假 bridge（不手写，Java 加了新方法这里自动跟上）→ 注入探针 → 用
 // headless chromium 跑页面 → 断言「没有未捕获错误」且「关键 UI 真的渲染出来」。
 //
@@ -24,9 +24,12 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const ASSETS = path.join(root, "pi-app/src/main/assets");
 const JAVA_DIR = path.join(root, "pi-app/src/main/java/dev/pidesktop");
 function javaSource() {
-  for (const ext of ["kt", "java"]) {
-    const file = path.join(JAVA_DIR, "MainActivity." + ext);
-    if (fs.existsSync(file)) return file;
+  // Bridge 契约的权威来源是顶层 WebBridge；没有它时回退到 MainActivity.Bridge。
+  for (const name of ["WebBridge", "MainActivity"]) {
+    for (const ext of ["kt", "java"]) {
+      const file = path.join(JAVA_DIR, name + "." + ext);
+      if (fs.existsSync(file)) return file;
+    }
   }
   return path.join(JAVA_DIR, "MainActivity.java");
 }
@@ -79,14 +82,14 @@ function bridgeNames() {
   const names = new Set();
   let m;
   while ((m = re.exec(src)) !== null) names.add(m[1]);
-  if (names.size === 0) fail("MainActivity.java 里一个 @JavascriptInterface 都没找到");
+  if (names.size === 0) fail("Bridge 契约文件里一个 @JavascriptInterface 都没找到");
   return [...names].sort();
 }
 
 // 假 bridge 的返回值要能让页面继续往下跑：JSON 类给 '{}'，布尔类给 false。
 // 给错类型会让页面在 boot 阶段就 throw，那不是我们要测的东西。
 function probeSource(names) {
-  return `/* 自动生成的假 bridge —— 由 tools/verify-webview-ui.mjs 从 MainActivity.java 抽出 */
+  return `/* 自动生成的假 bridge —— 由 tools/verify-webview-ui.mjs 从 WebBridge.java 抽出 */
 (function () {
   var NAMES = ${JSON.stringify(names)};
   var calls = [];

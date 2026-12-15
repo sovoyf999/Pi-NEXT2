@@ -172,6 +172,18 @@ CORS 挡掉、6 个必需元素在、7 个 Java 侧回调在、`bridge` 真的�
 找出既不在本地定义、又没带 `bridge.` 前缀的调用，注释行不算。全仓命中 `copyText` 一处，
 另一个候选 `listSessions` 只在注释里，零误报。
 
+### 重构：桥接契约抽成顶层 WebBridge
+
+`MainActivity` 里的 `Bridge` 内部类有 4419 行、140 个 `@JavascriptInterface` 方法，
+大量直接访问宿主字段与方法。直接搬实现要改近 200 处宿主调用，风险高。这一轮先抽**契约**：
+新增顶层 `WebBridge.java`，140 个方法签名与 `Bridge` 一一对应，方法体委托给宿主内部类；
+`addJavascriptInterface` 改为注册 `new WebBridge(new Bridge())`。行为零变更，但 JS↔Java
+契约从此有了单一文件来源，后续可以把实现逐个搬过来。
+
+`verify-governance` 与 `verify-webview-ui` 的契约来源同步改为 `WebBridge` 优先、
+`MainActivity` 兜底；`WebBridge.java` 纳入防篡改 gate 冻结组。README 里的桥接方法数
+从 141 改为 140（旧数把一条注释里的 `@JavascriptInterface` 也算进去了）。
+
 ### 迁移：四个小型 Android 类改为 Kotlin
 
 按「先小后大、混编可回滚」的顺序，把 `BootReceiver`、`ScheduleReceiver`、
