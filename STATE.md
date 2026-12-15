@@ -4,7 +4,7 @@
 - 分支：`feat/1.1.7-home`（PR #10）
 - 版本：1.4.1 / versionCode 94
 - 最近构建：`/sdcard/cccodroid/PiDesktop-1.4.1.apk`
-  SHA-256 `a15a152099dc8e28e97714049eafe54b8441a7231322af7078e957e5128ab80c`
+  SHA-256 `1e81646c5d9c398a50fd6a5eb534e79e600bdc9a816f36d3b3e56da59f50cf01`
 - 构建源：`/data/user/0/cc.codroid/files/home/workspace/LiquidDock`
 - 门禁：`node tools/verify-governance.mjs`、`tools/verify-permission-unit.mjs`、
   `tools/verify-subagent-unit.mjs`；APK 构建用 `./gradlew :pi-app:assembleRelease`

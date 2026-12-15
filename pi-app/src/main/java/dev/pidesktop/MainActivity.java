@@ -1631,20 +1631,9 @@ public class MainActivity extends ComponentActivity implements PiService.Listene
                     return "error: 无法创建配置目录";
                 }
                 File f = new File(dir, "auth.json");
-                Map<String, Object> root = new LinkedHashMap<String, Object>();
-                if (f.isFile() && f.length() > 0) {
-                    JsonReader r = new JsonReader(new InputStreamReader(new FileInputStream(f), "UTF-8"));
-                    Object parsed;
-                    try {
-                        parsed = readJson(r);
-                    } finally {
-                        r.close();
-                    }
-                    if (parsed instanceof Map) {
-                        //noinspection unchecked
-                        root = (Map<String, Object>) parsed;
-                    }
-                }
+                // auth.json 坏了就报错，不能拿空 Map 顶上：那会把用户其他 provider
+                // 的登录凭据整份覆盖掉，而界面还提示保存成功。
+                Map<String, Object> root = readMapFileStrict(f);
                 Map<String, Object> cred = new LinkedHashMap<String, Object>();
                 cred.put("type", "api_key");
                 cred.put("key", key.trim());
