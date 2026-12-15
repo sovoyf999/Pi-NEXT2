@@ -785,6 +785,15 @@ body.light #topbar, body.light #ctxBar { background: #fff; }
 .mi-row-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .mi-row-main b { font-size: 14.5px; font-weight: 550; }
 .mi-row-main small { color: var(--fg3); font-size: 11.5px; line-height: 1.4; overflow: hidden; text-overflow: ellipsis; }
+/* 设置页里说明文字经常要换两三行（「剩余上下文低于这个数就触发压缩（默认 16384）」），
+   行高固定 + overflow hidden 会把第二行切掉一半。这里允许它完整换行。 */
+.settings-page .mi-row-main small,
+#miuixSettingsRoot .mi-row-main small {
+  white-space: normal;
+  overflow: visible;
+  display: block;
+  line-height: 1.45;
+}
 .mi-chev { color: var(--fg3); font-size: 20px; line-height: 1; }
 .mi-val { color: var(--fg3); font-size: 12px; }
 .mi-acts { display: inline-flex; align-items: center; gap: 6px; }
