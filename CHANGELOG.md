@@ -220,6 +220,14 @@ CORS 挡掉、6 个必需元素在、7 个 Java 侧回调在、`bridge` 真的�
 `MainActivity` 兜底；`WebBridge.java` 纳入防篡改 gate 冻结组。README 里的桥接方法数
 从 141 改为 140（旧数把一条注释里的 `@JavascriptInterface` 也算进去了）。
 
+随后把 140 个方法**实现**整体从 `Bridge` 搬进 `WebBridge`：`MainActivity` 里的
+`Bridge` 内部类删除，`WebBridge` 持有 `private final MainActivity host`，注册点改为
+`new WebBridge(this)`。宿主字段/方法加 `host.` 前缀，`MainActivity.this` 改 `host`，
+Activity 继承方法（`getFilesDir`/`runOnUiThread` 等）显式限定；被 Bridge 用到的 41 处
+宿主 `private` 成员改包可见，对外 API 面零扩散。迁移用编译器驱动脚本迭代限定，
+修掉三处脚本误伤（局部变量 `d`、局部 `String host` 遮蔽、正则字符串里 `\d` 被误改）。
+`gen-bridge-dts.mjs` 重新生成的 `bridge.d.ts` 与旧版逐字节一致，JS 可见契约零漂移。
+
 ### 迁移：四个小型 Android 类改为 Kotlin
 
 按「先小后大、混编可回滚」的顺序，把 `BootReceiver`、`ScheduleReceiver`、

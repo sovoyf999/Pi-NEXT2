@@ -14,7 +14,8 @@ import { fileURLToPath } from "node:url";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const REAL_ASSETS = path.join(root, "pi-app/src/main/assets");
-const REAL_JAVA = path.join(root, "pi-app/src/main/java/dev/pidesktop/MainActivity.java");
+const REAL_JAVA = path.join(root, "pi-app/src/main/java/dev/pidesktop/WebBridge.java");
+const REAL_MAIN = path.join(root, "pi-app/src/main/java/dev/pidesktop/MainActivity.java");
 
 let passed = 0;
 const ok = (cond, msg) => { assert.ok(cond, msg); passed++; };
@@ -47,7 +48,8 @@ function makeRepo() {
     if (fs.statSync(from).isDirectory()) fs.cpSync(from, to, { recursive: true });
     else fs.copyFileSync(from, to);
   }
-  fs.copyFileSync(REAL_JAVA, path.join(dir, "pi-app/src/main/java/dev/pidesktop/MainActivity.java"));
+  fs.copyFileSync(REAL_JAVA, path.join(dir, "pi-app/src/main/java/dev/pidesktop/WebBridge.java"));
+  fs.copyFileSync(REAL_MAIN, path.join(dir, "pi-app/src/main/java/dev/pidesktop/MainActivity.java"));
   return dir;
 }
 
