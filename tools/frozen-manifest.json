@@ -27,8 +27,8 @@
         ".github/workflows/pr-governance.yml": "eaed1f3206dc4b00a1ba33c9c5af96745cc0969c9849706414682e5fe32a2d63",
         ".github/workflows/release.yml": "bfc9367b6a512ab8093c3d8564e1bc90899363d398902787bfcbf767fee8fa45",
         ".github/CODEOWNERS": "e3e883fa400a51da79746c952892ceb6b09cf5f489f28a2ae1029643af1fbf8f",
-        "AGENTS.md": "430d1344b75b82ab745ea70cdea2acc7562d0173239fcd5dab43040b3468d41d",
-        "SECURITY.md": "dc23d8eeda34e29677d67ae5de75d5152d9d73df2e7a269d04c61dbc11e4d394",
+        "AGENTS.md": "730bf93372fca2ccd3ddea79437ee44391be20339fe1af183774c81dd83195f1",
+        "SECURITY.md": "cba4115f3a3e40deced839cb04becba178e57a8807e5527ecd449c19a1f3f8ed",
         "permission-extension.js": "c64872ed8e10b3e8034502dd950a785cd6beb214e0307ef5d9c84bd5aaaffc71",
         "pi-app/src/main/assets/pi-permission.js": "c64872ed8e10b3e8034502dd950a785cd6beb214e0307ef5d9c84bd5aaaffc71"
       }
