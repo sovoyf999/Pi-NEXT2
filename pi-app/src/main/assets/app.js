@@ -7336,18 +7336,6 @@ var slashCache = { at: 0, prompts: [], skills: [] };
     });
     var fu = b.querySelector('[data-qm="followUp"] span');
     if (fu) fu.textContent = qn ? ('排队 ' + qn) : '排队';
-    syncStatusRows();
-  }
-
-  /** 状态行第二行（工具确认 / 插入排队）都没显示时收成一行，不留空白。 */
-  function syncStatusRows() {
-    var line = $('statusLine');
-    if (!line) return;
-    var qm = $('queueMode');
-    var ac = $('accessChip');
-    var qmOn = !!(qm && !qm.classList.contains('hidden'));
-    var acOn = !!(ac && !ac.classList.contains('hidden'));
-    line.classList.toggle('one-row', !qmOn && !acOn);
   }
 
   function runPlusCommand(cmd) {
