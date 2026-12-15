@@ -270,7 +270,7 @@ pi-app/src/main
 │  └─ Pty.java               JNI declarations
 ├─ jni/pty.c                 forkpty + execve + TIOCSWINSZ + SIGWINCH
 └─ assets/
-   ├─ index.html app.js app.css      chat UI (~11.9k lines JS / 6.0k lines CSS)
+   ├─ index.html app.js app.css      chat UI (~12.0k lines JS / 6.1k lines CSS)
    ├─ miuix-settings.js/.css         settings page
    ├─ extras.js glass-editor.js accent-wheel.js
    ├─ pi-permission.js               tool-confirmation extension (Pi side)

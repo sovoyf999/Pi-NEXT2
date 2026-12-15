@@ -840,10 +840,19 @@ body.dark .mi-pill { background: #2c2c2e; color: #0a84ff; }
 .mi-pill.danger { color: #ff3b30; }
 .mi-actions-row { justify-content: flex-end; gap: 10px; }
 .mi-dot { width: 28px; height: 28px; }
-/* 强调色这一行塞了 6 个色点 + 轮盘按钮，窄屏上会把左侧标题挤成竖排单字。
-   让操作区可以换行，并给标题一个保底宽度。 */
-.mi-row .mi-acts { flex-wrap: wrap; justify-content: flex-end; row-gap: 6px; max-width: 60%; }
-.mi-row .mi-row-main { min-width: 5.5em; }
+/* 强调色这一行塞了 6 个色点 + 轮盘按钮。窄屏上如果和文字挤在同一行，
+   色点会压住「系统蓝 / 暖橙 / 青绿」这段说明。改成上下两段：
+   第一段标题+说明，第二段色点+轮盘，色点不会盖住任何文字。 */
+.mi-row.accent-row { flex-wrap: wrap; align-items: flex-start; padding-top: 12px; padding-bottom: 12px; }
+.mi-row.accent-row .mi-row-main { flex: 1 1 100%; min-width: 0; }
+.mi-row.accent-row .mi-acts {
+  flex: 1 1 100%;
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  row-gap: 8px;
+  max-width: none;
+  margin-top: 10px;
+}
 .mi-row .mi-row-main b { white-space: nowrap; }
 .mi-dot { flex: 0 0 auto; }
 .mi-pill { flex: 0 0 auto; white-space: nowrap; }
@@ -1577,12 +1586,37 @@ body.dark .fork-item { background: rgba(36,37,42,.68); border-color: rgba(255,25
 
 /* 底栏：模型已在顶栏显示，这里让思考强度完整露出 */
 #modelName { display: none !important; }
-#statusLine { gap: 8px; }
-/* 状态文字是这一行里唯一会说人话的东西，不能让它先被挤没：
-   给一个保底宽度，且只在真的放不下时才省略。 */
-#statusText { flex: 0 1 auto; min-width: 7.5em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* chip 在窄屏上允许换到第二行，而不是把状态文字压成「等待模型响…」。 */
-#statusLine { flex-wrap: wrap; row-gap: 4px; }
+/* 状态行排成两行：第一行「状态文字 …… 思考强度」，第二行右侧放工具确认和插入/排队。
+   之前五个控件挤一行，状态文字被压成「等待模型响…」，思考强度还被挤到中间。 */
+#statusLine {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 8px;
+  row-gap: 6px;
+}
+#curveLoader { grid-column: 1; grid-row: 1; justify-self: center; }
+#statusDot { grid-column: 1; grid-row: 1; justify-self: center; }
+/* 加载环和状态点共用第一列：谁在显示由 .on / .busy 决定，别两个叠一起。 */
+#statusLine.busy #curveLoader.on ~ #statusDot { visibility: hidden; }
+#statusText {
+  grid-column: 2 / 4;
+  grid-row: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#thinkChip { grid-column: 4; grid-row: 1; justify-self: end; }
+/* 第二行：工具确认 + 插入/排队，整体靠右。两个都没有时由 JS 给 statusLine 加
+   .one-row，避免留一行空白（:has() 在旧 WebView 上不可靠，不用它）。 */
+.status-spacer { display: none; }
+#accessChip { grid-column: 3; grid-row: 2; justify-self: end; }
+#queueMode { grid-column: 4; grid-row: 2; justify-self: end; }
+#statusLine.one-row { row-gap: 0; }
+#statusLine.one-row #accessChip,
+#statusLine.one-row #queueMode { display: none !important; }
+#queueMode.hidden { display: none !important; }
 .think-chip, .access-chip { flex: 0 0 auto; white-space: nowrap; }
 #ctxUsage { margin-inline-start: 0; }
 
