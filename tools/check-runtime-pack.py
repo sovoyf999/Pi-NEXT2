@@ -6,7 +6,7 @@ outside this repository (Termux packages, RPATH-relocated for the app's private
 prefix) and is too large to keep in Git, so this script is the guard rail that
 runs before uploading a release:
 
-    python3 tools/check-runtime-pack.py PiDesktop-1.1.3.apk
+    python3 tools/check-runtime-pack.py PiDesktop-1.1.5.apk
 
 It accepts either an APK (the zip is read from `assets/usr.zip`) or a bare
 `usr.zip`, and verifies that the executables the agent relies on are present,
@@ -17,12 +17,17 @@ Exit code 0 means the pack passed; 1 means do not publish it.
 """
 
 import argparse
+import hashlib
 import io
+import os
+import struct
 import sys
 import zipfile
 
 REQUIRED_BINS = [
     "node",
+    "npm",
+    "npx",
     "pi",
     "bash",
     "git",
@@ -33,6 +38,7 @@ REQUIRED_BINS = [
     "ffmpeg",
     "ffprobe",
     "python3",
+    "pip",
 ]
 
 MIN_LIBRARIES = 20
@@ -69,7 +75,100 @@ def check(pack):
             % (len(libraries), MIN_LIBRARIES)
         )
 
+    # The approval extension exists twice: repo source and the copy Pi loads
+    # from usr/share/pi. They must be byte-identical.
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    repo_ext = os.path.join(root, "permission-extension.js")
+    if "share/pi/pi-permission.js" in present and os.path.isfile(repo_ext):
+        with open(repo_ext, "rb") as fh:
+            repo_sha = hashlib.sha256(fh.read()).hexdigest()
+        pack_sha = hashlib.sha256(pack.read("share/pi/pi-permission.js")).hexdigest()
+        if repo_sha != pack_sha:
+            problems.append(
+                "permission-extension.js 与运行时 share/pi/pi-permission.js 不一致"
+            )
+
     return problems
+
+
+def elf_dynamic_strings(data):
+    """Return DT_RPATH / DT_RUNPATH strings from a little-endian ELF64 binary."""
+    if len(data) < 64 or data[:4] != b"\x7fELF" or data[4] != 2:
+        return []
+    endian = "<" if data[5] == 1 else ">"
+    try:
+        phoff = struct.unpack_from(endian + "Q", data, 32)[0]
+        phentsize = struct.unpack_from(endian + "H", data, 54)[0]
+        phnum = struct.unpack_from(endian + "H", data, 56)[0]
+        loads = []
+        dynamic = None
+        for i in range(phnum):
+            off = phoff + i * phentsize
+            p_type = struct.unpack_from(endian + "I", data, off)[0]
+            p_offset = struct.unpack_from(endian + "Q", data, off + 8)[0]
+            p_vaddr = struct.unpack_from(endian + "Q", data, off + 16)[0]
+            p_filesz = struct.unpack_from(endian + "Q", data, off + 32)[0]
+            if p_type == 1:
+                loads.append((p_vaddr, p_offset, p_filesz))
+            elif p_type == 2:
+                dynamic = (p_offset, p_filesz)
+        if not dynamic:
+            return []
+        tags = {}
+        off, size = dynamic
+        for j in range(0, size, 16):
+            tag, val = struct.unpack_from(endian + "QQ", data, off + j)
+            if tag == 0:
+                break
+            tags[tag] = val
+        strtab = tags.get(5)
+        if strtab is None:
+            return []
+
+        def vaddr_to_off(v):
+            for va, fo, fs in loads:
+                if va <= v < va + fs:
+                    return fo + (v - va)
+            return None
+
+        base = vaddr_to_off(strtab)
+        if base is None:
+            return []
+        out = []
+        for tag in (15, 29):  # DT_RPATH, DT_RUNPATH
+            val = tags.get(tag)
+            if val is None:
+                continue
+            # Note: the value is an offset into DT_STRTAB, not a vaddr.
+            pos = base + val
+            if pos < 0 or pos >= len(data):
+                continue
+            stop = data.find(b"\0", pos)
+            out.append(data[pos:stop].decode("utf-8", "replace"))
+        return out
+    except (struct.error, IndexError):
+        return []
+
+
+def check_elf_rpaths(pack):
+    """--deep: RPATH/RUNPATH must be relocatable, not the build host prefix."""
+    problems = []
+    for name in pack.namelist():
+        if not name.startswith("bin/"):
+            continue
+        try:
+            data = pack.read(name)
+        except Exception:
+            continue
+        if not data.startswith(b"\x7fELF"):
+            continue
+        for rpath in elf_dynamic_strings(data):
+            if "/data/data/cc.codroid" in rpath or "/data/user/0/" in rpath:
+                problems.append("RPATH 仍指向旧绝对路径: %s (%s)" % (name, rpath))
+            elif "$ORIGIN" not in rpath:
+                problems.append("RPATH 不是可重定位的 $ORIGIN: %s (%s)" % (name, rpath))
+    return problems
+
 
 
 def main(argv=None):
@@ -79,6 +178,11 @@ def main(argv=None):
         nargs="?",
         default="pi-app/src/main/assets/usr.zip",
         help="APK 或 usr.zip（默认：pi-app/src/main/assets/usr.zip）",
+    )
+    parser.add_argument(
+        "--deep",
+        action="store_true",
+        help="逐条解压校验 CRC（较慢，发布前建议开启）",
     )
     args = parser.parse_args(argv)
 
@@ -91,6 +195,11 @@ def main(argv=None):
     with pack:
         problems = check(pack)
         names = pack.namelist()
+        if args.deep:
+            bad = pack.testzip()
+            if bad:
+                problems.append("CRC 校验失败: " + bad)
+            problems.extend(check_elf_rpaths(pack))
     total = len(names)
     libraries = [n for n in names if n.startswith("lib/") and n.endswith(".so")]
 

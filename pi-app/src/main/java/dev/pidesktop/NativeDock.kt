@@ -85,6 +85,8 @@ object NativeDock {
             setContent { DockContent(handle) }
         }
         compose.setOnApplyWindowInsetsListener { v, insets ->
+            // Bars are visible and transparent: keep the dock above the gesture
+            // indicator instead of letting it sit under the system bar.
             val bottom = try {
                 if (android.os.Build.VERSION.SDK_INT >= 30) {
                     insets.getInsets(android.view.WindowInsets.Type.systemBars()).bottom
@@ -142,12 +144,24 @@ object NativeDock {
         internal val selected = mutableIntStateOf(0)
         internal val pageBitmap = mutableStateOf<Bitmap?>(null)
         internal val style = mutableStateOf(DockStore.load(activity), referentialEqualityPolicy())
+        // Read the saved appearance before the first composition. Relying on
+        // the system night flag makes a dark app flash a white dock until the
+        // WebView calls dockTheme() after load.
         internal var themeDark by mutableStateOf(
-            (activity.resources.configuration.uiMode and
-                android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
-                android.content.res.Configuration.UI_MODE_NIGHT_YES
+            run {
+                val prefs = activity.getSharedPreferences("pi_ui", android.content.Context.MODE_PRIVATE)
+                if (prefs.contains("light")) !prefs.getBoolean("light", false)
+                else (activity.resources.configuration.uiMode and
+                    android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+                    android.content.res.Configuration.UI_MODE_NIGHT_YES
+            }
         )
-        internal var pageBg = 0xFF0E0F11.toInt()
+        internal var pageBg by mutableStateOf(
+            run {
+                val prefs = activity.getSharedPreferences("pi_ui", android.content.Context.MODE_PRIVATE)
+                prefs.getInt("bg", if (themeDark) 0xFF0E0F11.toInt() else 0xFFF2F3F5.toInt())
+            }
+        )
         internal var bandX = 0
         internal var bandY = 0
         internal var bandW = 0
@@ -162,6 +176,17 @@ object NativeDock {
 
         fun setIndex(index: Int) {
             selected.intValue = index.coerceIn(0, 3)
+        }
+
+        fun setVisibleNow(v: Boolean) {
+            visible = v
+            if (!this::composeView.isInitialized) return
+            val cv = composeView
+            cv.animate().cancel()
+            cv.alpha = if (v) 1f else 0f
+            cv.translationY = 0f
+            cv.visibility = if (v) View.VISIBLE else View.GONE
+            if (v) refreshLater(60)
         }
 
         fun setVisible(v: Boolean) {
@@ -211,17 +236,25 @@ object NativeDock {
         internal fun capture() {
             if (!visible || !this::composeView.isInitialized) return
             val now = System.currentTimeMillis()
-            if (now - lastCaptureAt < 120L) return
+            if (now - lastCaptureAt < 240L) return
             lastCaptureAt = now
             if (!composeView.isShown || composeView.width <= 0 || composeView.height <= 0) return
             if (web.width <= 0 || web.height <= 0 || !web.isShown) return
             try {
                 val w = composeView.width.coerceIn(1, 4096)
                 val h = composeView.height.coerceIn(1, 2048)
-                val scale = 0.7f
+                val scale = 0.35f
                 val bw = (w * scale).toInt().coerceIn(1, 4096)
                 val bh = (h * scale).toInt().coerceIn(1, 2048)
-                val bmp = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888)
+                // Reuse the surface across captures; allocating a fresh
+                // full-width bitmap on every scroll frame was the source of
+                // the GC churn and heat behind the dock.
+                val old = pageBitmap.value
+                val bmp = if (old != null && !old.isRecycled && old.width == bw && old.height == bh) {
+                    old
+                } else {
+                    Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888)
+                }
                 val canvas = android.graphics.Canvas(bmp)
                 canvas.drawColor(pageBg)
                 canvas.scale(scale, scale)
@@ -305,6 +338,14 @@ object NativeDock {
                 if (st.accentColor != accentThis) { st.accentColor = accentThis; changed = true }
             }
             if (changed) style.value = st
+        }
+
+        fun setAccentColor(color: Int) {
+            val st = style.value.copy()
+            st.accentColor = color
+            st.autoColors = false
+            style.value = st
+            refreshLater(60)
         }
 
         fun setPageBg(color: Int) {

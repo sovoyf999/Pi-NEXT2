@@ -60,8 +60,10 @@
       }
     }
     ctx.putImageData(img, 0, 0);
-    cv.style.width = '240px';
-    cv.style.height = '240px';
+    // Fill the wrapper. The dot is positioned as a percentage of the wrapper,
+    // so pinning the canvas to 240px made the two disagree on any other width.
+    cv.style.width = '100%';
+    cv.style.height = '100%';
   }
 
   function updateLabel() {
@@ -79,20 +81,32 @@
     }
   }
 
+  var accentApplyTimer = 0;
+  var accentPending = '';
   function applyColor() {
     if (!/^#[0-9a-f]{6}$/i.test(curHex)) return;
     var a = Math.round(curAlpha / 100 * 255);
     var css = a >= 255 ? curHex : curHex + (a < 16 ? '0' : '') + a.toString(16);
-    try {
-      if (window.piSettingsBridge && window.piSettingsBridge.applyAccent) window.piSettingsBridge.applyAccent(css);
-      var root = document.getElementById('miuixSettingsRoot');
-      if (root) {
-        root.style.setProperty('--m-color-primary', curHex);
-        root.style.setProperty('--m-color-on-primary', '#ffffff');
-      }
-    } catch (e) {}
+    accentPending = css;
     if (dot) dot.style.background = css;
     updateLabel();
+    // Repainting the whole accent subtree on every pointermove made the
+    // settings page flicker; coalesce to ~14 fps while dragging.
+    if (accentApplyTimer) return;
+    accentApplyTimer = setTimeout(function () {
+      accentApplyTimer = 0;
+      try {
+        if (window.piSettingsBridge && window.piSettingsBridge.applyAccent) {
+          window.piSettingsBridge.applyAccent(accentPending);
+        }
+        var root = document.getElementById('miuixSettingsRoot');
+        if (root) {
+          root.style.setProperty('--m-color-primary', curHex);
+          // Do not force white here: applyAccent() computes --on-accent from
+          // luminance, and overwriting it makes pale accents unreadable.
+        }
+      } catch (e) {}
+    }, 70);
   }
 
   function moveDot(h, s) {
@@ -118,7 +132,7 @@
 
   function ensureFields(cv) {
     if (fields) return;
-    var picker = document.querySelector('.ms-picker');
+    var picker = (cv && cv.closest && cv.closest('.ms-picker')) || document.querySelector('.ms-picker');
     if (!picker) return;
     fields = document.createElement('div');
     fields.className = 'ms-accent-fields';

@@ -12,6 +12,8 @@
 #include <termios.h>
 #include <unistd.h>
 
+static void free_array(char **a);
+
 static char **to_array(JNIEnv *env, jobjectArray arr) {
     if (arr == NULL) return NULL;
     jsize n = (*env)->GetArrayLength(env, arr);
@@ -23,9 +25,17 @@ static char **to_array(JNIEnv *env, jobjectArray arr) {
             out[i] = NULL;
         } else {
             const char *c = (*env)->GetStringUTFChars(env, s, NULL);
-            if (c != NULL) {
-                out[i] = strdup(c);
-                (*env)->ReleaseStringUTFChars(env, s, c);
+            if (c == NULL) {
+                (*env)->DeleteLocalRef(env, s);
+                free_array(out);
+                return NULL;
+            }
+            out[i] = strdup(c);
+            (*env)->ReleaseStringUTFChars(env, s, c);
+            if (out[i] == NULL) {
+                (*env)->DeleteLocalRef(env, s);
+                free_array(out);
+                return NULL;
             }
         }
         (*env)->DeleteLocalRef(env, s);
@@ -57,11 +67,6 @@ Java_dev_pidesktop_Pty_start(JNIEnv *env, jclass clazz, jstring cwd, jobjectArra
         return -1;
     }
 
-    char cwd_copy[4096];
-    strncpy(cwd_copy, cwd_c, sizeof(cwd_copy) - 1);
-    cwd_copy[sizeof(cwd_copy) - 1] = '\0';
-    (*env)->ReleaseStringUTFChars(env, cwd, cwd_c);
-
     if (cols <= 0) cols = 80;
     if (rows <= 0) rows = 24;
 
@@ -73,6 +78,7 @@ Java_dev_pidesktop_Pty_start(JNIEnv *env, jclass clazz, jstring cwd, jobjectArra
     int master = -1;
     pid_t pid = forkpty(&master, NULL, NULL, &ws);
     if (pid < 0) {
+        (*env)->ReleaseStringUTFChars(env, cwd, cwd_c);
         free_array(argv_c);
         free_array(env_c);
         return -1;
@@ -82,11 +88,24 @@ Java_dev_pidesktop_Pty_start(JNIEnv *env, jclass clazz, jstring cwd, jobjectArra
         // 子进程：只做 async-signal-safe 的事
         prctl(PR_SET_PDEATHSIG, SIGTERM);
         if (getppid() == 1) _exit(0);
-        chdir(cwd_copy);
+
+        // The JVM may block/ignore signals for its threads; the shell must
+        // start with a clean mask and default SIGPIPE so `cmd | head` works.
+        sigset_t empty;
+        sigemptyset(&empty);
+        sigprocmask(SIG_SETMASK, &empty, NULL);
+        struct sigaction dfl;
+        memset(&dfl, 0, sizeof(dfl));
+        dfl.sa_handler = SIG_DFL;
+        sigemptyset(&dfl.sa_mask);
+        sigaction(SIGPIPE, &dfl, NULL);
+
+        chdir(cwd_c);
         execve(argv_c[0], argv_c, env_c);
         _exit(127);
     }
 
+    (*env)->ReleaseStringUTFChars(env, cwd, cwd_c);
     free_array(argv_c);
     free_array(env_c);
 

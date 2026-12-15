@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "note": "受保护文件的 SHA-256。改动需带对应标签，由 tools/check-anti-tamper.mjs 校验。",
+  "groups": {
+    "gate": {
+      "label": "allow-gate-edit",
+      "why": "治理门禁、工作流、CODEOWNERS —— 改这些等于改裁判",
+      "files": {
+        "tools/verify-governance.mjs": "74205c08906c8e0fac51e879925140fc72a345085e7afa895ecee6a8ff2ac396",
+        "tools/verify-permission-unit.mjs": "379e45087b93e87d42142722dfe3b433c9e806cdbb053d4221c9951c0981b60b",
+        "tools/verify-subagent-unit.mjs": "b327ad1d2cf6d1801b887442992c360b9b0a4d97baec60dceb4326769b1694a0",
+        "tools/check-anti-tamper.mjs": "ed46d966de2e00669cd1264d90c6abef4d2fc9877ee3e5ca4273aae7712501a9",
+        "tools/verify-governance.test.mjs": "7960cc95b5710638907f2b5e78b2eeb7137f76e512244c236e308329fbdca13b",
+        "tools/verify-permission-unit.test.mjs": "e73079de1cbc7907d2f3b2df28444f8be70666cfcf899d8899d327b064e8a4b7",
+        "tools/verify-subagent-unit.test.mjs": "18528f469b613f41b9bac064225e2cce708b5a99bc8408af5f7d473302cb7577",
+        ".github/workflows/ci.yml": "8bf71a8963d50a4f77199b7b264d84b3bcebd025a904267eb6151d687ee75e48",
+        ".github/workflows/codeql.yml": "29ed064c7a6555e0104b73785a10e6dca90ae72a83d019febf0903e28d348178",
+        ".github/workflows/scorecard.yml": "d7e428619cee3ceb49951ec0af35c4052e029ffba9589e70cb18d33207092a31",
+        ".github/workflows/pr-governance.yml": "eaed1f3206dc4b00a1ba33c9c5af96745cc0969c9849706414682e5fe32a2d63",
+        ".github/workflows/release.yml": "bfc9367b6a512ab8093c3d8564e1bc90899363d398902787bfcbf767fee8fa45",
+        ".github/CODEOWNERS": "e3e883fa400a51da79746c952892ceb6b09cf5f489f28a2ae1029643af1fbf8f",
+        "AGENTS.md": "26698b186e15904eb43c2f274c40e1102597f135f993d0bfc55e1b4336e4d3d1",
+        "SECURITY.md": "dc23d8eeda34e29677d67ae5de75d5152d9d73df2e7a269d04c61dbc11e4d394",
+        "permission-extension.js": "c64872ed8e10b3e8034502dd950a785cd6beb214e0307ef5d9c84bd5aaaffc71",
+        "pi-app/src/main/assets/pi-permission.js": "c64872ed8e10b3e8034502dd950a785cd6beb214e0307ef5d9c84bd5aaaffc71"
+      }
+    },
+    "core": {
+      "label": "allow-core-edit",
+      "why": "信任边界实现 —— 权限判定、进程拉起、原生 PTY",
+      "files": {
+        "pi-app/src/main/java/dev/pidesktop/PiService.java": "2783d039cba05dd4851e633c7ec485da1eeb186e8207ff3d16dcd30d75da2f41",
+        "pi-app/src/main/java/dev/pidesktop/RuntimeInstaller.java": "23b61e53977c3b3f1d1b23cdadc097bd01fd8631aa01e199f319ee508f24e419",
+        "pi-app/src/main/jni/pty.c": "022c91840621f746b20639694925488edfc2c2be3502b89c18c4e6f4c4c47e05",
+        "pi-app/src/main/assets/pi-subagent.js": "22bb1a69023b6f69a354fca2d1c02cbfe4bae782111a0d5500e96f14c96faaca",
+        "pi-app/src/main/assets/pi-memory.js": "271b573a32bd40de1d4068d9ed3b8ef5f4a9b84cf93e433c616e5d31cdb77c67"
+      }
+    }
+  }
+}

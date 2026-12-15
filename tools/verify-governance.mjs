@@ -7,6 +7,7 @@
 //     降级为 warning，可用 SKIP_PIN_CHECK=1 关闭。
 import fs from "node:fs";
 import path from "node:path";
+import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
@@ -31,6 +32,7 @@ function read(rel) {
 // 1. 必需的治理 / 安全文件
 for (const rel of [
   "LICENSE",
+  "CHANGELOG.md",
   "THIRD-PARTY.md",
   "SECURITY.md",
   "AGENTS.md",
@@ -53,13 +55,161 @@ const vc = gradleApp.match(/versionCode\s*=\s*(\d+)/);
 const vn = gradleApp.match(/versionName\s*=\s*"([^"]+)"/);
 must(!!vc && !!vn, "pi-app/build.gradle.kts: 缺少 versionCode / versionName");
 if (vc && vn) {
-  must(Number(vc[1]) >= 75, `versionCode 必须单调递增（当前 ${vc[1]}，基线 75）`);
+  must(Number(vc[1]) >= 79, `versionCode 必须单调递增（当前 ${vc[1]}，基线 78）`);
+  // Derive the semver floor from the highest local tag when available; a
+  // shallow CI clone falls back to the checked-in baseline.
+  let base = [1, 1, 7];
+  try {
+    const tags = execFileSync("git", ["tag", "--list", "v*"], {
+      cwd: root, encoding: "utf8", env: gitEnv(),
+    }).split("\n");
+    for (const t of tags) {
+      const m = t.trim().match(/^v(\d+)\.(\d+)\.(\d+)$/);
+      if (!m) continue;
+      const v = [Number(m[1]), Number(m[2]), Number(m[3])];
+      if (v[0] > base[0]
+        || (v[0] === base[0] && (v[1] > base[1]
+          || (v[1] === base[1] && v[2] > base[2])))) base = v;
+    }
+  } catch (e) {
+    warn(`无法从 git tag 推导版本基线，使用 ${base.join(".")}`);
+  }
   const sem = vn[1].split(".").map((n) => Number(n) || 0);
-  const base = [1, 1, 3];
   const newer = sem[0] > base[0]
     || (sem[0] === base[0] && (sem[1] > base[1]
       || (sem[1] === base[1] && sem[2] >= base[2])));
-  must(newer, `versionName 落后于基线 1.1.3（当前 ${vn[1]}）`);
+  must(newer, `versionName 落后于基线 ${base.join(".")}（当前 ${vn[1]}）`);
+
+  // 文档里的发布基线必须和构建脚本一致，避免文档写 1.1.5、APK 却是另一个版本。
+  const sec = read("SECURITY.md");
+  const ag = read("AGENTS.md");
+  const baseNote = `versionCode ${vc[1]} / versionName ${vn[1]}`;
+  must(sec.includes(baseNote), `SECURITY.md 的版本基线必须是 ${baseNote}`);
+  must(ag.includes(baseNote), `AGENTS.md 的版本基线必须是 ${baseNote}`);
+
+  // 每个发布版本在 CHANGELOG.md 里都要有自己的段落，且写的是同一个 versionCode。
+  const log = read("CHANGELOG.md");
+  const head = `## ${vn[1]} — versionCode ${vc[1]}`;
+  must(log.includes(head), `CHANGELOG.md 缺少当前版本的段落「${head}」`);
+}
+
+// 权限扩展的唯一源码与打包副本必须逐字节一致；否则设备加载的是旧门禁。
+function sha(rel) {
+  try {
+    return createHash("sha256").update(fs.readFileSync(path.join(root, rel))).digest("hex");
+  } catch {
+    return "";
+  }
+}
+const permSrc = sha("permission-extension.js");
+const permAsset = sha("pi-app/src/main/assets/pi-permission.js");
+must(permSrc !== "", "缺少 permission-extension.js");
+must(permAsset !== "", "缺少 pi-app/src/main/assets/pi-permission.js");
+must(permSrc === permAsset, "permission-extension.js 与 pi-app/src/main/assets/pi-permission.js 不一致");
+
+// Qedium：两个纯 Node 单测必须存在并被 CI 调用。
+for (const rel of ["tools/verify-permission-unit.mjs", "tools/verify-subagent-unit.mjs"]) {
+  must(fs.existsSync(path.join(root, rel)), `缺少函数级单测: ${rel}`);
+}
+const ci = read(".github/workflows/ci.yml");
+must(ci.includes("verify-permission-unit.mjs"), "ci.yml 未运行 verify-permission-unit.mjs");
+must(ci.includes("verify-subagent-unit.mjs"), "ci.yml 未运行 verify-subagent-unit.mjs");
+
+// 门禁自己也要有测试。一个悄悄失效的门禁比没有门禁更危险：
+// 它给人“已经检查过了”的错觉，而实际上正则写错、异常被吞，永远输出 OK。
+// 所以这里强制每个治理脚本都配一份 .test.mjs，并且 CI 必须真的调用。
+const GATES = [
+  "verify-governance",
+  "check-anti-tamper",
+  "verify-pr-governance",
+  "verify-permission-unit",
+  "verify-subagent-unit",
+];
+for (const g of GATES) {
+  const script = `tools/${g}.mjs`;
+  const test = `tools/${g}.test.mjs`;
+  must(fs.existsSync(path.join(root, script)), `缺少治理脚本: ${script}`);
+  must(fs.existsSync(path.join(root, test)), `治理脚本没有自测: ${test}（门禁失效时没人会发现）`);
+  must(ci.includes(`${g}.test.mjs`), `ci.yml 未运行 ${test}`);
+}
+
+// 文档漂移：README 是给外面看的那份，最容易和代码走散——加了门禁不写进去、
+// 删了脚本还留在清单里、改了行数不改说明。这几条机械对齐，别再靠人记得。
+{
+  for (const doc of ["README.md", "README.en.md"]) {
+    const body = read(doc);
+    if (!body) continue;
+    for (const g of GATES) {
+      must(body.includes(`tools/${g}.mjs`), `${doc}: 验证章节没提到门禁 tools/${g}.mjs（文档漂移）`);
+    }
+    // README 里引用的每个 tools/ 路径都必须真实存在
+    for (const m of body.matchAll(/tools\/[A-Za-z0-9._-]+\.(?:mjs|py)/g)) {
+      must(fs.existsSync(path.join(root, m[0])), `${doc}: 引用了不存在的 ${m[0]}`);
+    }
+    // 架构图里的行数/方法数一旦写成具体数字就要对得上，否则干脆别写。
+    // 中英文两份写法不同（"约 12.0k 行 JS" vs "~12.0k lines JS"，括号也分全角半角），
+    // 每条都给两个模式，漏掉一种就等于那份文档根本没被检查。
+    const claim = (...pats) => {
+      for (const p of pats) {
+        const m = body.match(p);
+        if (m) return m[1];
+      }
+      return null;
+    };
+    const thousands = (file) => {
+      const n = read(file).split("\n").length;
+      return (Math.round(n / 100) / 10).toFixed(1);
+    };
+    const jsLines = thousands("pi-app/src/main/assets/app.js");
+    const claimedJs = claim(/~([\d.]+)k lines JS/, /约\s*([\d.]+)k\s*行\s*JS/);
+    must(claimedJs !== null, `${doc}: 架构图没写 JS 行数（无法机械校验，等于放弃这条漂移检查）`);
+    if (claimedJs !== null) {
+      must(claimedJs === jsLines, `${doc}: 声称 ${claimedJs}k 行 JS，实际 ${jsLines}k`);
+    }
+    const cssLines = thousands("pi-app/src/main/assets/app.css");
+    const claimedCss = claim(/~([\d.]+)k lines CSS/, /([\d.]+)k\s*行\s*CSS/);
+    if (claimedCss !== null) {
+      must(claimedCss === cssLines, `${doc}: 声称 ${claimedCss}k 行 CSS，实际 ${cssLines}k`);
+    }
+    const bridged = String((read("pi-app/src/main/java/dev/pidesktop/MainActivity.java")
+      .match(/@JavascriptInterface/g) || []).length);
+    const claimedIf = claim(/\((\d+) @JavascriptInterface methods\)/, /（(\d+) 个 @JavascriptInterface 方法）/);
+    must(claimedIf !== null, `${doc}: 架构图没写 @JavascriptInterface 数量`);
+    if (claimedIf !== null) {
+      must(claimedIf === bridged, `${doc}: 声称 ${claimedIf} 个 @JavascriptInterface，实际 ${bridged}`);
+    }
+  }
+  // README 的 CI 表必须覆盖目录下每一条工作流。新增一条却忘了写，读者就会以为
+  // 只有表里那些在跑——漏掉的往往正是新加的那道检查。
+  for (const doc of ["README.md", "README.en.md"]) {
+    const body = read(doc);
+    if (!body) continue;
+    const listed = new Set([...body.matchAll(/`([a-z0-9-]+\.yml)`/g)].map((m) => m[1]));
+    for (const wf of fs.readdirSync(path.join(root, ".github/workflows"))) {
+      if (!wf.endsWith(".yml") && !wf.endsWith(".yaml")) continue;
+      must(listed.has(wf), `${doc}: CI 表里没有 ${wf}（新增工作流没写进文档）`);
+    }
+  }
+  // 手写目录最容易在改标题后走散：锚点还在，点进去却找不到那一节。
+  // 目录条目（排除「目录」自身）必须与二级标题一一对应、顺序一致。
+  for (const doc of ["README.md", "README.en.md"]) {
+    const body = read(doc);
+    if (!body) continue;
+    const toc = [...body.matchAll(/^- \[([^\]]+)\]\(#[^)]+\)$/gm)].map((m) => m[1]);
+    if (!toc.length) continue;
+    const heads = [...body.matchAll(/^## (.+)$/gm)].map((m) => m[1])
+      .filter((h) => !/^(目录|Contents)$/.test(h));
+    const drift = toc.length !== heads.length
+      || toc.some((t, i) => t !== heads[i]);
+    must(!drift, `${doc}: 目录与二级标题不一致（目录 ${toc.length} 项 / 标题 ${heads.length} 个；`
+      + `改标题后请同步锚点）`);
+  }
+  // CI 的语法清单与 assets 里的脚本必须对得上：新增脚本没加进 CI 就是没人检查。
+  const syntaxList = [...ci.matchAll(/node --check pi-app\/src\/main\/assets\/([A-Za-z0-9._-]+)\.js/g)].map((m) => m[1]);
+  const shipped = fs.readdirSync(path.join(root, "pi-app/src/main/assets"))
+    .filter((f) => f.endsWith(".js") && f !== "xterm.js" && f !== "marked.js" && f !== "purify.js" && f !== "addon-fit.js")
+    .map((f) => f.slice(0, -3));
+  for (const s of shipped) must(syntaxList.includes(s), `ci.yml 没有对 assets/${s}.js 做 node --check`);
 }
 
 // 2. workflow 供应链卫生
@@ -200,7 +350,7 @@ function verifyPins(tasks) {
 
 // 3. 禁止提交编译产物 / 密钥库（zip 里含 assets/usr.zip）
 verifyPins(pinTasks);
-const forbiddenExt = /\.(apk|aab|ap_|dex|jar|aar|so|so\.\d+|dll|dylib|zip|tgz|gz|keystore|jks|jks\d*|pem|p12|pfx)$/i;
+const forbiddenExt = /\.(apk|aab|ap_|dex|jar|aar|so|so\.\d+|dll|dylib|zip|tgz|gz|pyc|pyo|class|o|keystore|jks|jks\d*|pem|p12|pfx)$/i;
 // 两个带源码的例外：Gradle 官方 wrapper 与由 pi-app/src/main/jni/pty.c 编译出的
 // 8 KB JNI 库。其余二进制一律不入库（usr.zip 走 Release）。
 const allowedBinary = new Set([
@@ -223,6 +373,24 @@ for (const f of tracked) {
   must(!forbiddenExt.test(f) || allowedBinary.has(f), `仓库中跟踪了禁止的二进制/密钥文件: ${f}`);
 }
 
+// Pin the Gradle wrapper itself; a swapped wrapper.jar is a supply-chain hole
+// that the existing Action SHA checks would not catch.
+const wrapperJar = "gradle/wrapper/gradle-wrapper.jar";
+if (tracked.includes(wrapperJar)) {
+  try {
+    const sha = createHash("sha256")
+      .update(fs.readFileSync(path.join(root, wrapperJar)))
+      .digest("hex");
+    must(sha === "497c8c2a7e5031f6aa847f88104aa80a93532ec32ee17bdb8d1d2f67a194a9c7",
+      `gradle-wrapper.jar 哈希不在白名单: ${sha}`);
+  } catch (e) {
+    must(false, `无法校验 ${wrapperJar}: ${e.message}`);
+  }
+  const props = read("gradle/wrapper/gradle-wrapper.properties");
+  must(/gradle-9\.5\.0-bin\.zip/.test(props),
+    "gradle-wrapper.properties: distributionUrl 不是预期的 Gradle 9.5.0");
+}
+
 function walk(dir, rel) {
   const acc = [];
   for (const name of fs.readdirSync(dir)) {
@@ -243,16 +411,73 @@ function gitEnv() {
 //    usr/share/pi/pi-permission.js，否则确认门禁会在设备上静默失效。
 const piSvc = read("pi-app/src/main/java/dev/pidesktop/PiService.java");
 if (piSvc) {
-  const mounted = [...piSvc.matchAll(/new File\(usr,\s*"([^"]*pi-permission[^"]*)"\)/g)].map((m) => m[1]);
-  must(mounted.length >= 2, "PiService.java: TUI 与 RPC 两条路径都应挂载 pi-permission.js，检测到的挂载点数量异常");
-  for (const p of mounted) {
-    must(p === "share/pi/pi-permission.js", `PiService.java: 意外的权限扩展挂载路径 ${p}`);
-  }
+  const mounts = (piSvc.match(/--extension/g) || []).length;
+  must(mounts >= 2, "PiService.java: TUI 与 RPC 两条路径都应显式挂载 pi-permission.js");
+  must(/permissionExtensionFile\s*\(/.test(piSvc),
+    "PiService.java: 缺少 permissionExtensionFile()，权限扩展应优先使用 APK assets 的可更新副本");
   if (/approveExt\.isFile\(\)\s*&&\s*pref\("extensions",\s*true\)/.test(piSvc)) {
-    warn("PiService.java: pi-permission.js 仍受 extensions 开关控制（已知风险，见 AGENTS.md 第 4 节）");
+    must(false, "PiService.java: pi-permission.js 不允许再受 extensions 开关控制");
   }
 } else {
   must(false, "缺少 pi-app/src/main/java/dev/pidesktop/PiService.java");
+}
+
+// 5. 版本来源唯一性（负向断言）：UI 里不允许写死 Pi 运行时版本。
+//    运行时版本只能来自 bridge.appInfo() 读内置 usr 的 package.json，否则 Pi 一升级
+//    界面就开始说谎（1.4.0 那次就是这么来的：设置页写死 “Pi 1.9.1”）。
+const assetDir = "pi-app/src/main/assets";
+for (const f of fs.readdirSync(path.join(root, assetDir))) {
+  if (!/\.(js|html|css)$/.test(f)) continue;
+  // miuix-settings.js 是打包好的第三方 UI 库，压缩成一行，单独按字面量检查。
+  const body = read(`${assetDir}/${f}`);
+  if (!body) continue;
+  const hits = body.match(/Pi\s*1\.\d+\.\d+/g);
+  must(!hits, `${assetDir}/${f}: 写死了 Pi 运行时版本 ${hits ? hits.join("、") : ""}，应从 bridge.appInfo() 读取`);
+}
+
+// 6. 桥接契约（从代码反向抽取）：页面 JS 里调用的每个 bridge 方法，Java 侧必须真的
+//    挂着 @JavascriptInterface。少一个就是设备上静默失效（点了没反应、不报错），
+//    比崩溃更难查——所以让它在 CI 里直接红。
+{
+  const javaSrc = read("pi-app/src/main/java/dev/pidesktop/MainActivity.java");
+  const exposed = new Set();
+  const re = /@JavascriptInterface\s*(?:@[\w.]+\s*)*public\s+[\w<>\[\].]+\s+(\w+)\s*\(/g;
+  let m;
+  while ((m = re.exec(javaSrc)) !== null) exposed.add(m[1]);
+  must(exposed.size > 0, "MainActivity.java: 没找到任何 @JavascriptInterface 方法");
+  const called = new Set();
+  for (const f of fs.readdirSync(path.join(root, assetDir))) {
+    if (!/\.js$/.test(f) || f === "miuix-settings.js") continue;
+    const body = read(`${assetDir}/${f}`);
+    const cr = /bridge\.([A-Za-z_][A-Za-z0-9_]*)\s*\(/g;
+    let c;
+    while ((c = cr.exec(body)) !== null) called.add(c[1]);
+  }
+  const missing = [...called].filter((n) => !exposed.has(n)).sort();
+  must(missing.length === 0,
+    `页面调用了 Java 侧不存在的 bridge 方法: ${missing.join("、")}（会静默失效）`);
+}
+
+// 7. 路径不得拼进 CSS 选择器。
+//    CodeQL 报过 `[data-path="' + path.replace(/"/g, '\\"') + '"]`：只转义引号、
+//    不转义反斜杠，路径里带 `\` 就拼出坏选择器（要么查不到、要么抛 SyntaxError）。
+//    正确的做法是遍历子节点直接比属性值，压根不构造选择器。
+{
+  for (const f of fs.readdirSync(path.join(root, assetDir))) {
+    if (!/\.js$/.test(f) || f === "miuix-settings.js") continue;
+    const body = read(`${assetDir}/${f}`);
+    if (!body) continue;
+    const lines = body.split("\n");
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i];
+      // 形如 querySelector('[data-path="' + path + '"]') —— 变量从中间拼进属性选择器。
+      // 字面量是单引号串，内部可以有双引号，所以用 [^']* 而不是 [^'"]*。
+      if (!/querySelector(All)?\s*\(\s*'[^']*\[[\w-]+\s*=\s*['"]\s*['"]?\s*\+/.test(line)
+        && !/querySelector(All)?\s*\(\s*"[^"]*\[[\w-]+\s*=\s*['"]\s*['"]?\s*\+/.test(line)) continue;
+      must(false, `${assetDir}/${f}:${i + 1}: 把变量拼进了 CSS 属性选择器，需转义整条路径；`
+        + "改为遍历子节点比较 getAttribute()（见 hasArtifactPath）");
+    }
+  }
 }
 
 if (warnings.length) {

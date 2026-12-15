@@ -8,6 +8,7 @@ import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.file.Path;
 import java.util.Enumeration;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
@@ -22,7 +23,7 @@ final class RuntimeInstaller {
     }
 
     private static final String TAG = "PiDesktop";
-    private static final String STAMP = "13";
+    private static final String STAMP = "14";
 
     private RuntimeInstaller() {
     }
@@ -37,10 +38,18 @@ final class RuntimeInstaller {
             return usr;
         }
 
-        long need = 950L * 1024L * 1024L;
+        long zipLen = 0;
+        try {
+            android.content.res.AssetFileDescriptor afd = ctx.getAssets().openFd("usr.zip");
+            try { zipLen = afd.getLength(); } finally { afd.close(); }
+        } catch (Throwable ignored) { }
+        if (zipLen <= 0) zipLen = 131L * 1024L * 1024L;
+        // Peak usage is the cache copy plus the extracted tree (~2.6x the zip).
+        long need = zipLen * 4L;
         long free = ctx.getFilesDir().getUsableSpace();
         if (free > 0 && free < need) {
-            throw new IOException("存储空间不足：首次启动需要约 950 MB，当前可用 " + (free / (1024L * 1024L)) + " MB");
+            throw new IOException("存储空间不足：首次启动需要约 " + (need / (1024L * 1024L))
+                    + " MB，当前可用 " + (free / (1024L * 1024L)) + " MB");
         }
 
         deleteRec(usr);
@@ -49,13 +58,14 @@ final class RuntimeInstaller {
         }
 
         File zip = new File(ctx.getCacheDir(), "usr.zip");
-        p.boot("首次启动：正在复制运行时包（约 126 MB）…");
+        p.boot("首次启动：正在复制运行时包（约 131 MB）…");
         copyAsset(ctx, "usr.zip", zip, p);
-        p.boot("首次启动：正在解压本地运行时（约 340 MB）…");
+        p.boot("首次启动：正在解压本地运行时（约 370 MB）…");
 
         int total;
         int done = 0;
         byte[] buf = new byte[65536];
+        Path base = usr.toPath().toRealPath();
         ZipFile zf = null;
         try {
             zf = new ZipFile(zip);
@@ -65,9 +75,23 @@ final class RuntimeInstaller {
                 ZipEntry e = en.nextElement();
                 String name = e.getName();
                 if (name.startsWith("usr/")) name = name.substring(4);
-                if (name.length() == 0 || name.contains("..")) continue;
+                if (name.length() == 0) continue;
+                // Zip Slip guard. Resolve the entry against the target directory,
+                // normalise it, and require the result to still be under the
+                // target. Reject absolute entries and ".." components up front so
+                // the reject reason is obvious, but the normalised-prefix test is
+                // what actually decides: it also covers backslash separators and
+                // drive letters that the component test would miss.
+                if (name.startsWith("/") || name.startsWith("\\")) continue;
+                boolean unsafe = false;
+                for (String part : name.split("[/\\\\]")) {
+                    if ("..".equals(part) || part.indexOf(':') >= 0) { unsafe = true; break; }
+                }
+                if (unsafe) continue;
 
-                File f = new File(usr, name);
+                Path resolved = base.resolve(name).normalize();
+                if (!resolved.startsWith(base) || resolved.equals(base)) continue;
+                File f = resolved.toFile();
                 if (e.isDirectory()) {
                     f.mkdirs();
                 } else {
@@ -75,12 +99,20 @@ final class RuntimeInstaller {
                     if (parent != null) parent.mkdirs();
                     InputStream in = zf.getInputStream(e);
                     FileOutputStream out = new FileOutputStream(f);
+                    java.util.zip.CRC32 crc = new java.util.zip.CRC32();
                     try {
                         int n;
-                        while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+                        while ((n = in.read(buf)) > 0) {
+                            out.write(buf, 0, n);
+                            crc.update(buf, 0, n);
+                        }
                     } finally {
                         try { in.close(); } catch (IOException ignored) { }
                         try { out.close(); } catch (IOException ignored) { }
+                    }
+                    if (e.getCrc() >= 0 && e.getCrc() != crc.getValue()) {
+                        f.delete();
+                        throw new IOException("运行时包校验失败: " + name);
                     }
                     if (name.startsWith("bin/") || name.startsWith("libexec/") || name.endsWith("/ptyhost")) {
                         f.setExecutable(true, false);
@@ -118,8 +150,19 @@ final class RuntimeInstaller {
         File home = new File(ctx.getFilesDir(), "home");
         new File(home, "workspace").mkdirs();
         new File(ctx.getFilesDir(), "tmp").mkdirs();
+        // One-time cleanup of files left by the pre-PiDesktop app. They are
+        // unused by this codebase; one of them is a stale gateway token.
+        for (String legacy : new String[]{
+                "ccapp-providers.json", "ccapp-session-seals.json",
+                ".gateway-token", "gateway.log"}) {
+            try { deleteRec(new File(home, legacy)); } catch (Throwable ignored) { }
+        }
 
         writeSmall(ready, STAMP);
+        try {
+            FileOutputStream fs = new FileOutputStream(ready, true);
+            try { fs.getFD().sync(); } finally { fs.close(); }
+        } catch (Throwable ignored) { }
         p.boot("本地运行时已就绪（" + ((System.currentTimeMillis() - t0) / 1000) + " 秒）");
         return usr;
     }

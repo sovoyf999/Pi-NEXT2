@@ -2,100 +2,326 @@
 
 <img src="pi-app/src/main/res/drawable/icon.png" width="96" align="right" alt="Pi Desktop icon">
 
-**An Android client that runs the official [Pi](https://pi.dev) coding agent locally.**
+**Turn an Android device into a portable local AI workstation.**
 
-Pi Desktop bundles Node, Pi, bash, git, curl and jq into one APK. The agent reads and writes files,
-runs commands and keeps its sessions on the device; nothing is executed on a remote IDE server.
-The UI is our own Android/WebView + native Compose implementation; the bottom dock and appearance panel
-use the official liquid-glass material library.
+Pi Desktop runs the official [Pi](https://pi.dev) coding agent directly on the phone. The runtime,
+files, sessions and keys all live on the device: the agent reads and writes files, runs commands,
+builds projects and processes media inside an app-private workspace, while the model only supplies
+the thinking. Nothing is executed on a remote IDE server and your files are never uploaded.
 
-[简体中文](README.md)
+[简体中文](README.md) · [Changelog](CHANGELOG.md) · [Security](SECURITY.md) · [Third-party](THIRD-PARTY.md)
 
 [![Release](https://img.shields.io/github/v/release/sovoyf999/pi-desktop?label=release)](https://github.com/sovoyf999/pi-desktop/releases/latest)
 [![License](https://img.shields.io/github/license/sovoyf999/pi-desktop)](LICENSE)
 ![Android 8+](https://img.shields.io/badge/Android-8%2B%20arm64-3ddc84)
-![Pi 1.9.1](https://img.shields.io/badge/Pi-1.9.1-111111)
+![Pi](https://img.shields.io/badge/Pi-1.9.x-111111)
 
-## Download
+> The `1.9.x` badge is a documentation range only. **The Pi runtime version shown in the app is read
+> from the installed package at runtime** (`bridge.appInfo()`), so upgrading the runtime needs no UI
+> change. `tools/verify-governance.mjs` rejects any hard-coded `Pi x.y.z` under `assets/`.
 
-Get the latest APK from [Releases](https://github.com/sovoyf999/pi-desktop/releases/latest).
+---
 
-- Package: `dev.pidesktop`
-- Version: `1.0beta` (versionCode 68)
-- minSdk 26, targetSdk 28, arm64-v8a
-- Debug-signed sideload build; not on Google Play
-- APK ≈ 142 MB. On first launch it extracts ≈ 330 MB of runtime into app-private storage and shows progress.
+## Contents
 
-Voice input uses the system speech service and needs microphone permission. After installing, open **Settings → Providers** and add an API key or a custom compatible
-endpoint, or use Pi's account login from the login sheet.
+- [The problem it solves](#the-problem-it-solves)
+- [Quick start](#quick-start)
+- [Features](#features)
+- [Tips](#tips)
+- [Architecture](#architecture)
+- [Build](#build)
+- [Verify](#verify)
+- [Privacy and security](#privacy-and-security)
+- [Known limitations](#known-limitations)
+- [Third-party components](#third-party-components)
+- [License](#license)
+
+---
+
+## The problem it solves
+
+An agent on a phone is usually a remote control for a cloud service: the files are in the cloud, the
+commands run on someone else's machine, and everything stops when the network does. Pi Desktop
+inverts that — runtime, files, sessions and keys are local; the model only thinks, and every tool
+call executes on the phone.
+
+Good fits:
+
+- Editing code, reading logs and running scripts on a commute, a trip, or in bed;
+- Treating the phone as a small always-available Linux box for Python, transcoding, documents;
+- Keeping a complete coding assistant around when a laptop is impractical;
+- Running several tasks side by side, like multiple editor windows on a desktop.
+
+---
+
+## Quick start
+
+1. Download the APK from [Releases](https://github.com/sovoyf999/pi-desktop/releases/latest) and
+   install it (arm64-v8a, Android 8+).
+2. The first launch extracts the bundled runtime (~335 MB unpacked) with an on-screen progress
+   indicator. A four-step wizard covers local-first, model endpoint, permissions and done.
+3. Open the top-right menu → login, use account login, or enter your own API key / custom
+   compatible endpoint.
+4. Describe the task, e.g. "merge the CSVs in the workspace into one file".
+5. When the agent needs to run a command or edit a file it shows a confirmation card. Confirm one by
+   one, or change the permission level in Settings.
+
+| Item | Value |
+| --- | --- |
+| Package | `dev.pidesktop` |
+| Signing | Debug-signed sideload build (not on Google Play) |
+| ABI | `arm64-v8a` only |
+| `minSdk` / `targetSdk` / `compileSdk` | 26 / 28 / 37 |
+| APK size | ≈ 148 MB (contains the stored `assets/usr.zip`) |
+| Runtime after extraction | ≈ 335 MB in app-private `files/usr` |
+| Root | Not required |
+
+`targetSdk` is pinned to 28 **on purpose**: Android 10+ forbids `exec()` from app-private storage,
+and the bundled Node / Pi runtime must execute as the app UID from `files/usr`. That is why
+`lint { disable += "ExpiredTargetSdkVersion" }` is set.
+
+---
 
 ## Features
 
-| Area | What you get |
-| --- | --- |
-| Chat | Streaming text, thinking blocks, tool cards, Markdown, image attachments, generic file import (`@path`), system voice input |
-| Sessions | New / switch / rename / delete / search / share; cross-session full-text search; history survives restarts |
-| Login | Pi OAuth, API keys, custom compatible endpoints |
-| Models | Model list, thinking level, context usage, cost |
-| Tool safety | Master switch plus per-tool confirmation for bash/edit/write; one-tap “allow all” / “confirm all” |
-| Files | Browse, preview, edit, create files and folders in the workspace |
-| Terminal | Pi TUI and a real bash shell, switchable, both in a PTY |
-| Projects | Switch between subfolders of the workspace; files and terminal follow |
-| Extras | MCP/extensions/skills/prompts listing, one-tap built-in skills, `mcp.json` editor, Android scheduled prompts, Library (recent files), lineage timeline, bookmarks that jump back to messages, usage page |
-| Settings | MiuiX-style full page: model/thinking, capability switches (bash/read/edit/write/skills/MCP/extensions), permissions, APPEND_SYSTEM.md / AGENTS.md, accent color, chat font, compact mode |
+### Chat and tasks
+
+- Streaming replies, thinking blocks, tool-call cards, Markdown rendering, syntax highlighting,
+  one-tap copy for code blocks and tables;
+- Tool names and intents rendered in Chinese; thinking and tool groups collapse automatically when a
+  turn ends; tool groups are laid out as a timeline showing the latest 8 steps with an expander for
+  earlier ones;
+- Tool cards collapsed by default, with an independently scrolling argument body and a
+  "back to output bottom" button;
+- Regenerate any reply, or keep pushing with a follow-up;
+- Image attachments, generic file import, system voice input;
+- Read replies aloud (Android TTS), long text split at the engine's per-call limit and played
+  serially;
+- Copy or share a whole conversation as Markdown (truncated at 180k characters to stay under the
+  Binder transaction limit);
+- Receive `text/plain` shares from other apps straight into the composer;
+- Slash menu: `/compact` `/context` `/cost` `/usage` `/new` `/model` `/settings` `/files`
+  `/outline` `/notices` `/storage` `/skills` `/reload` `/help`, plus templates from
+  `~/.pi/agent/prompts` and `/skill:name`;
+- System notifications when a background turn finishes; after a crash or kill, reopening the app
+  pairs `toolCall` / `toolResult` records and reports which tools never finished.
+
+### Sessions and parallelism
+
+- New / switch / rename / delete / search / pin / export sessions; long-press for 460 ms opens the
+  menu;
+- Up to 5 slots, with the parallel limit configurable from 1 to 5 (default 1);
+- **Switching sessions never interrupts a running turn**: if the current slot is busy, the target
+  session opens in a free slot and the original keeps streaming in the background; switching back to
+  a running session returns to its original slot without reloading;
+- Background sessions announce completion via toast and the notification centre, and also when they
+  need a tool confirmation;
+- Idle background slots release their process when you leave them;
+- Sub-agent mode (on by default): the main agent splits work across up to 3 parallel sub-agents and
+  merges the results. Each sub-agent can be stopped individually.
+
+### Queueing and steering
+
+- Two ways to send while a turn is running, as two icon toggles in the composer:
+  - **Steer into the current turn** (`steeringMode`) — delivered to the running agent immediately;
+  - **Queue for the next turn** (`followUpMode`) — shown in the pending strip and sent
+    automatically, in order, after the current turn settles.
+- The pending strip supports per-item send-now / undo and clear-all; queued messages never get
+  spliced into the previous turn and scramble the Q&A order;
+- A failed send puts the text and attachments back into the composer or the queue instead of losing
+  them.
+
+### Local workspace
+
+- Browse, preview, edit, create, share and delete files (delete asks twice and refuses the workspace
+  root and symlink escapes);
+- Breadcrumb navigation, directories first, Chinese-aware name sorting;
+- Project switching: each subfolder gets its own file view and terminal;
+- Every reply's action row carries an **artifacts** entry that collects the deliverables written in
+  that turn (PDF / Office / images / ZIP / APK). Source code is never counted as a deliverable, and
+  every artifact is existence-checked before listing, rendering and opening;
+- Native ZIP: list entries, extract into the workspace (rejects `..`, absolute paths and escapes,
+  300 MB cap);
+- PDF paging via `PdfRenderer` (zoom capped at 4x; encrypted PDFs report an error);
+- `.apk` preview with an install button (FileProvider grant + system installer confirmation);
+- Zero-copy sharing of large files (`ACTION_SEND`, 2 GB per file);
+- **Streaming import of large files**: the native picker copies the file into the workspace as a
+  stream — no full read into memory, no base64 — so a 1 GB video imports fine;
+- Video / audio / large images stream from a loopback `MediaServer` over `Range` requests with
+  seeking. Imported videos also contribute 6 sampled frames so the model can "see" them.
+
+### Terminal
+
+- A real bash (JNI `forkpty` + xterm.js) and Pi's TUI mode, switchable at any time;
+- Terminal and workspace follow the current project directory.
+
+### Models and endpoints
+
+- Multiple providers and custom endpoints (base URL, protocol `openai-completions` /
+  `openai-responses` / `anthropic-messages`, auth style `Bearer` or `x-api-key`, key, multiple model
+  IDs, context window);
+- **Auto-fetch model list**: `GET /models` per the endpoint's protocol, filling in IDs and context
+  windows in one tap (up to 500 models) instead of typing them by hand;
+- **Model picker**: search across name / ID / provider, grouping by provider, context / reasoning /
+  cost metadata, current model highlighted, default model marked;
+- Five thinking levels: default / low / high / max / off;
+- Live today and session usage in the top bar, understanding shorthands such as `128k` and `1m`;
+- Context occupancy bar; compaction delegated to Pi's native implementation
+  (`reserveTokens` / `keepRecentTokens`).
+
+### Extensions, MCP and skills
+
+- **MCP server manager**: `pi mcp list --json` actually connects to each server and reports status,
+  tool counts and errors; add / edit / remove, enable / disable, `exposure` configuration, OAuth
+  login, log tail;
+- **Skills panel**: list / create / edit / delete `SKILL.md` files under `~/.pi/agent/skills`;
+  frontmatter supports `disable-model-invocation` and preserves unknown keys;
+- **Extension isolation** (on by default): `--no-extensions` plus explicitly loaded built-ins, so
+  third-party plugins cannot collide with the sub-agent extension;
+- **Long-term memory** `MEMORY.md`: preferences, facts and project conventions injected across
+  sessions (capped at 16,000 characters). Editable under Settings → Prompts → Memory; leave it empty
+  to disable.
+
+### Usage and budget
+
+- Usage panel: tokens, cache and cost for the current session; historical usage parsed from session
+  JSONL (14-day chart, per-model, top sessions);
+- CSV export (daily and per-model tables) through the system share sheet;
+- Daily usage cap (off / 20M / 50M / 100M / 200M): checked before sending, warns at 80%, blocks at
+  100%;
+- Partial wake lock held for the duration of a turn (30-minute ceiling) so long tasks are not
+  throttled with the screen off.
+
+### Storage and backup
+
+- Storage stats and cleanup across workspace / sessions / cache / logs / temp / attachments, each
+  category with its own time budget;
+- Export backup: a ZIP of `workspace` / `sessions` / `AGENTS.md` / `MEMORY.md` / `skills` /
+  `prompts` / `extensions`, **excluding API keys and `auth.json`**.
+
+### Updates
+
+- Settings → Check for updates: app version and `versionCode`, the bundled Pi runtime version (both
+  read from the installed package, never hard-coded), the latest GitHub release and its notes;
+- One-tap download into the workspace `downloads/` handed to the system installer, with a progress
+  bar and byte count;
+- The startup auto-check can be turned off; otherwise it runs once silently at launch.
+
+### Security
+
+- Permission levels: deny all / safe auto-allow / confirm each / allow all;
+- Master tool-confirmation switch plus per-tool control for bash, read, edit and write;
+- The `read` tool refuses `auth.json`, `models.json`, `.env` and `.ssh/id_*`;
+- Sub-agents auto-allow read-only tools only; writes and commands need confirmation and
+  **fail closed** when no UI is available to confirm;
+- The FileProvider exposes only `workspace`;
+- All keys, sessions and logs live in app-private storage. No telemetry.
+
+### Appearance
+
+- Light / dark / follow system; accent presets plus a hue wheel with HEX and opacity;
+- Liquid-glass panels (blur, lens, colour, opacity adjustable);
+- Chat font size 12–22 px, three UI scale steps, compact mode, UI motion (system / on / off),
+  Enter-key behaviour.
+
+---
+
+## Tips
+
+- **Long tasks**: just let them run. Switch sessions or leave the app; you get a notification when
+  the turn finishes.
+- **Parallel tasks**: raise the parallel session limit above 1 in Settings and slot chips appear in
+  the top bar; the top-right `+` opens a new slot. Switching sessions mid-turn does not interrupt
+  the running one.
+- **Sub-agents**: ask the main agent to split research, code changes and tests into 2–3 independent
+  subtasks; it dispatches them with the `subagent` tool and merges the results. Turn it off in
+  Settings if you do not want it.
+- **Editing code**: pick the project directory first, let the agent read files and propose changes;
+  the confirmation card shows the exact command and path, and edit / write cards show the real old
+  and new text.
+- **Saving tokens**: use Pi's native compaction and tune `reserveTokens` / `keepRecentTokens` to your
+  conversation length.
+- **History**: the drawer groups sessions by time and the search box matches titles; long-press a
+  session to pin, rename, export or delete it.
+- **Batteries included**: Node/npm, Python/pip, ffmpeg, git, rg and fd are already local, so the
+  agent can `npm install` / `pip install` without installing another runtime.
+- **Large files**: a 1 GB video can be dropped into the conversation; the model receives 6 sampled
+  frames.
+
+---
 
 ## Architecture
 
 ```
-APK
-├─ MainActivity       full-screen WebView + AndroidBridge (files, dialogs, camera, share)
-├─ PiService          foreground service
-│  ├─ RpcSession      node pi --mode rpc (JSONL chat protocol)
-│  ├─ Session         PTY running Pi TUI or bash -l
-│  └─ AuthSession     PTY running pi auth login
-├─ RuntimeInstaller   extracts assets/usr.zip into files/usr (STAMP-gated)
-├─ pi-app/src/main/jni/pty.c  forkpty + execve + TIOCSWINSZ + SIGWINCH
-├─ permission-extension.js
-│                     Pi extension: tool_call → extension_ui_request → app dialog
-├─ tools/verify-governance.mjs
-│                     reproducible repository gate
-└─ pi-app/src/main/assets/
-   ├─ index.html, app.css, app.js, xterm.js, marked.js, purify.js
-   └─ usr.zip (not committed; ≈ 120 MB, stored uncompressed)
-      ├─ bin/node, bash, rg, fd, git, curl, jq, pi
-      ├─ libexec/git-core
-      ├─ share/pi/pi-permission.js
-      ├─ lib/*.so
-      └─ lib/node_modules/@earendil-works/pi-coding-agent
+pi-app/src/main
+├─ java/dev/pidesktop/
+│  ├─ MainActivity.java      full-screen WebView + AndroidBridge (141 @JavascriptInterface methods)
+│  ├─ PiService.java         foreground service, up to 5 RPC session slots + PTY
+│  ├─ MediaServer.java       loopback HTTP serving workspace media over Range
+│  ├─ RuntimeInstaller.java  assets/usr.zip → files/usr (STAMP-gated)
+│  ├─ OAuthActivity.java     Pi account login
+│  ├─ PiCli.java             pi CLI wrapper
+│  ├─ ScheduleReceiver.java  scheduled prompts (AlarmManager)
+│  ├─ BootReceiver.java      restores schedules after reboot
+│  ├─ NativeDock.kt          native liquid-glass dock (Compose)
+│  ├─ ComposerGlass.kt       native glass composer
+│  ├─ DockStyle.kt           dock styling
+│  └─ Pty.java               JNI declarations
+├─ jni/pty.c                 forkpty + execve + TIOCSWINSZ + SIGWINCH
+└─ assets/
+   ├─ index.html app.js app.css      chat UI (~12.0k lines JS / 6.0k lines CSS)
+   ├─ miuix-settings.js/.css         settings page
+   ├─ extras.js glass-editor.js accent-wheel.js
+   ├─ pi-permission.js               tool-confirmation extension (Pi side)
+   ├─ pi-subagent.js                 sub-agent extension
+   ├─ pi-memory.js                   long-term memory extension
+   ├─ xterm.js marked.js purify.js   third-party libs (bundled)
+   ├─ fonts/ OFL fonts
+   └─ usr.zip                        local runtime (not committed; see Build)
 ```
 
-Chat path: WebView ⇄ AndroidBridge ⇄ `PiService.RpcSession` ⇄ `pi --mode rpc` (JSONL).
-Terminal path: xterm.js ⇄ PTY ⇄ Pi TUI or bash.
-Tool confirmation: Pi `tool_call` ⇄ extension `ctx.ui.confirm` ⇄ `extension_ui_request` ⇄ app sheet ⇄
-`extension_ui_response`.
+- **Chat**: WebView ⇄ `AndroidBridge` ⇄ `PiService.RpcSession` ⇄ `pi --mode rpc` (JSONL), with
+  output batched at roughly 16 ms;
+- **Terminal**: xterm.js ⇄ PTY ⇄ Pi TUI or `bash -l`;
+- **Tool confirmation**: Pi `tool_call` ⇄ extension `ctx.ui.confirm` ⇄ `extension_ui_request` ⇄
+  in-app card ⇄ `extension_ui_response`. The extension is force-mounted on both the TUI and RPC
+  launch paths and is not subject to the "extensions" toggle;
+- **Runtime**: Node 26 + Pi 1.9.x + bash/git/curl/jq/rg/fd/Python 3.14/ffmpeg, extracted on first
+  launch.
 
-App-private paths:
+### App-private paths
 
-- HOME: `files/home`
-- Workspace: `files/home/workspace`
-- Pi config: `files/home/.pi/agent` (`auth.json`, `models.json`, `mcp.json`, `extensions/`)
-- Sessions: `files/home/.pi/chat-sessions`
-- Bookmarks: `files/home/pi-bookmarks.jsonl`
-- Logs: `files/home/pi-ui.log`, `files/home/pi-rpc.log`
+| Purpose | Path |
+| --- | --- |
+| HOME | `files/home` |
+| Workspace | `files/home/workspace` |
+| Pi config | `files/home/.pi/agent` (`auth.json`, `models.json`, `mcp.json`, `extensions/`, `skills/`, `MEMORY.md`, `AGENTS.md`) |
+| Sessions | `files/home/.pi/chat-sessions` |
+| Runtime | `files/usr` |
+| Logs | `files/home/.pi/pi-ui.log`, `pi-rpc.log` |
+
+---
 
 ## Build
 
-Requires JDK 21 and Android SDK 37. The repository does not carry the ~120 MB local runtime pack
-`pi-app/src/main/assets/usr.zip` (Node, Pi, bash, git, Python, ffmpeg). You can take it from a
-[release](https://github.com/sovoyf999/pi-desktop/releases/latest) APK:
+Requires JDK 21 and Android SDK 37 (`compileSdk 37`), Gradle 9.5.
+
+The repository does **not** carry `pi-app/src/main/assets/usr.zip` (≈ 131 MB: Node, Pi, npm/npx,
+bash, git, Python/pip, ffmpeg; ≈ 335 MB unpacked) — it ships through Releases, not Git. Take it from
+any release APK:
 
 ```sh
 unzip -p PiDesktop-*.apk assets/usr.zip > pi-app/src/main/assets/usr.zip
 python3 tools/check-runtime-pack.py pi-app/src/main/assets/usr.zip
 ```
 
-The signing keystore is not committed. Without `pi-app/keystore/debug.keystore` the release build
-stays unsigned; to produce an installable sideload APK, generate a debug key first:
+`check-runtime-pack.py` verifies that the required executables are present, that entry names cannot
+escape the extraction directory, and that the archive is not empty. Exit code 0 means it is safe to
+publish.
+
+Signing keys are not committed (`.gitignore` excludes `*.jks`, `*.keystore`, `*.apk`, `*.aab`).
+Without `pi-app/keystore/debug.keystore` the release build stays unsigned; generate a debug key to
+produce an installable APK:
 
 ```sh
 keytool -genkeypair -keystore pi-app/keystore/debug.keystore -alias androiddebugkey \
@@ -104,44 +330,146 @@ keytool -genkeypair -keystore pi-app/keystore/debug.keystore -alias androiddebug
 # → pi-app/build/outputs/apk/release/pi-app-release.apk
 ```
 
-`targetSdk` is pinned to 28 on purpose: Android 10+ forbids `exec()` from app-private storage,
-and the bundled Node/Pi runtime runs as the app UID.
+The command used for local builds here (skips lint vital, about one minute):
+
+```sh
+./gradlew :pi-app:assembleRelease -x lintVitalAnalyzeRelease -x lintVitalRelease --no-daemon
+```
+
+---
 
 ## Verify
 
 ```sh
-node --check pi-app/src/main/assets/app.js
-node tools/verify-governance.mjs
+# Syntax: same list CI runs (8 UI scripts + the permission extension)
+for f in app extras miuix-settings glass-editor accent-wheel pi-permission pi-subagent pi-memory; do
+  node --check "pi-app/src/main/assets/$f.js"
+done
+node --check permission-extension.js
+
+# Gates
+node tools/verify-permission-unit.mjs     # 12 cases
+node tools/verify-subagent-unit.mjs       # 8 cases
+node tools/verify-governance.mjs          # static governance gate
+node tools/check-anti-tamper.mjs          # anti-tamper / core freeze
+node tools/verify-pr-governance.mjs       # PR lifecycle (remote parts skipped without PR context)
+
+# Gate self-tests: prove the five above actually fail when they should
+node tools/verify-governance.test.mjs
+node tools/check-anti-tamper.test.mjs
+node tools/verify-pr-governance.test.mjs
+node tools/verify-permission-unit.test.mjs
+node tools/verify-subagent-unit.test.mjs
 ```
 
-`tools/verify-governance.mjs` is the static repository gate: required governance files, pinned
-GitHub Actions, least-privilege workflow permissions, no committed binaries or keystores, and the
-tool-confirmation mount points in `PiService`. CI runs the same checks on every pull request.
+### What `tools/verify-governance.mjs` checks (7 groups)
+
+1. **Governance files and version consistency**: required files exist; `versionCode` increases
+   monotonically and `versionName` is not behind the baseline; the baselines in `SECURITY.md` and
+   `AGENTS.md` match `build.gradle.kts` exactly; the current version has its own `CHANGELOG.md`
+   section with the matching `versionCode`; `permission-extension.js` and `assets/pi-permission.js`
+   are byte-identical; both function-level unit tests exist and are called by CI; **every gate must
+   ship a `.test.mjs` self-test, and `ci.yml` must actually run it**. **Documentation drift** also
+   lives in this group and is aligned mechanically for both READMEs: every gate must appear in the
+   verification section, every `tools/*.mjs` path mentioned must exist, the JS line count and the
+   `@JavascriptInterface` count in the architecture diagram must equal what the code computes (one
+   regex per language, covering full-width and half-width brackets), the table of contents must
+   match the level-2 headings one-for-one, the CI table must list every workflow under
+   `.github/workflows/`, and every script under `assets/` must appear in CI's `node --check` list.
+   A check that only lives in code never makes it onto the page.
+2. **Workflow supply chain**: every Action is pinned to a full 40-character commit SHA with the
+   corresponding tag in a comment (cross-checked with `git ls-remote --tags`); top-level
+   `permissions:` and `timeout-minutes` are mandatory; `pull_request_target` is banned; checkout
+   steps must set `persist-credentials: false`.
+3. **Binaries and keystores**: no `.apk` / `.zip` / `.pyc` / `.keystore` tracked (the Gradle wrapper
+   JAR and `libpty.so` are the two exceptions with sources in-tree); the wrapper JAR matches the
+   official distribution SHA-256 and pins Gradle 9.5.0.
+4. **Trust boundary**: the tool-confirmation extension is mounted on both the TUI and RPC launch
+   paths in `PiService` and is not gated by the `extensions` toggle.
+5. **Single source of version truth**: no hard-coded `Pi x.y.z` anywhere under `assets/`; the runtime
+   version may only come from `bridge.appInfo()`.
+6. **Bridge contract reverse extraction**: every `bridge.*` method called from the page must exist
+   as a `@JavascriptInterface` method on the Java side.
+7. **Paths never go into CSS selectors**: `querySelector('[x="' + variable + '"]')` fails the gate —
+   a backslash in the path produces a broken selector that either matches nothing or throws
+   `SyntaxError`.
+
+Groups 5, 6 and 7 have been negative-tested: injecting a probe makes the gate fail and point at the
+line, so they are not checks that only ever print "OK".
+
+### Two more gates
+
+- **`tools/check-anti-tamper.mjs`** — 23 protected files frozen in two groups: `gate` (gate scripts,
+  workflows, `CODEOWNERS`, `AGENTS.md`, `SECURITY.md`, permission extensions) and `core`
+  (`PiService`, `RuntimeInstaller`, `pty.c`, sub-agent and memory extensions). A hash manifest alone
+  is not enough — editing the file *and* the manifest together is self-consistent — so in PR context
+  it also runs `git diff --name-only base...HEAD`: any protected path in the diff requires the
+  `allow-gate-edit` / `allow-core-edit` label.
+- **`tools/verify-pr-governance.mjs`** — Conventional Commits title, substantive body (≥60 chars
+  after stripping placeholders), blast radius under 120 files / 12000 lines, not more than 25
+  commits behind base, no keys or paste-site links, and a `versionCode` change must update
+  `SECURITY.md` / `AGENTS.md` / `CHANGELOG.md`.
+
+### CI
+
+Five workflows under `.github/workflows/`, each with its own trigger:
+
+| Workflow | Trigger | What it covers |
+| --- | --- | --- |
+| `ci.yml` | push / PR to `main` | Whether the code is right: syntax for 9 scripts, the two unit tests, five gate self-tests, `gcc -fsyntax-only`, actionlint, the governance gate, the anti-tamper gate; plus an `android-build` job that really runs `assembleRelease` (JDK 21 + `platforms;android-37.0` + `build-tools;37.0.0`) |
+| `codeql.yml` | push / PR to `main`, plus weekly | CodeQL scan (javascript-typescript / java-kotlin / python / actions, `build-mode: none`) |
+| `pr-governance.yml` | PR events (open, edit, sync, reopen, label, ready) | Whether the PR should land (title, body, blast radius, freshness, outbound leaks) |
+| `release.yml` | when a Release is published | Verifies the tag's commit is an ancestor of `origin/main` and that the release body carries the SHA-256 and current `versionName` |
+| `scorecard.yml` | push to `main`, weekly, branch-protection changes | OpenSSF Scorecard, results on the Security tab |
+
+The cloud `android-build` job has no `usr.zip` (131 MB, distributed via Releases) and no keystore
+(gitignored), so its artifact is **unsigned and runtime-free** — a compile check, not an installable
+build. Publishable packages are still built locally.
+
+Dependencies are fetched live from Google / Maven Central / the Plugin Portal, and a single network
+hiccup can redden the whole run (observed once: the Kotlin plugin reported "not found" while that
+version returned 200 from the repository). `assembleRelease` is idempotent, so a failure is retried
+once, and the retry must pass `--refresh-dependencies`: Gradle caches the "module does not exist"
+verdict too, so without a refresh the second attempt returns the same error in 7 seconds while a
+real network build takes 2m30s — that is not a retry. Only a retry that still fails with
+dependency-resolution signatures is reported as a network problem; compile errors are reported as
+compile errors.
+
+---
 
 ## Privacy and security
 
-- Files, sessions, API keys and logs stay in the app's private storage.
-- No analytics or telemetry is built in. Network access is used only for the provider endpoint you
-  configure, and for explicit package installs you run.
-- The tool-confirmation extension is enabled by default for `bash` / `edit` / `write`; it can be
-  turned off in Settings. It does not implement per-command "always allow" rules yet.
-- The APK is debug-signed for sideloading. Do not treat it as a Play Store release build.
+- Files, sessions, API keys and logs stay in app-private storage. No analytics, no telemetry.
+- Network access happens only for: your configured model endpoint, update checks, and package
+  installs you run yourself.
+- Update checks read the public `releases/latest` endpoint and upload nothing. Downloads accept
+  `https://` only, with the host on a GitHub release-domain allowlist, and **every redirect hop is
+  re-validated** (at most 5 hops).
+- Debug-signed sideload build; get it from this repository's Releases. The app does not verify APK
+  signatures — Android itself refuses an install signed by a different key.
+- The full trust boundary and threat model are in [SECURITY.md](SECURITY.md).
 
-## Limitations
+---
 
-- First launch extracts ≈ 330 MB; runtime updates with a new `STAMP` re-extract.
-- Scheduled prompts use Android AlarmManager daily and are restored after reboot; battery optimizations may delay them by a few minutes.
-- The screenshot tile explains how to attach a system screenshot; the camera tile uses the camera
-  app's returned thumbnail.
-- Workspace is app-private; `/sdcard` is only used to deliver the APK in the development setup.
-- Only arm64-v8a is packaged.
+## Known limitations
 
-## Third-party
+- First launch extracts ≈ 335 MB; a new `STAMP` triggers a re-extract.
+- Scheduled prompts use `AlarmManager` daily and are restored after reboot; battery optimisation can
+  delay them by a few minutes.
+- Only `arm64-v8a` is packaged.
+- The workspace is app-private; `/sdcard` is used only to hand files to you (backup archives,
+  downloaded APKs).
+- There is no Android 10+ `exec()` workaround: `targetSdk 28` is a deliberate trade-off, at the cost
+  of newer system behaviours (such as newer scoped-storage semantics) following the older rules.
+
+---
+
+## Third-party components
 
 Pi is MIT-licensed. The runtime also contains Node.js, bash, git (GPLv2), curl (MIT), jq (MIT),
-ripgrep, fd and their dependencies. The UI includes xterm.js (MIT), marked (MIT), DOMPurify
-(Apache-2.0 / MPL-2.0) and OFL fonts. See [THIRD-PARTY.md](THIRD-PARTY.md) and the license files
-under `assets/licenses/` and `assets/fonts/`.
+ripgrep, fd, Python, ffmpeg and their dependencies. The UI includes xterm.js (MIT), marked (MIT),
+DOMPurify (Apache-2.0 / MPL-2.0) and OFL fonts. See [THIRD-PARTY.md](THIRD-PARTY.md),
+`assets/licenses/` and `assets/fonts/`.
 
 ## License
 

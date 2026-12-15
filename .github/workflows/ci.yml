@@ -37,7 +37,24 @@ jobs:
           node --check pi-app/src/main/assets/miuix-settings.js
           node --check pi-app/src/main/assets/glass-editor.js
           node --check pi-app/src/main/assets/accent-wheel.js
+          node --check pi-app/src/main/assets/pi-permission.js
+          node --check pi-app/src/main/assets/pi-subagent.js
+          node --check pi-app/src/main/assets/pi-memory.js
           node --check permission-extension.js
+
+      - name: Unit gates (pure Node)
+        run: |
+          node tools/verify-permission-unit.mjs
+          node tools/verify-subagent-unit.mjs
+
+      - name: Gate self-tests (门禁自测)
+        # 门禁脚本自己也要有测试：一个悄悄失效的门禁比没有门禁更危险。
+        run: |
+          node tools/verify-permission-unit.test.mjs
+          node tools/verify-subagent-unit.test.mjs
+          node tools/verify-governance.test.mjs
+          node tools/check-anti-tamper.test.mjs
+          node tools/verify-pr-governance.test.mjs
 
       - name: JNI C syntax check
         run: |
@@ -57,7 +74,109 @@ jobs:
           echo "JNI headers: $JNI_INC"
           gcc -fsyntax-only -Wall -Wextra -I"$JNI_INC" -I"$JNI_INC/linux" pi-app/src/main/jni/pty.c
 
+      - name: Actionlint (workflow YAML)
+        uses: raven-actions/actionlint@b2c081142d48083ced1b35912160cab58b91b816 # v2.3.0
+        with:
+          # shellcheck 不装在 runner 上就只做 actionlint 本身的语法/表达式检查
+          shellcheck: "false"
+
       - name: Governance & supply-chain hygiene gate
         env:
           SKIP_PIN_CHECK: "0"
         run: node tools/verify-governance.mjs
+
+      - name: Anti-tamper & core freeze gate
+        env:
+          GITHUB_BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: node tools/check-anti-tamper.mjs
+
+  # 云端真正编译 Java/Kotlin。
+  # 之前 CI 只做 node --check 与 gcc -fsyntax-only，Java 侧一个语法错误都发现不了，
+  # 发布产物完全依赖设备本地编译后手工上传 —— 可复现性无从谈起。
+  #
+  # usr.zip 不在仓库里（131 MB，走 Release 分发），但编译不需要它：
+  # 它只在 RuntimeInstaller 运行时才被解压。所以这里照常 assembleRelease，
+  # 只是打出来的 APK 不含运行时，仅用于证明「源码能编译、资源能链接」。
+  android-build:
+    name: Android Build (compile + assemble)
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Setup JDK 21
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+        with:
+          packages: "platforms;android-37.0 build-tools;37.0.0"
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@d9d69bd53b82c40a04b07db222e699e178d0a04e # v6.5.0
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+
+      - name: Assemble release (runtime pack absent, compile-only artifact)
+        run: |
+          set -eu
+          if [ ! -f pi-app/src/main/assets/usr.zip ]; then
+            echo "::notice::仓库不含 usr.zip（走 Release 分发），本次产物只用于验证编译与资源链接。"
+          fi
+          # 插件/依赖要从 Google、Maven Central、Gradle Plugin Portal 现拉，一次 DNS
+          # 抖动或单个 5xx 就会让整轮变红（实测过一次：Kotlin 2.4.20 明明已发布，
+          # 却报 "was not found in any of the following sources"）。构建本身是幂等的，
+          # 所以只在「依赖解析失败」这种瞬时错误上重试，编译错误不重试——那重试也不会好。
+          LOG="${RUNNER_TEMP:-/tmp}/retry.log"
+          run_build() {
+            # $1 = extra gradle flag (empty on the first attempt)
+            ./gradlew :pi-app:assembleRelease --no-daemon --stacktrace $1 \
+              -x lintVitalAnalyzeRelease -x lintVitalRelease
+          }
+          if run_build ""; then
+            exit 0
+          fi
+          echo "::warning::首次构建失败，重试一次以排除依赖解析的瞬时故障。"
+          # 重试必须带 --refresh-dependencies：Gradle 会把「某模块不存在」这个结论
+          # 也缓存下来，不刷新的话第二次只花 7 秒就返回同样的错误（实测过，
+          # 而真正走网络的构建要 2 分半），等于根本没重试。
+          # 日志落盘再判退出码：写成 `if run_build | tee log` 取到的是 tee 的状态，
+          # 无论 gradle 成功与否都会判成功。
+          if run_build "--refresh-dependencies" > "$LOG" 2>&1; then
+            echo "::notice::重试后构建成功（首次失败属瞬时故障）。"
+            exit 0
+          fi
+          tail -n 60 "$LOG"
+          if grep -qiE 'was not found in any of the following sources|could not resolve|Could not GET|Read timed out|Connection reset' "$LOG"; then
+            echo "::error::重试后仍无法解析依赖，是仓库/网络问题，不是代码问题。"
+          fi
+          exit 1
+
+      - name: Report artifact
+        run: |
+          set -eu
+          # keystore 不进仓库，所以 CI 里 build type 不带签名配置，AGP 会把产物
+          # 命名为 *-unsigned.apk。两种名字都接受，只要能证明编译与资源链接通过。
+          apk=$(ls pi-app/build/outputs/apk/release/*.apk 2>/dev/null | head -1)
+          test -n "$apk" || { echo "::error::assembleRelease 没有产出 APK"; exit 1; }
+          ls -l "$apk"
+          sha256sum "$apk"
+          aapt2 dump badging "$apk" 2>/dev/null | head -1 || true
+          case "$apk" in
+            *-unsigned.apk) echo "::notice::云端无 keystore，产物未签名。" ;;
+          esac
+          echo "::notice::云端产物不含 usr.zip，不是可发布的安装包；发布请用带运行时的本地构建。"
+
+      - name: Upload build report
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: release-build-report
+          path: pi-app/build/outputs/apk/release/output-metadata.json
+          retention-days: 7
+          if-no-files-found: warn
