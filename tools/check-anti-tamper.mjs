@@ -240,6 +240,28 @@ for (const [name, g] of Object.entries(GROUPS)) {
 
 if (LIST) process.exit(0);
 
+// 最常见的踩坑不是恶意篡改，而是「改了门禁却忘了重写清单」：PR 上有标签所以
+// 哈希不符被放行，合进 main 后没有标签就红（实测过一次：PR 全绿、main 变红）。
+// 所以这一条**不管门禁最终过没过都要报**——带标签放行时它才是唯一的提醒。
+const stale = [];
+if (labels) {
+  for (const [name, g] of Object.entries(GROUPS)) {
+    const rec = manifest.groups && manifest.groups[name];
+    if (!rec) continue;
+    if (!labels.includes(g.label)) continue;
+    for (const rel of g.paths) {
+      if (rel === SELF) continue;
+      const want = rec.files[rel], have = sha256(rel);
+      if (want && have && want !== have) stale.push(rel);
+    }
+  }
+}
+if (stale.length) {
+  console.log(`  ! 冻结清单没有跟上（本 PR 带标签放行了，合进 main 后会失败）：`);
+  for (const rel of stale) console.log(`  !   ${rel}`);
+  console.log(`  ! 请运行 node tools/check-anti-tamper.mjs --write 重写清单并提交。`);
+}
+
 for (const n of notes) console.log("  ~ " + n);
 if (failures.length) {
   console.error("ANTI-TAMPER FAILED:");
