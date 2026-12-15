@@ -15,6 +15,53 @@
 
 ---
 
+## 1.4.4 — versionCode 97
+
+主题是**重构与前端保护网**。这一版不新增功能，行为与 1.4.3 一致；改动集中在
+「让后续改动更安全」：补三道前端门禁、把原生实现搬出巨型类、前端 RPC 接入 TS 协议层。
+
+### 新增：三道前端门禁（WebView UI / CSS 快照 / TS 协议层）
+
+- **WebView UI 行为门禁**：headless chromium 跑真页面，从 `WebBridge` 的
+  `@JavascriptInterface` 自动生成假 bridge（140 方法），断言无未捕获错误、无脚本被
+  CORS 挡、6 个必需元素与 7 个 Java 回调齐全。刻意不开 `--allow-file-access-from-files`
+  ——Android WebView 默认不允许，开了会让 ES module 在测试里通过、真机上炸。
+- **CSS 计算样式快照**：采样 `html`/`body`/`#dock` 等元素的 `getComputedStyle`，
+  dark/light 双主题与基线比对，`:root` 与 `body.dark` 任一处改动都会红。
+- **TS 协议层门禁**：bundle 必须是 IIFE、无 `eval`/`new Function`/`import`/`export`，
+  挂载 `window.piProtocol`；并静态断言 app.js 的 RPC 编解码必须走协议层。
+- 每道门禁都有配套自测，用负例证明「会红」。门禁总数 6 → 8，自测 6 → 8。
+
+### 修复：三个被门禁查出的前端缺陷
+
+`copyText` 未定义（改为 `bridge.shareText` → `bridge.copyText` 三级兜底）、
+`openPreview()` 里 `var note` 重复声明、slash 提示词模板与技能项缺 `run` 字段。
+
+### 重构：桥接契约与实现抽成顶层 WebBridge
+
+`MainActivity` 里的 `Bridge` 内部类有 4419 行、140 个 `@JavascriptInterface`。先抽出
+顶层 `WebBridge.java` 作为契约单一来源，再把 140 个方法的**实现**整体搬过去：
+`WebBridge` 持有 `private final MainActivity host`，注册点改为 `new WebBridge(this)`。
+宿主字段/方法加 `host.` 限定，`MainActivity.this` 改 `host`；被用到的 41 处宿主
+`private` 成员改包可见，public API 面不变。`bridge.d.ts` 重新生成逐字节一致，
+JS 可见契约零漂移；迁移前后规范化 diff 仅剩 `MainActivity.this` → `host` 等等价变换。
+
+### 迁移：六个 Android 类改为 Kotlin
+
+`BootReceiver`、`ScheduleReceiver`、`OAuthActivity`、`MediaServer`、`PiCli`、
+`RuntimeInstaller` 迁到 Kotlin；类名、AndroidManifest 组件名与 Java 侧静态调用点
+（`MediaServer.mimeOf()`、`ScheduleReceiver.rescheduleAll()`）原样保留，混编编译通过。
+
+### 新增：TS 协议层
+
+`tools/ts/` 下按 Pi RPC 正典定义内容块、Usage、消息、会话事件与命令类型，配
+`rpc-client.ts`（请求关联 + 事件分发）、`message-reducer.ts`（流式归约）；
+esbuild 打成单文件 IIFE `pi-protocol.js`，兼容 `file://` 与现有 CSP。app.js 的命令
+编码与记录解码统一走 `encodeCommand`/`decodeRecord`，删除裸 `JSON.stringify`/`parse`
+兜底；`bridge.d.ts` 由 `gen-bridge-dts.mjs` 从 `WebBridge.java` 自动生成。单测 22 项。
+
+---
+
 ## 1.4.3 — versionCode 96
 
 主题是**补治理架构**。1.4.2 之前仓库只有「单仓静态门禁」：能检查代码写得对不对，
