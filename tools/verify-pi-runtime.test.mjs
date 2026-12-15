@@ -149,6 +149,55 @@ scenario("ask_tag_mismatch",
   },
   "ASK_TAG 两边不一致");
 
+// ---- 2b. 键盘遮挡与状态行文案 ----
+scenario("kbd_padding_hardcoded",
+  (d) => {
+    // 把键盘打开时的下留白改回写死的小数值：卡片的按钮会被 composer 压住。
+    const p = path.join(d, "pi-app/src/main/assets/app.css");
+    const c = fs.readFileSync(p, "utf8");
+    const next = c.replace(
+      /body\.kbd-open\.native-shell #chatScroll \{[^}]*\}/,
+      "body.kbd-open.native-shell #chatScroll { padding-bottom: 130px !important; }",
+    );
+    fs.writeFileSync(p, next);
+    return next !== c;
+  },
+  "应跟着 --chat-pad 走");
+
+scenario("jump_button_overlaps_card",
+  (d) => {
+    const p = path.join(d, "pi-app/src/main/assets/app.css");
+    const c = fs.readFileSync(p, "utf8");
+    const next = c.replace(/body\.kbd-open #jumpBottom \{[^}]*\}/, "");
+    fs.writeFileSync(p, next);
+    return next !== c;
+  },
+  "#jumpBottom 没有让开");
+
+scenario("ask_input_not_scrolled",
+  (d) => {
+    // 去掉 focus → scrollAskInputIntoView 的接线：键盘一弹输入框就跑到屏幕外。
+    const p = path.join(d, "pi-app/src/main/assets/app.js");
+    const c = fs.readFileSync(p, "utf8");
+    const next = c.replace(
+      /input\.addEventListener\('focus', function \(\) \{\s*scrollAskInputIntoView\(input\);\s*\}\);/,
+      "",
+    );
+    fs.writeFileSync(p, next);
+    return next !== c;
+  },
+  "没有挂 focus");
+
+scenario("raw_tool_name_in_status",
+  (d) => {
+    const p = path.join(d, "pi-app/src/main/assets/app.js");
+    const c = fs.readFileSync(p, "utf8");
+    const next = c.replace("tsl.currentTool = cleanToolSummary(human", "tsl.currentTool = cleanToolSummary(String(name");
+    fs.writeFileSync(p, next);
+    return next !== c;
+  },
+  "状态行仍在显示原始工具名");
+
 // ---- 3. 缺文件也要红 ----
 scenario("missing_updater_file",
   (d) => { fs.rmSync(path.join(d, "pi-app/src/main/java/dev/pidesktop/PiUpdater.kt")); return true; },

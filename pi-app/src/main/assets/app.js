@@ -2011,6 +2011,9 @@
     if (!args) return '';
     var raw = '';
     if (Array.isArray(args.tasks) && args.tasks.length) raw = '共 ' + args.tasks.length + ' 个子任务';
+    // ask_user：优先显示问句本身，比「调用工具」有用得多。
+    else if (typeof args.question === 'string' && args.question.trim()) raw = args.question;
+    else if (Array.isArray(args.questions) && args.questions.length) raw = args.questions[0].question || '';
     else if (args.command) raw = String(args.command);
     else if (args.path) raw = String(args.path);
     else if (args.file_path) raw = String(args.file_path);
@@ -2193,7 +2196,9 @@
         var isSub = String(name || '').toLowerCase() === 'subagent';
         if (stateText === '运行中') {
           var sm = toolSummaryArg(name, args);
-          tsl.currentTool = cleanToolSummary(String(name || 'tool') + (sm ? ' · ' + sm : ''), 100);
+          // 状态行显示给人看的中文名，不是原始工具名（ask_user → 向用户提问）。
+          var human = toolLabel(name);
+          tsl.currentTool = cleanToolSummary(human + (sm ? ' · ' + sm : ''), 100);
           if (isBackgroundTool(name, args)) {
             var bl = tsl.backgroundTasks;
             if (!bl) bl = tsl.backgroundTasks = [];
@@ -3169,6 +3174,11 @@
       input.addEventListener('input', function () {
         card.answer[qi].free = input.value;
       });
+      // 键盘弹起来会把卡片顶上去，输入框常常跑到屏幕外。聚焦后等一帧
+      // （布局要等 IME inset 落定），把它滚到可见区中间偏上，留出键盘高度。
+      input.addEventListener('focus', function () {
+        scrollAskInputIntoView(input);
+      });
       input.addEventListener('keydown', function (e) {
         if (e.key !== 'Enter') return;
         e.preventDefault();
@@ -3197,6 +3207,35 @@
     card.sync = function () { syncAskCard(card); };
     syncAskCard(card);
     return wrap;
+  }
+
+  /**
+   * 键盘弹起来时把提问卡片的输入框滚进可见区。
+   *
+   * 为什么不能只靠 scrollIntoView：WebView 在 IME 弹出后要过一两帧才把
+   * 可视高度改好，第一帧算出来的位置是错的，滚了等于没滚。所以等两帧再滚，
+   * 并且按「可视高度减去键盘高度」来留白，让输入框落在可见区下三分之一处。
+   */
+  function scrollAskInputIntoView(input) {
+    var tries = 0;
+    function place() {
+      tries++;
+      if (!input || !input.isConnected) return;
+      var m = keyboardMetrics();
+      var kbd = m.kbd ? m.bottom : 0;
+      var viewH = window.innerHeight || layoutBase;
+      var usable = Math.max(160, viewH - kbd);
+      var r = input.getBoundingClientRect();
+      // 已经舒适可见就不动，别在用户想看一眼上文时抢滚动。
+      if (r.top > usable * 0.18 && r.bottom < usable - 24) return;
+      var delta = r.bottom - (usable - 24);
+      if (r.top < usable * 0.18) delta = r.top - usable * 0.18;
+      chatScroll.scrollTop += delta;
+      followBottom = false;
+      // 键盘还在动就再等一帧重算；最多三次，避免和用户的滚动打架。
+      if (tries < 3) setTimeout(place, 90);
+    }
+    requestAnimationFrame(function () { requestAnimationFrame(place); });
   }
 
   /** 把选中状态画到卡片上（圆点/方框）。 */
