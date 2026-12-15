@@ -47,6 +47,10 @@ gcc -fsyntax-only -Wall -Wextra \
 > Android SDK + `assembleRelease`），所以 Java 侧的语法与资源链接错误能在 CI 里发现。
 > 但仓库不含 `usr.zip`（131 MB，走 Release 分发），云端产物**不含运行时**，
 > 只用于证明「源码能编译」；可发布的安装包仍须本地带运行时构建，并在 PR 里贴出 SHA-256。
+>
+> keystore 也不进仓库，所以 `signingConfigs` 是条件创建的：没有
+> `pi-app/keystore/debug.keystore` 时不注册签名配置、build type 也不引用它，
+> AGP 产出 `*-unsigned.apk`。云端产物一律未签名，不能直接安装。
 
 `usr.zip` 不随仓库分发。本地构建前从 Release APK 取出，或使用自己的运行时包：
 

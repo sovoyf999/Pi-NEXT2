@@ -87,6 +87,12 @@ Java 侧一个语法错误都发现不了，发布产物完全依赖设备本地
 - `usr.zip` 不在仓库里（131 MB，走 Release 分发），但编译不需要它——它只在
   `RuntimeInstaller` 运行时才解压。所以云端照常编译，产物不含运行时，
   **仅用于证明源码能编译、资源能链接**；发布仍用带运行时的本地构建。
+- keystore 同样不进仓库，所以 `signingConfigs` 改为「有 keystore 才创建」：
+  此前 release build type 无条件指向 `signingConfigs.getByName("pi")`，
+  而云端没有 keystore 文件，`validateSigningRelease` 直接报
+  `Keystore file not set for signing config pi` 把整个 job 打挂。现在缺
+  keystore 时 build type 不带签名配置，AGP 产出 `*-unsigned.apk`，CI 按
+  `*.apk` 通配取产物并显式提示「未签名」。
 - 新增 actionlint（`raven-actions/actionlint@v2.3.0`）检查工作流 YAML 语法。
 
 ### 改进：仓库卫生

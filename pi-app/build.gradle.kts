@@ -18,15 +18,18 @@ android {
         versionName = "1.4.3"
     }
 
+    // The keystore is never committed. Generate one locally:
+    //   keytool -genkeypair -keystore keystore/debug.keystore -alias androiddebugkey \
+    //     -storepass android -keypass android -keyalg RSA -keysize 2048 -validity 10000
+    // Without it the build stays unsigned instead of failing: `validateSigningRelease`
+    // aborts the task when a build type points at a signing config with no store file,
+    // which is exactly the case in CI (the keystore is gitignored).
+    val hasKeystore = file("keystore/debug.keystore").exists()
+
     signingConfigs {
-        create("pi") {
-            // The keystore is never committed. Generate one locally:
-            //   keytool -genkeypair -keystore keystore/debug.keystore -alias androiddebugkey \
-            //     -storepass android -keypass android -keyalg RSA -keysize 2048 -validity 10000
-            // Without it the release build simply stays unsigned.
-            val ks = file("keystore/debug.keystore")
-            if (ks.exists()) {
-                storeFile = ks
+        if (hasKeystore) {
+            create("pi") {
+                storeFile = file("keystore/debug.keystore")
                 storePassword = "android"
                 keyAlias = "androiddebugkey"
                 keyPassword = "android"
@@ -36,11 +39,11 @@ android {
 
     buildTypes {
         getByName("debug") {
-            signingConfig = signingConfigs.getByName("pi")
+            if (hasKeystore) signingConfig = signingConfigs.getByName("pi")
         }
         getByName("release") {
             isMinifyEnabled = false
-            signingConfig = signingConfigs.getByName("pi")
+            if (hasKeystore) signingConfig = signingConfigs.getByName("pi")
         }
     }
 

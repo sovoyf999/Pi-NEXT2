@@ -134,10 +134,16 @@ jobs:
       - name: Report artifact
         run: |
           set -eu
-          apk=pi-app/build/outputs/apk/release/pi-app-release.apk
-          test -f "$apk" || { echo "::error::assembleRelease 没有产出 APK"; exit 1; }
+          # keystore 不进仓库，所以 CI 里 build type 不带签名配置，AGP 会把产物
+          # 命名为 *-unsigned.apk。两种名字都接受，只要能证明编译与资源链接通过。
+          apk=$(ls pi-app/build/outputs/apk/release/*.apk 2>/dev/null | head -1)
+          test -n "$apk" || { echo "::error::assembleRelease 没有产出 APK"; exit 1; }
           ls -l "$apk"
           sha256sum "$apk"
+          aapt2 dump badging "$apk" 2>/dev/null | head -1 || true
+          case "$apk" in
+            *-unsigned.apk) echo "::notice::云端无 keystore，产物未签名。" ;;
+          esac
           echo "::notice::云端产物不含 usr.zip，不是可发布的安装包；发布请用带运行时的本地构建。"
 
       - name: Upload build report
