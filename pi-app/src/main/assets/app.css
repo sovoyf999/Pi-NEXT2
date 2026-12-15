@@ -442,7 +442,7 @@ textarea.login-input { height: auto; min-height: 62px; padding: 9px 11px; line-h
 .session-empty { color: var(--fg3); font-size: 12.5px; padding: 8px 2px; }
 
 #toast {
-  position: absolute; left: 50%; bottom: calc(184px + var(--safe-b)); transform: translateX(-50%);
+  position: absolute; left: 50%; bottom: calc(238px + var(--safe-b)); transform: translateX(-50%);
   z-index: 60; background: #101012; border: 1px solid var(--line); color: var(--fg);
   padding: 9px 14px; border-radius: 10px; font-size: 12px; max-width: 84vw;
   box-shadow: 0 6px 24px rgba(0,0,0,.4);
