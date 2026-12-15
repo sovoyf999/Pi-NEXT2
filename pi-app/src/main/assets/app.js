@@ -3658,23 +3658,46 @@
       return !p || p === (m.provider || '');
     } catch (e) { return false; }
   }
-  function saveDefaultModel(m) {
+  /**
+   * 记下默认模型。opts.apply 为真时同时把当前会话切过去（模型面板里的星标就是这种），
+   * 接口面板里设默认接口时传 false —— 那边只是记下下次启动用哪个，不该顺手切走当前会话。
+   */
+  function saveDefaultModel(m, opts) {
     if (!m) return;
+    var apply = !(opts && opts.apply === false);
     try {
       localStorage.setItem('pi.defaultModel', m.id || '');
       localStorage.setItem('pi.defaultProvider', m.provider || '');
     } catch (e) {}
+    // 同时写进原生偏好：PiService 启动 RPC 时用 --provider / --model 传下去，
+    // 只写 localStorage 的话，重启应用后默认模型又会丢。
     try { if (bridge && bridge.setDefaultModel) bridge.setDefaultModel(m.provider || '', m.id || ''); } catch (e) {}
+    if (!apply) {
+      toast('已设为默认：' + (m.name || m.id) + '，下次启动用它');
+      renderModelList();
+      return;
+    }
     // Apply it to the running session too, so the star is not a no-op today.
     try {
       sendCmd('set_model', { provider: m.provider, modelId: m.id }, function (r) {
         if (r && r.success) { try { setModel(m); } catch (e) {} toast('已设为默认模型，并切到当前会话'); }
         else toast('默认已保存，但当前会话切换失败：' + ((r && r.error) || '未连接'));
+        renderModelList();
       });
     } catch (e) {
       try { setModel(m); } catch (e2) {}
       toast('已设为默认模型');
+      renderModelList();
     }
+  }
+  /** 取消默认：清掉两处记录，下次启动交给 Pi 自己的默认。 */
+  function clearDefaultModel(what) {
+    try {
+      localStorage.removeItem('pi.defaultModel');
+      localStorage.removeItem('pi.defaultProvider');
+    } catch (e) {}
+    try { if (bridge && bridge.setDefaultModel) bridge.setDefaultModel('', ''); } catch (e) {}
+    toast('已取消默认' + (what || '模型'));
     renderModelList();
   }
   var modelQuery = '';
@@ -3763,9 +3786,11 @@
       g.items.forEach(function (m) {
         var active = !!(S.model && S.model.id === m.id &&
           (!S.model.provider || !m.provider || S.model.provider === m.provider));
-        var row = document.createElement('button');
-        row.type = 'button';
+        // 行本身是 div 而不是 button：里面还要放一个星标按钮，button 不能嵌套 button。
+        var row = document.createElement('div');
         row.className = 'ms-row' + (active ? ' on' : '');
+        row.setAttribute('role', 'button');
+        row.tabIndex = 0;
         var meta = modelMetaText(m);
         row.innerHTML = '<span class="ms-radio"></span>' +
           '<span class="ms-main">' +
@@ -3775,13 +3800,32 @@
         row.querySelector('.ms-name').textContent = m.name || m.id;
         var metaEl = row.querySelector('.ms-meta');
         if (meta) metaEl.textContent = meta; else metaEl.remove();
-        if (isDefaultModel(m)) {
+        var isDef = isDefaultModel(m);
+        if (isDef) {
           var tag = document.createElement('span');
           tag.className = 'ms-def';
           tag.textContent = '默认';
           row.querySelector('.ms-main').appendChild(tag);
         }
+        // 「设为默认」星标。1.4.0 重做选择模型界面时把它弄丢了，
+        // saveDefaultModel() 变成没人调用的死代码，默认模型因此根本设不了。
+        var star = document.createElement('button');
+        star.type = 'button';
+        star.className = 'model-star' + (isDef ? ' on' : '');
+        star.textContent = isDef ? '★' : '☆';
+        star.title = isDef ? '取消默认模型' : '设为默认模型';
+        star.setAttribute('aria-label', star.title);
+        star.setAttribute('aria-pressed', isDef ? 'true' : 'false');
+        star.addEventListener('click', function (ev) {
+          ev.stopPropagation();
+          ev.preventDefault();
+          if (isDefaultModel(m)) clearDefaultModel(); else saveDefaultModel(m);
+        });
+        row.appendChild(star);
         row.addEventListener('click', function () { pickModel(m); });
+        row.addEventListener('keydown', function (ev) {
+          if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); pickModel(m); }
+        });
         frag.appendChild(row);
       });
     });
@@ -7599,12 +7643,16 @@ var slashCache = { at: 0, prompts: [], skills: [] };
     // The glass editor keeps the native dock as its live preview.
     var ge = document.getElementById('glassEditor');
     if (ge && !ge.classList.contains('hidden')) return false;
-    // 项目/收藏/设置是底部 tab 页面，dock 要保持可见；这里只列真正的临时浮层
+    // 项目/收藏/设置是底部 tab 页面，dock 要保持可见；这里只列真正的临时浮层。
+    // 原生 dock 是压在 WebView 之上的独立视图，凡是贴底弹出、底部带按钮的 sheet
+    // 都必须列进来，否则最后一行按钮会被它盖住（技能面板的「新建技能」就是这样丢的）。
     var ids = ['welcome', 'loginSheet', 'plusSheet', 'searchSheet', 'extuiSheet', 'dlgBox',
       'configSheet', 'modelSheet', 'sessionSheet', 'thinkSheet', 'forkSheet', 'usageSheet',
       'schedSheet', 'lineageSheet', 'extSheet', 'diagSheet', 'filesPage', 'termPage', 'drawer',
       'librarySheet', 'artifactSheet', 'accentWheelSheet', 'outlineSheet', 'noticeSheet', 'storageSheet', 'helpSheet',
-      'taskSheet', 'updateSheet'];
+      'taskSheet', 'updateSheet',
+      'skillSheet', 'skillEditSheet', 'mcpSheet', 'mcpEditSheet', 'mcpLogSheet',
+      'bookmarkSheet', 'projectSheet'];
     for (var i = 0; i < ids.length; i++) {
       var el = $(ids[i]);
       if (el && !el.classList.contains('hidden')) return true;
@@ -7679,7 +7727,7 @@ var slashCache = { at: 0, prompts: [], skills: [] };
         artifactScrim: 1, outlineSheet: 1, noticeSheet: 1, storageSheet: 1,
         settingsSheet: 1, mcpSheet: 1, mcpScrim: 1, mcpEditSheet: 1, mcpEditScrim: 1,
         mcpLogSheet: 1, mcpLogScrim: 1, skillSheet: 1, skillScrim: 1,
-        skillEditSheet: 1, skillEditScrim: 1 };
+        skillEditSheet: 1, skillEditScrim: 1, bookmarkSheet: 1, projectSheet: 1 };
       var dockTimer = 0;
       new MutationObserver(function (records) {
         for (var i = 0; i < records.length; i++) {
@@ -7827,6 +7875,16 @@ var slashCache = { at: 0, prompts: [], skills: [] };
     var cm = $('compactMode');
     if (cm) setSwitch(cm, document.body.classList.contains('compact'));
     applyAccessChip();
+    // 原生偏好才是 PiService 拼 --provider / --model 时读的地方，
+    // 启动时以它为准回填 localStorage，重装或清缓存后星标才不会跟实际不一致。
+    // 只在原生确实有值时回填：读失败、旧版原生没有这两个键、或者用户刚在本机设过
+    // 而桥接写入失败，都不该把已有记录抹掉。
+    try {
+      if (s.default_provider || s.default_model) {
+        localStorage.setItem('pi.defaultProvider', s.default_provider || '');
+        localStorage.setItem('pi.defaultModel', s.default_model || '');
+      }
+    } catch (e) {}
   }
   function savePiPref(key, value) {
     var v = (typeof value === 'boolean') ? (value ? '1' : '0') : String(value == null ? '' : value);
@@ -9587,6 +9645,77 @@ var slashCache = { at: 0, prompts: [], skills: [] };
     if (pvHasKey(id)) return pvKeyName(id);
     return id;
   }
+  /** 当前记下的默认接口 id（与 pi.defaultModel 配套）。 */
+  function pvDefaultProviderId() {
+    try { return localStorage.getItem('pi.defaultProvider') || ''; } catch (e) { return ''; }
+  }
+  /** 某个接口名下的模型：优先用 Pi 报上来的真模型，其次用自定义接口里填的清单。 */
+  function pvModelsOf(id) {
+    var out = [];
+    (S.models || []).forEach(function (m) {
+      if (m && m.provider === id && m.id) out.push(m);
+    });
+    if (out.length) return out;
+    var c = pvFindCustom(id);
+    var ml = (c && (c.modelList && c.modelList.length ? c.modelList : (c.models || []).map(function (x) { return { id: x }; }))) || [];
+    ml.forEach(function (m) {
+      if (m && m.id) out.push({ id: m.id, provider: id, name: m.id, contextWindow: m.contextWindow || 0 });
+    });
+    return out;
+  }
+  /**
+   * 把某个接口设为默认。Pi 启动时读的是 --provider 加 --model，
+   * resolveCliModel() 在没有 --model 时直接返回空 —— 只钉接口不钉模型等于没设，
+   * 所以这里连同该接口的模型一起记下来（当前会话正在用这个接口就沿用它现在那个）。
+   */
+  function pvSetDefaultProvider(id, name) {
+    var m = null;
+    if (S.model && S.model.id && S.model.provider === id) m = S.model;
+    if (!m) { var list = pvModelsOf(id); if (list.length) m = list[0]; }
+    if (!m) {
+      toast('这个接口还没有模型，先填好模型再设为默认');
+      return false;
+    }
+    saveDefaultModel(m, { apply: false });
+    return true;
+  }
+  function pvDefaultBtnText(id) {
+    return pvDefaultProviderId() === id ? '默认接口 ✓' : '设为默认接口';
+  }
+  /** 摘要里那行「默认接口」和编辑器里的默认徽标，设完/取消完都要跟着变。 */
+  function pvRenderDefaultLine() {
+    var dp = pvDefaultProviderId();
+    var dm = '';
+    try { dm = localStorage.getItem('pi.defaultModel') || ''; } catch (e) {}
+    if ($('pvDefault')) $('pvDefault').textContent = dp ? (pvUsingLabel(dp) + (dm ? ' · ' + dm : '')) : '跟随 Pi';
+    var b = $('pvDefaultBadge');
+    if (b) b.classList.toggle('hidden', !(dp && pvState.sel === 'custom:' + dp));
+  }
+  /** 三个接口面板共用的「设为默认接口」按钮。 */
+  function pvWireDefault(id, name) {
+    var btn = $('pvSetDefault');
+    if (!btn) return;
+    var isDef = pvDefaultProviderId() === id;
+    btn.textContent = pvDefaultBtnText(id);
+    btn.classList.toggle('is-default', isDef);
+    btn.setAttribute('aria-pressed', isDef ? 'true' : 'false');
+    btn.title = isDef
+      ? '点一下取消默认，下次启动交给 Pi 自己的默认接口'
+      : '记住这个接口，并把它的第一个模型一起设为默认';
+    btn.addEventListener('click', function () {
+      if (pvDefaultProviderId() === id) {
+        clearDefaultModel('接口');
+      } else if (!pvSetDefaultProvider(id, name)) {
+        return;
+      }
+      var nowDef = pvDefaultProviderId() === id;
+      btn.textContent = pvDefaultBtnText(id);
+      btn.classList.toggle('is-default', nowDef);
+      btn.setAttribute('aria-pressed', nowDef ? 'true' : 'false');
+      pvRenderDefaultLine();
+    });
+  }
+
   function pvDefaultSelection(use) {
     if (use) {
       if (pvFindCustom(use)) return 'custom:' + use;
@@ -9673,6 +9802,7 @@ var slashCache = { at: 0, prompts: [], skills: [] };
     var cnt = Object.keys(pvAuthMap).length + customProviderCache.length;
     if ($('pvCount')) $('pvCount').textContent = String(cnt);
     if ($('pvUsing')) $('pvUsing').textContent = pvUsingLabel(usingId);
+    pvRenderDefaultLine();
   }
 
   function pvShowMsg(text, kind) {
@@ -9747,6 +9877,7 @@ var slashCache = { at: 0, prompts: [], skills: [] };
       '<div class="pv-head-row">' +
         '<div class="pv-head-name" id="pvHeadName"></div>' +
         '<span class="pv-badge hidden" id="pvUsingBadge">正在使用</span>' +
+        '<span class="pv-badge pv-badge-def hidden" id="pvDefaultBadge">默认</span>' +
       '</div>' +
       '<div class="pv-form">' +
         '<label class="field-label">标识（英文，用于配置）</label>' +
@@ -9786,6 +9917,7 @@ var slashCache = { at: 0, prompts: [], skills: [] };
         '</details>' +
         '<div id="pvMsg" class="auth-status hidden"></div>' +
         '<div class="pv-actions">' +
+          '<button id="pvSetDefault" class="ghost-btn pv-default-btn" type="button"></button>' +
           '<button id="pvTest" class="ghost-btn" type="button">测试连接</button>' +
           '<button id="pvClear" class="ghost-btn" type="button">清除 Key</button>' +
           '<button id="pvDel" class="ghost-btn danger" type="button">删除</button>' +
@@ -9798,6 +9930,8 @@ var slashCache = { at: 0, prompts: [], skills: [] };
     if (p && pvIsUsing(p.id)) badge.classList.remove('hidden');
     else if (p && p.hasKey) { badge.textContent = '已配 Key'; badge.classList.remove('hidden'); }
     else badge.classList.add('hidden');
+    var defBadge = $('pvDefaultBadge');
+    if (defBadge) defBadge.classList.toggle('hidden', !(p && pvDefaultProviderId() === p.id));
 
     if (p) {
       $('pvId').value = p.id || '';
@@ -9828,6 +9962,9 @@ var slashCache = { at: 0, prompts: [], skills: [] };
     makeDropdown($('pvAuthMode'));
     $('pvSave').addEventListener('click', function () { pvSaveCustom(p); });
     $('pvTest').addEventListener('click', pvTestCustom);
+    // 新接口还没有 id，等保存之后才谈得上「默认」。
+    if (p) pvWireDefault(p.id, p.name || p.id);
+    else $('pvSetDefault').classList.add('hidden');
     $('pvFetch').addEventListener('click', pvFetchModels);
     $('pvModels').addEventListener('input', pvUpdateModelCount);
     pvUpdateModelCount();
@@ -9856,11 +9993,13 @@ var slashCache = { at: 0, prompts: [], skills: [] };
       '<input id="pvKeyInput" class="login-input" type="password" placeholder="粘贴 API Key" autocomplete="off" spellcheck="false">' +
       '<div id="pvMsg" class="auth-status hidden"></div>' +
       '<div class="pv-actions">' +
+        '<button id="pvSetDefault" class="ghost-btn pv-default-btn" type="button"></button>' +
         '<button id="pvKeyClear" class="ghost-btn' + (has ? '' : ' hidden') + '" type="button">清除 Key</button>' +
         '<button id="pvKeySave" class="primary-btn" type="button">保存并连接</button>' +
       '</div>';
     $('pvHeadName').textContent = name;
     if (badgeTxt) $('pvUsingBadge').textContent = badgeTxt;
+    pvWireDefault(id, name);
     $('pvKeySave').addEventListener('click', function () { pvSaveKey(id, name); });
     $('pvKeyClear').addEventListener('click', function () { pvClearAuth(id, name); });
     $('pvKeyInput').addEventListener('keydown', function (ev) {
@@ -9883,11 +10022,13 @@ var slashCache = { at: 0, prompts: [], skills: [] };
       '<div class="login-hint" id="pvOauthHint"></div>' +
       '<div id="pvMsg" class="auth-status hidden"></div>' +
       '<div class="pv-actions">' +
+        '<button id="pvSetDefault" class="ghost-btn pv-default-btn" type="button"></button>' +
         '<button id="pvOauthClear" class="ghost-btn' + (has ? '' : ' hidden') + '" type="button">清除登录</button>' +
         '<button id="pvOauthStart" class="primary-btn" type="button">开始登录</button>' +
       '</div>';
     $('pvHeadName').textContent = name;
     if (badgeTxt) $('pvUsingBadge').textContent = badgeTxt;
+    pvWireDefault(id, name);
     $('pvOauthHint').textContent = (note ? note + '。' : '') + (has
       ? '已保存登录凭证，可以重新登录或清除。'
       : '用订阅账号登录。整个过程在应用内完成，不用输命令，也不会切走后台。');

@@ -3101,6 +3101,10 @@ public class MainActivity extends ComponentActivity implements PiService.Listene
                     w.name(k).value(p.getBoolean(k, true));
                 }
                 w.name("think_default").value(p.getString("think_default", ""));
+                // 默认接口 / 默认模型：前端用来显示「默认接口」那一行，
+                // 也是 PiService 拼 --provider / --model 时读的两个键。
+                w.name("default_provider").value(p.getString("default_provider", ""));
+                w.name("default_model").value(p.getString("default_model", ""));
                 int slots;
                 try { slots = p.getInt("parallel_slots", 1); } catch (Throwable t) { slots = 2; }
                 if (slots < 1) slots = 1;

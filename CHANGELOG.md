@@ -15,6 +15,72 @@
 
 ---
 
+## 1.4.2 — versionCode 95
+
+主题是**四个用户报上来的界面缺陷**：一个按钮被原生底栏盖住、三个图标两两撞车、
+一组胶囊被逐字折成竖排，以及「默认模型 / 默认接口根本设不了」。四条都定位到具体代码，
+不是调参绕过去的。
+
+### 修复
+
+- **技能面板底部的「新建技能」被原生底栏盖住**（用户截图 13:01）。（#94）
+  - 根因：原生底栏（`NativeDock`）是压在 WebView 之上的独立 Android 视图，
+    是否收起完全由前端 `nativeModalOpen()` 决定。该函数的 id 列表漏了
+    `skillSheet`、`skillEditSheet`、`mcpSheet`、`mcpEditSheet`、`mcpLogSheet`、
+    `bookmarkSheet`、`projectSheet` 七个贴底浮层，于是这些面板打开时底栏仍在原位，
+    正好盖住最后一行的操作按钮。而 `installNativeDockWatch()` 的 `watchIds` 里**有**这些 id，
+    所以代码审查看不出破绽——观察者在工作，判断函数却不认。
+  - 修复：七个 id 全部补进 `nativeModalOpen()`，并把 `bookmarkSheet` / `projectSheet`
+    补进 `watchIds`。现在打开技能、MCP、收藏、项目面板，底栏都会立刻收起。
+- **抽屉里的图标两两重复**（用户截图 13:00）。（#94）
+  - 「能力」与「任务」同用 `#i-bolt`（闪电）、「大纲」与「时间线」同用 `#i-timeline`、
+    「关于」与「库」同用 `#i-book`，17 个格子看着像只有 14 个功能。
+  - 新增三个图标并替换：`#i-toggle`（三条开关，能力）、`#i-outline`（带层级的缩进列表，大纲）、
+    `#i-info`（圆圈里的 i，关于）。`#i-bolt`、`#i-timeline`、`#i-book` 各自回归唯一用途。
+  - 回归断言：遍历抽屉里所有 `.dw-tool` 的 `<use href>`，出现任何重复即失败。
+- **设置页里「逐条 / 一次全部」被逐字折成竖排**（用户截图 12:47）。（#94）
+  - 根因：`.mi-row-main { flex: 1 1 auto; min-width: 0 }` 会吃掉整行的剩余宽度，
+    右侧 `.mi-acts` 因此被压到只剩一个字宽；`.mi-pill` 又没有 `white-space: nowrap`，
+    于是「一次全部」四个字每个字占一行。
+  - 修复：`#settingsSheet .mi-acts` 改为 `flex: 0 0 auto; flex-wrap: nowrap; white-space: nowrap`，
+    `#settingsSheet .mi-acts .mi-pill` 加 `flex: 0 0 auto; white-space: nowrap; word-break: keep-all`。
+    主题选择、字号 A− A+ 等所有同结构胶囊一并修好。
+- **默认模型设不了**（用户：默认模型怎么不能设置啊）。（#94）
+  - 根因：1.4.0 重做「选择模型」界面（#92）时把每行的「设为默认」星标弄丢了，
+    `saveDefaultModel()` 与 `defaultModelId()` 从此变成没人调用的死代码。
+  - 修复：`renderModelList()` 每行恢复星标（☆/★）。因为 `<button>` 不能嵌套 `<button>`，
+    行本身由 `button` 改为 `div[role=button]` + `tabindex` + 键盘处理，整行点击仍然直接选模型，
+    星标点击 `stopPropagation()` 后只改默认、不切走当前会话。
+    再点一次取消默认（`clearDefaultModel()`），并同时清掉 localStorage 与原生偏好两处记录。
+- **默认接口设不了**（用户：默认接口也是）。（#94）
+  - 关键前提：`PiService` 启动时把 `default_provider` / `default_model` 拼成
+    `--provider` / `--model`，而 Pi 的 `resolveCliModel()` 在**没有 `--model` 时直接返回空**——
+    只钉接口不钉模型等于没设。所以「默认接口」必须连同模型一起记。
+  - 修复：接口面板（自定义接口 / 第三方 Key / 账号登录三个面板）底部统一加「设为默认接口」按钮。
+    点击后取当前会话若正在用该接口则沿用它现在的模型，否则取该接口的第一个模型，
+    一并写入 `pi.defaultModel` + `pi.defaultProvider` 与原生偏好；按钮随即变成「默认接口 ✓」，
+    再点一次取消。这一步**不会**切换当前会话的模型（设默认和切会话是两件事）。
+  - 面板顶部摘要新增「默认接口」一行，显示 `接口名 · 模型`，没有设过时显示「跟随 Pi」。
+  - `getPiSettings()` 补出 `default_provider` / `default_model`；启动时以原生偏好为准回填
+    localStorage，重装或清缓存后星标不会与实际生效的默认对不上。
+
+### 测试
+
+- 新增 jsdom 回归脚本，47 项断言全过（`FIX4_CHECK_PASS`）：七个贴底面板存在且打开时底栏收起、
+  关闭后底栏回来；抽屉 17 个按钮图标无重复；设置页 18 个胶囊计算样式为 `nowrap` 且 `flex-grow: 0`；
+  星标写入 localStorage 与原生偏好、切换当前会话、再点取消、点星标不触发选模型也不关面板；
+  三个接口面板的默认按钮能设、能取消、不切会话，摘要行同步更新。
+- 既有门禁全部复跑：`UI_CHECK_PASS`、`NEWFEAT_CHECK_PASS`、`PV_CHECK_PASS`（58 项）、
+  `MODEL_CHECK_PASS`（26 项）、`UPD_CHECK_PASS`（57 项）、`STRICT_CHECK_PASS`，
+  以及 6 个回归脚本的 `ERR []`。
+
+### 说明
+
+- 本轮未做真机安装验证：Shizuku 未运行，`priv` 不可用，无法在设备上安装运行。
+  以上结论来自源码定位 + jsdom 模拟 + 构建通过。
+
+---
+
 ## 1.4.1 — versionCode 94
 
 主题是**更新通道与错误可见性**：补上此前完全缺失的更新页，把界面里所有写死的运行时版本号换成真实读数，
