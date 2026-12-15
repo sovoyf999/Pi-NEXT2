@@ -1675,6 +1675,14 @@
 
   function addMsgActions(el, role, getText) {
     if (!el || el.querySelector('.msg-actions')) return;
+    // 被打断的回合会留下一个空的 assistant 卡片：没有文字、没有工具卡、没有图。
+    // 给它挂一排复制/朗读/收藏按钮毫无意义，只会让聊天区多一块空白操作栏。
+    if (role === 'assistant') {
+      var body = el.querySelector('.body');
+      var hasText = !!(body && String(body.textContent || '').trim());
+      var hasCard = !!(body && body.querySelector('.tool-card, .thinking, img, video, audio, .text'));
+      if (!hasText && !hasCard) return;
+    }
     var bar = document.createElement('div');
     bar.className = 'msg-actions';
 
@@ -2926,6 +2934,15 @@
       view.body.appendChild(er);
     }
     view.el.classList.remove('streaming');
+    // 被 abort 的回合可能一个字都没吐就结束了：这种空卡片留着只是一块空白 + 一排
+    // 没意义的按钮。没有正文、没有工具卡、没有产物时直接移除。
+    if (view.el.parentNode && !String(view.body.textContent || '').trim() &&
+        !view.body.querySelector('.tool-card, .thinking, img, video, audio') &&
+        !(view.artifacts && view.artifacts.length)) {
+      if (S.current === view) S.current = null;
+      view.el.parentNode.removeChild(view.el);
+      return;
+    }
     if (view.artifacts && view.artifacts.length) view.el._artifacts = view.artifacts;
     addMsgActions(view.el, 'assistant', function () {
       var out = [];
@@ -3405,7 +3422,7 @@
         }
         break;
       case 'abort':
-        if (!S.switching) toast('已请求停止');
+        // 状态行已经会显示「已停止」，再弹一个 toast 只会盖住消息操作按钮。
         break;
     }
   }
@@ -10861,6 +10878,13 @@ var slashCache = { at: 0, prompts: [], skills: [] };
       toast('已取消排队消息');
     }
     sendCmd('abort');
+    // 如果这一轮还没吐出任何内容，立刻撤掉空卡片，别等 Pi 的响应再来收尾。
+    var v = S.current;
+    if (v && v.el && v.el.parentNode && !String(v.body.textContent || '').trim() &&
+        !v.body.querySelector('.tool-card, .thinking, img, video, audio')) {
+      S.current = null;
+      v.el.parentNode.removeChild(v.el);
+    }
     setStatus('busy', '正在停止…');
   }
 
