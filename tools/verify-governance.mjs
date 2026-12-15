@@ -32,6 +32,7 @@ function read(rel) {
 // 1. 必需的治理 / 安全文件
 for (const rel of [
   "LICENSE",
+  "CHANGELOG.md",
   "THIRD-PARTY.md",
   "SECURITY.md",
   "AGENTS.md",
@@ -85,6 +86,11 @@ if (vc && vn) {
   const baseNote = `versionCode ${vc[1]} / versionName ${vn[1]}`;
   must(sec.includes(baseNote), `SECURITY.md 的版本基线必须是 ${baseNote}`);
   must(ag.includes(baseNote), `AGENTS.md 的版本基线必须是 ${baseNote}`);
+
+  // 每个发布版本在 CHANGELOG.md 里都要有自己的段落，且写的是同一个 versionCode。
+  const log = read("CHANGELOG.md");
+  const head = `## ${vn[1]} — versionCode ${vc[1]}`;
+  must(log.includes(head), `CHANGELOG.md 缺少当前版本的段落「${head}」`);
 }
 
 // 权限扩展的唯一源码与打包副本必须逐字节一致；否则设备加载的是旧门禁。

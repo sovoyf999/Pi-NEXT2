@@ -1,0 +1,527 @@
+# 更新日志
+
+本文件记录 Pi Desktop 每一次发布的变更，按「上一版 → 这一版」累积，不做删减。
+每条改动后面括号里是 `LEDGER.md` 的迭代轮次编号，可以逐条回溯到当时的验证证据
+（`UI_CHECK_PASS`、`BUILD SUCCESSFUL`、APK SHA-256 等）。
+
+## 版本与发布约定
+
+- `versionName` 末位 +0.01 为一轮发布，`versionCode` 单调递增。
+- 两者只在 `pi-app/build.gradle.kts` 里定义一次，是唯一来源；`SECURITY.md` 与 `AGENTS.md`
+  的版本基线必须与之逐字一致，由 `tools/verify-governance.mjs` 强制校验。
+- 安装包 `dev.pidesktop`，arm64-v8a，`minSdk 26` / `targetSdk 28` / `compileSdk 37`，调试签名侧载。
+- 仓库里的 `pi-app/src/main` 是构建源 `LiquidDock/` 的镜像；`versionCode` 82–93 在本地逐版构建，
+  随 1.4.1 一次性入库，所以提交历史里的版本跳跃不代表没有中间版本。
+
+---
+
+## 1.4.1 — versionCode 94
+
+主题是**更新通道与错误可见性**：补上此前完全缺失的更新页，把界面里所有写死的运行时版本号换成真实读数，
+并审计修掉一批「退出码为 0、结果却是错的」静默吞错路径。
+
+### 新增
+
+- **设置 → 检查更新**（`#updateSheet`），分「版本」与「自动检查」两段。（#93）
+  - 应用版本与 `versionCode`、内置 Pi 运行时版本，全部来自原生 `bridge.appInfo()`；
+    运行时装哪个版本就显示哪个，Pi 升级不需要改一行界面代码。
+  - 检查 GitHub `releases/latest`，展示最新 tag、发布时间、APK 名称与体积、更新日志。
+  - 更新日志以 Markdown 渲染（marked + DOMPurify 清洗），可折叠展开。
+  - 一键下载到工作区 `downloads/`，交给系统安装器；下载过程显示进度条与已下载字节数。
+  - 「自动检查」开关持久化到 `localStorage`（`pi.update.autoCheck`），启动时静默检查一次。
+  - 返回键、遮罩、关闭按钮三路都能关闭，并与 `BACK_LAYERS` / `nativeModalOpen()` 同步，
+    不会出现「面板已关但返回键仍被吞」或反之。
+- 原生桥新增 `appInfo` / `checkUpdate` / `checkUpdateAsync` / `downloadUpdate` /
+  `downloadUpdateAsync` / `isUpdateHost`。（#93）
+- 治理门禁新增两条机械检查：
+  - **版本来源唯一性（负向断言）**：`assets/` 下的 `.js` / `.html` / `.css` 不允许出现
+    `Pi x.y.z` 形式的写死版本号。
+  - **桥接契约反向抽取**：从 `assets/` 收集所有 `bridge.<method>(` 调用，与 Java 侧
+    `@JavascriptInterface` 方法集合求差集，缺一个就失败。
+  - 两条都做过负向验证（注入 `bridge.__gateProbe()` 后门禁如期变红）。
+
+### 改进
+
+- 更新检查与下载全部移到后台线程。原先同步的 `@JavascriptInterface` 会把 WebView 的 JS 线程
+  卡住十几秒，表现为整页假死；异步版本经 `window.piUpdateResult` / `window.piUpdateDownload`
+  回调，并各带 30 秒 / 10 分钟看门狗。（#93）
+- 非版本号 tag（如 `nightly`）不再被误报成「已是最新」，改为明确显示「Release 的 tag 不是版本号，
+  无法比较」；本地版本比 Release 更新时显示「比 Release 页的 vX.Y.Z 更新」。（#93）
+- 下载失败提示不再出现「下载失败：下载失败：」的重复前缀（原生错误本身已带前缀）。
+- 下载中重复点击不会重复发起请求；检查中关闭再打开面板，按钮如实反映「仍在进行」，
+  不会假装已复位。（#93）
+
+### 修复
+
+- **配置损坏时不再覆盖用户文件**：新增 / 清除接口、保存 Key、保存 MCP 服务器、保存 agent 设置
+  这些「读—改—写」路径，原先在 `models.json` / `auth.json` / `mcp.json` 解析失败时会拿到空 Map
+  再写回，等于把整份配置清空。现在统一走 `readMapFileStrict()`，读失败就报错并**拒绝写入**。（#93）
+- `listCustomProviders` / `listAuthProviders` 读取失败不再返回空数组（界面上表现为「没有接口」），
+  改为返回 `{ok:false,error}`；前端 `pvShowLoadError()` 显示错误并禁用保存 / 删除 / 清除按钮。（#93）
+- 「测试连接」在 HTTP 2xx 但没有模型列表时不再判定为成功——此前一个返回 HTML 的网关
+  也会显示「连接成功」。
+- 读不出已保存的 Key 时不再发出无认证请求，从而不再把「读盘失败」伪装成 `401 未授权`。
+- 运行时版本读取失败与「运行时未安装」分开显示（`piVersionState`：`ok` / `missing` /
+  `unreadable` / `error`），不再用同一句话概括两种完全不同的故障。
+
+### 安全
+
+- 更新下载只接受 `https://`，主机名必须在 `github.com` / `objects.githubusercontent.com` /
+  `release-assets.githubusercontent.com` 白名单内；**每一跳重定向都重新校验**（最多 5 跳），
+  不允许从 https 跳到 http，也不允许跳到白名单外的主机。
+- 下载先写 `.part` 再改名，按 `Content-Length` 校验完整性，单包上限 400 MB；
+  下载完成后不自动安装，由用户在系统安装器里确认。
+- 应用不校验 APK 签名——签名不符时由 Android 自己拒绝覆盖安装。这是有意为之：
+  应用无从判断用户自己的签名策略。
+
+---
+
+## 1.4.0 — versionCode 93
+
+### 新增
+
+- **接口「自动获取」模型清单**：原生 `fetchProviderModels()` 按接口协议 `GET /models`，
+  解析 `data` / `models` 数组，接受 `id` 或 `name` 作为模型 ID；上下文窗口从
+  `contextWindow` / `context_window` / `context_length` / `max_context_length` /
+  `maxContextLength` / `max_input_tokens` / `inputTokenLimit` 或 `limit.context` 中取；
+  去重后最多 500 个，错误带回 HTTP 状态码与响应片段。界面一键填进模型框并显示「共 N 个模型」。（#92）
+- **「选择模型」重做**：顶部搜索框（按模型名 / ID / 接口名过滤，带清空按钮与「匹配 N / M」计数），
+  按接口分组并显示每组数量；每行是单选圆点 + 名称 + 上下文 / 可思考 / 费用元信息；
+  当前模型高亮，默认模型带「默认」标签；空状态给「去配置接口」按钮；列表独立滚动，
+  关闭按钮真正隐藏面板。（#92）
+
+---
+
+## 1.3.9 — versionCode 92
+
+### 修复
+
+- 1.3.8 引入的全屏登录页规则 `html body #loginSheet { display:flex !important }` 优先级压过
+  `.hidden { display:none !important }`，导致登录页一进应用就永久占屏、空白且关不掉。
+  改为取消 `display:flex !important`，并补 `html body #loginSheet.hidden { display:none !important }`；
+  `PV_CHECK` 增加「打开前 / 打开后 / 点关闭后」三段 computed display 断言，防止同类回归。（#91）
+
+---
+
+## 1.3.8 — versionCode 91
+
+### 改进
+
+- 「接口与型号」从底部抽屉改为**全屏页面**：`position: fixed; inset: 0; height: 100%;
+  max-height: none; border-radius: 0`，隐藏遮罩与拖拽条，标题 26px 加粗，关闭按钮 40px 圆形；
+  内边距按 `--safe-t` / `--safe-b` 适配刘海与手势条，`#pvBody` 撑满剩余高度滚动。（#90）
+- 自定义下拉 `.dd-menu` 打开时按窗口高度与宽度夹紧 `top` / `left` / `max-height`，
+  在屏幕底部附近展开时不再掉出可视区。（#90）
+
+---
+
+## 1.3.7 — versionCode 90
+
+### 新增
+
+- **「接口与型号」面板重做**：顶部显示接口数量与「当前在用」摘要；下拉按
+  `账号登录 / 第三方 API Key / 自定义接口 / 新建` 分组，每项标注「已登录 / 已配 Key / 正在使用」。（#89）
+- 自定义接口表单补齐字段：标识（已保存不可改）、显示名称、地址、协议、认证方式
+  （`Bearer` 或 `x-api-key`）、API Key（已保存则留空表示不改）、模型（每行一个，可带窗口如 `128k`）、
+  默认上下文窗口、图片输入开关、示例模板；按钮为 测试连接 / 清除 Key / 删除 / 保存并连接，
+  另有「正在使用 / 已配 Key」徽章。内置 Key 与账号登录各有保存 / 清除 / 开始登录。
+- 原生桥新增 `listAuthProviders` / `clearAuthProvider` / `saveCustomProviderEx` /
+  `clearCustomProviderKey` / `testProviderJson`；`listCustomProviders` 补
+  `authHeader` / `supportsImages` / `modelList`；`makeDropdown` 支持 `optgroup` 分组与 `destroy()`。
+
+### 修复
+
+- 面板底部蓝色「保存并连接」按钮盖住错误提示（如「至少填一个模型 ID」）。表单整块放进可滚动的
+  `#pvBody`（`min-height:0; overflow-y:auto`），提示框 `#pvMsg` 固定在按钮行上方，两者不再重叠。
+
+---
+
+## 1.3.6 — versionCode 89
+
+### 修复
+
+- 展开的工具详情（代码 / 输出）里没有「回到输出底部」按钮——旧的组体跳转按钮在组体不再滚动后
+  永远不出现。改为每个工具卡自带 `.tool-jump` ↓ 按钮，`.tool-body` 接入 `installScrollFollow`：
+  展开时停在开头显示 ↓，上翻阅读时显示 ↓，点一下回底；新输出在底部时自动跟底，上翻时保持位置。（#88）
+- 竖屏视频在聊天里占满整屏：`.bubble-video` 限高 280px 并按比例缩放。
+- 输入框附件条的 ▶ 缩略图跑到左上角：`.attach-thumb { display:block }` 覆盖了
+  `.attach-glyph { display:flex }`，恢复 flex 居中。（#88）
+
+---
+
+## 1.3.5 — versionCode 88
+
+### 修复
+
+- 抽屉贴边后直角边框突兀：保留上下全屏，右侧两角加 26px 圆角。（#87）
+- 主页欢迎界面被长标题撑出屏幕宽度、变成左右滑动：`.home-grid` 列定义改为
+  `repeat(2, minmax(0, 1fr))`，卡片 `min-width: 0; max-width: 100%; overflow: hidden`，
+  「继续上次」的长标题改为省略号截断；`#chatScroll` 加 `overflow-x: hidden`，只留纵向滚动。（#87）
+
+---
+
+## 1.3.4 — versionCode 87
+
+### 修复
+
+- **流式输出时往下拉会被硬拽回底部**：`watchChatFollow` 旧逻辑要滑出 80px 才算「离开底部」，
+  而流式每帧都在写回底部，永远滑不出去。改为手指在拖时只要回退 1px 就立即
+  `followBottom = false`，`scrollBottom` 在手指按住时不抢滚动。（#86）
+- **工具调用全挤进同一个「工作记录」框**：`toolGroupFor` 改为只在仍是正文最后一个元素时复用，
+  否则按时间顺序追加新框；`startAssistant` 每轮重置组指针，`renderContentBlocks` 每消息重置。
+  这样「回答 → 工具 → 回答 → 再工具」会呈现为分段的多组工具框。（#86）
+- 侧边栏由左右全屏改为贴左边、上下全屏侧栏 `min(88vw, 352px)`、高度 100%。（#86）
+- `flushToolOutput` 保留展开工具卡的 `scrollTop`，不再每次输出都跳回顶部。（#86）
+
+---
+
+## 1.3.3 — versionCode 86
+
+### 新增
+
+- **运行中切换会话不再打断任务**：若当前槽在跑，改用空闲槽（优先 0 号，其次 1..4）启动或复用，
+  并 `switch_session` 到目标会话；原槽留在后台继续流式输出；切回正在跑的会话直接切回原槽，
+  不重载、不打断；后台结束时用 toast + 通知中心提醒；空闲后台槽在离开时释放进程。（#85）
+- `usedSlotCount()` 让抽屉「在跑」标记、首页任务卡、会话占用判断覆盖后台槽。（#85）
+
+---
+
+## 1.3.2 — versionCode 85
+
+### 改进
+
+- 同一回合里被思考 / 工具隔开的第 2 段起，`.text` 加顶部横线与留白，分段回答不再挤成一个气泡。（#84）
+- 抽屉改为全屏（`inset: 0` / 100% / 直角无阴影 / 主题底色）。（#84）
+- `#statusLine` 移到 `.composer-row` 上方。（#84）
+- 「插入当前轮 / 排队下一轮」从纯文字胶囊改为两枚带图标的开关（`i-steer` / `i-queue`），
+  激活态用强调色。（#84）
+
+---
+
+## 1.3.1 — versionCode 84
+
+### 修复
+
+- 应用切到后台时运行中的加载动画被系统停掉、回前台不恢复：改为 `visibilitychange` /
+  `piOnResume` / `applyMotion` 三处按状态栏 busy 重新启动。（#83）
+- 运行中不能切换会话（提示「这一轮还在跑，先停止再切换会话」）：改为自动 abort 当前轮、
+  等 `agent_settled` 收尾后再 `switch_session`，切换后清掉排队消息与残留回合状态，
+  并用 `turnEpoch` 让上一会话的「等待模型响应 / 无响应」定时器作废。（#83）
+  此行为在 1.3.3 被替换为「换空闲槽、原任务继续」。
+
+---
+
+## 1.3.0 — versionCode 83
+
+### 新增
+
+- **MCP 服务器管理器**：用 `pi mcp list --json` 真连每台服务器，显示状态、工具数与报错；
+  支持增删改、启停、`exposure` 配置、OAuth 登录与日志查看。（#82）
+- **技能面板**：列出 / 新建 / 编辑 / 删除 `~/.pi/agent/skills` 下的 `SKILL.md`；frontmatter 支持
+  `disable-model-invocation`，未知键原样保留；`/skill:name` 进入斜杠菜单，`/reload` 用重启 Pi
+  的方式重载。（#82）
+- 设置新增「上下文压缩」（`enabled` / `reserveTokens` / `keepRecentTokens`）、
+  `steeringMode` / `followUpMode`、`defaultTools`；客户端原先按百分比自动压缩的逻辑移除，
+  改由 Pi 原生 compaction 负责。（#82）
+- 手敲的 `/reload` 等应用级命令不再发给模型。
+
+---
+
+## 1.2.0 — versionCode 82
+
+### 新增
+
+- **大文件流式导入**：原生选择器把文件流式拷进工作区，不再读进内存、不再 base64；
+  1 GB 视频可以正常导入，附件不再卡在 20 MB。（#81）
+- **本地回环媒体服务** `MediaServer`：`http://127.0.0.1:<port>/<token>/…` 按 `Range` 提供工作区文件，
+  视频 / 音频 / 大图可直接流式播放与拖动进度，支持 `206 Partial Content`。（#81）
+- 导入视频时抽 6 帧连同元数据交给模型，让模型「看得见」视频内容。（#81）
+
+### 修复
+
+- 排队 / 待发标签在消息投递后残留。
+- 超时后把文字与附件放回输入框，不再丢消息。
+- 进程退出时立即让挂起的请求失败，不再空等到超时。
+- `401` / `429` 分别给出恢复入口，不再共用一句「请求失败」。
+- 缩略图缓存不失效。
+- 工具流式输出按 120ms 合并，避免每帧重排。
+
+### 安全
+
+- 子代理的凭据检查前置，并移除其 `fetch` 能力。
+- HTML 预览去掉 `allow-scripts`。
+- ZIP 解压先判额度再解。
+- 分享内容标注来源。
+
+---
+
+## 1.1.9 — versionCode 81
+
+这一版是 1.1.x 的收尾大版本，累计 52 轮迭代（#29–#80），下面按主题归并。
+
+### 聊天渲染与滚动
+
+- 工具名与意图中文化；运行中只保留中文摘要，本轮结束自动收起思考与工具组。（#56）
+- 工具组时间线布局与「更早 N 步」：每组只显示最近 8 步，早期步骤可一键展开。（#58）
+- 工具卡默认折叠；`details` 关闭时参数体强制隐藏。（#70）
+- 去掉工具卡内层滚动，只保留工具组单一滚动容器。（#72）
+- 修掉工具组整排空白横条：`.tool { content-visibility: auto }` 在嵌套滚动容器里会跳过内容，
+  改为 `visible`，并给组体加 `touch-action` / `overscroll`。（#71）
+- 工具组接入独立 scroll-follow，组内右下角加 ↓ 返回底部；新工具到达时自动跟随，用户上滑则暂停。（#70）
+- 流式 `toolcall_start` 无 `id` 时从 partial 取 `id` / `name` / `args`；无 `id` 不建卡，
+  消除重复「运行中」卡片与永远转圈的工具组；批量历史渲染禁用入场动画。（#66）
+- 任务条只按结构重建、详情原地更新；新 `toolCallId` 重置子代理行；`runId` 未到禁用停止；
+  错误中文化。（#67）
+- 折叠工具组后不再跟底、思考卡回底阈值错、上滑 100px 被拽回：大幅高度收缩时重置锚点并跟底，
+  折叠时强制回底，跟随阈值统一 80px。（#75）
+- 消息卡改为多层阴影 + 渐变 + 统一大圆角；`content-visibility: visible` 保住圆角阴影不被裁成方形。（#73、#80）
+
+### 排队与投递
+
+- 「排队下一轮」改为应用层排队：`followUp` 只入队不调 Pi，`agent_settled` 后自动发送；
+  用户气泡带「排队中」标签，提示条显示已排队 N 条；停止时清空队列。（#55）
+- 待发条：`待发 N 条 · 本轮结束后依次发送`，每行可立即发送 / 撤销，可全部清除，无卡片边框。（#60、#61）
+- 排队消息只在待发条显示，真正发送时才插入气泡，不再提前插进上一轮导致问答顺序错乱。（#73）
+- 发送失败时把消息放回队列并复位状态；撤销时清除气泡。（#68）
+- 立即发送时同步 `promptWasStreaming`，状态不再错。（#68）
+
+### 发送与停止
+
+- 发送键在思考中不再变成停止键：发送键始终是发送（带 `streamingBehavior`），新增独立红色停止按钮，
+  仅运行时显示。（#51）
+- 两者合并为同一胶囊：发送是强调色圆钮，停止是同一胶囊内的红色方钮，运行时才出现。（#54）
+- 排队与「插入当前轮」的提示文案与 toast 确认。（#17）
+
+### 产出文件
+
+- 识别 `~/workspace` 路径、bash 输出里的扩展名、助手正文中的文件路径；PDF / Office / ZIP / APK
+  都算产物。（#52）
+- **源码永远不算交付物**：存在 PDF / Office / 图片 / ZIP 等时只显示交付物，只有源码时才回退显示脚本；
+  只生成脚本时不创建「产出文件」按钮，已有按钮会移除。（#57、#63）
+- 同名文件仅在唯一命中时才回退打开；移除会话级产物回填，避免历史产物串轮。（#64）
+- 产物在入列、渲染、点击前都校验文件存在，最多 12 条。（#80）
+
+### 文件、分享与安装
+
+- 文件页每行 ⋯ 删除，二次确认，拒绝工作区根目录与符号链接逃逸。（#44）
+- 设置 → 导出备份：ZIP 打包 workspace / sessions / AGENTS / MEMORY / skills / prompts / extensions，
+  排除 Key 与 `auth.json`，写入 `/sdcard/cccodroid`。（#45）
+- 原生 ZIP 模块：列条目、限制 1000 条、解压到工作区，拒绝 `..` / 绝对路径 / 越界，300 MB 上限。（#46）
+- 预览 `.apk` 显示安装按钮，FileProvider 授权 + 系统安装确认。（#47）
+- `PdfRenderer` 逐页渲染、上一页 / 下一页、不上传；加密 PDF 报错。（#48）
+- 预览页「分享」走 FileProvider + `ACTION_SEND`，不复制文件、不限 512 MB，单个上限 2 GB。（#49）
+- 抽屉会话长按 460ms 打开菜单，移动 12px 才取消；另加 `contextmenu` 与触屏回退，右侧 ⋯ 也可打开。（#50）
+
+### 会话与通知
+
+- 新增 / 切换到未启动会话时立即启动对应 RPC；标签稳定按槽位排序并自动露出当前项。（#31）
+- 通知按文本 60 秒合并计数，过滤已知的会话切换 / 配置插件噪声。（#31）
+- 历史通知读取时合并同文本并丢弃会话切换噪声；通知中心增加全部 / 错误 / 任务筛选。（#34、#37）
+- 会话列表分页 120 条 + 显示更多，搜索重置并保留置顶。（#38）
+- 常驻通知显示工作状态（正在干活 / 正在运行 X / 已就绪），1.5s 节流。（#43）
+- 崩溃 / 被杀后扫描 `toolCall` / `toolResult` 配对，提示中断数量。（#37）
+- 长期记忆 `MEMORY.md` + `pi-memory` 扩展，每轮作为参考注入（上限 16000 字符），
+  设置 → 提示词 → 长期记忆可编辑，留空即关闭。（#36）
+- 顶部会话标签改为默认隐藏，并行会话由设置项控制（默认 1 个）。（#41）
+
+### 用量、预算与电源
+
+- 用量面板「导出 CSV」，含每日与按模型两张表，走系统分享面板。（#40）
+
+### 任务与子代理
+
+- 后台任务面板按槽显示运行状态、当前工具、子代理子任务；badge 显示运行数。（#20）
+- 子代理可单独停止；控制目录 + `cancelSubagent` 桥；`setSendStop` 按槽，
+  后台槽事件不再污染可见槽的队列提示与 WakeLock。（#27、#28）
+- 输入栏上方紧凑任务条：每槽一个 chip，显示标题 + 当前工具 / 子代理数，横向滚动，点一下切换。（#25）
+- 默认扩展隔离（`--no-extensions` + 显式加载内置扩展），只保留内置 subagent；
+  第三方 `pi-subagents` 与内置子代理冲突导致的 `subagent_launch` 与原始 JSON 不再出现；
+  子代理提示要求中文输出。（#42）
+
+### 设置、外观与无障碍
+
+- 上下文阈值滑杆值固定宽度、拖动期间禁止设置重绘、标签用 rAF 合并。（#30）
+- 强调色对比阈值下调并统一 `--on-accent`，轮盘不再强制白色；圆点显示选中环。（#30、#34）
+- 发送 / 停止、会话标签 `aria-current`、任务停止按钮 `aria-label`。（#39）
+- 设置页叠存储 / 帮助时的返回顺序修正。（#28）
+
+### 其它修复
+
+- 思考结束后 summary 的转圈一直转：`thinking_end` / `text_start` / `toolcall_start` /
+  `message_end` 都清 `thinkRoundActive` 并重绘 summary。（#53）
+- 新建任务 / 对话报 `motus`、`Session switch cancelled` 等插件错误：过滤插件噪声 toast，
+  超长错误截断；未连接时保留待发消息并在 running 后自动发送；发送 1.2s 后显示「等待模型响应…」；
+  新建对话前确认会停止当前任务。（#59）
+- 新建对话在未连接 / 停止中直接请求 `new_session` 导致 `Session switch cancelled` 与延迟：
+  改 `pendingNew` 并提示，停止后等 `agent_settled` 再发，延后 700ms。（#62）
+- 存储清理拒绝跟随符号链接；文件页 / 终端切换同步原生 dock。（#31）
+- TTS 按 `getMaxSpeechInputLength()` 分段并串行播报；用量去重移到确认 `usage` 之后。（#32）
+- 切换会话时同步解码全部缩略图：改为延后 90ms 且只刷新最近 12 张，切槽时只刷新目标槽。（#33）
+- 会话启动 10 秒超时重试。（#32）
+- 20 人真人审计第 1 批：`listSessions` 上限 500、⋯ 长按防重复、运行中会话拒删并清置顶、
+  切换前保存草稿、离线提示、失败后不再补「无响应」、模型切换看回调、`lastModel` 带 `provider`。（#74）
+- 第 2 批真人审计：定时任务不再在前台劫持 slot0、前台不进入 headless、`PiService` 按运行轮次
+  持有 / 释放 WakeLock、待发消息按槽发送、未连接新建清界面 / 草稿。（#76）
+- PDF 只按 72dpi 渲染：缩放上限 4x；会话 sidecar 在 `.jsonl` 空基名时可删整个会话库：
+  改为空基名拒绝并做 canonical 直接子项校验。（#77）
+- 设置关闭后不复位 Dock；轮盘 canvas 不再内联 240px 并读取 `currentAccent`；备份延后 60ms 再打包。（#78）
+
+### 安全
+
+- `read` 工具拒绝 `auth.json`、`models.json`、`.env`、`.ssh/id_*`。（#65）
+- FileProvider 收窄到 `workspace`，不再暴露整个 `files/`。（#65）
+- 子代理加载权限扩展，只自动放行只读工具；写 / 命令需确认，没有 UI 可确认时 fail-closed。（#65）
+- 安全补测：子代理读白名单绕过凭据拦截、子代理可写、`stdin` EPIPE、包检测路径不全、
+  子进程拉起 MCP —— 凭据检查优先、白名单外 fail-closed、`stdin` 加 error 监听、
+  检测 `extensions` / 项目路径、子进程带 `--no-mcp`。（#79）
+- 删除会话用 `deleteNoFollow`；Manifest 补 `REQUEST_INSTALL_PACKAGES`；会话分享 180k 截断。（#68）
+
+---
+
+## 1.1.8 — versionCode 80
+
+### 新增
+
+- 子代理扩展上报 `runId` 与每个子任务状态，应用写控制文件可单独终止某个子代理。（#27）
+- 输入框上方改为可折叠的「后台任务」卡片，逐行显示类型、标题、当前动作、已用时与停止按钮。（#27）
+
+### 修复
+
+- 后台槽事件污染可见槽的停止键、队列提示与 WakeLock：`setSendStop` 改为按槽。（#28）
+- 设置页叠了存储 / 帮助面板时返回顺序错乱。（#28）
+- 大文件预览被截断后仍可保存、可能覆盖原文件：截断 / 二进制一律禁用编辑。（#28）
+- 强调色轮盘关闭后 dock 消失。（#28）
+- 预算选中态与跨天用量判断。（#28）
+
+---
+
+## 1.1.7 — versionCode 79
+
+### 新增
+
+- **首页仪表盘**：继续上次、今日用量、最近文件、运行中的任务。（#7、#10）
+- **朗读回复**（Android TTS），每条消息带喇叭动作；30 秒兜底复位。（#2）
+- **会话整体复制 / 分享为 Markdown**；超长会话在 180k 字符处截断，避开 Binder 事务上限。（#3）
+- **接收其它应用分享的 `text/plain`** 到输入框。（#5）
+- 帮助与手势面板；强调色预设；长对话 DOM 上限。（#4、#5）
+- 斜杠命令菜单：内置命令 + `~/.pi/agent/prompts` 模板，回车选第一项。（#15）
+- 「插入当前轮 / 排队下一轮」切换与 toast 确认。（#17）
+- 本轮无 assistant 消息且未 abort 时提示「Pi 本轮没有返回内容」。（#16）
+- 原生 `resolveFile`：依次尝试原路径、项目根、工作区、同名最新文件，修复产出文件「不存在」。（#19）
+- 后台任务 / 子代理面板：按槽显示运行状态、当前工具、子代理子任务，badge 显示运行数。（#20）
+- 诊断页 rAF 帧监视（fps / 卡顿次数 / 最长帧），打开诊断时重置。（#21）
+- 每日用量上限（关 / 20M / 50M / 100M / 200M），发送前检查，80% 提醒，达到后拦截。（#22）
+- partial WakeLock：发送时获取、结束释放，Activity 销毁释放，上限 30 分钟。（#23）
+- 输入栏上方紧凑任务条。（#25）
+
+### 修复
+
+- 未连接时「继续上次」先 `startRpc`，250ms 轮询到 running 再切换，15 秒超时提示。（#1）
+- 折叠旧消息后 `S.toolCards` 仍持有已断开的节点。（#4）
+- 打开超大历史时一次性创建全部消息节点：超过 260 条只回放最近 240 条并显示折叠提示。（#5）
+- `usageHistory` 会话维度漏计 `toolResult` / `compaction` 的 usage。（#6）
+- 首页每次显示都同步 `listSessions` / `listRecentFiles`：改 10 秒缓存，空态复用。（#7）
+- 分享 / 复制 Markdown 把代码块压平：克隆节点时把 `pre` 还原成带语言的围栏代码块。（#8）
+- 导出的 Markdown 不含附件图片与产出文件路径。（#9）
+- 首页数据缓存 10 秒内不失效：新建 / 删除 / 切会话时 `invalidateHome`。（#10）
+- 文件页目录与文件混排、没有面包屑：目录优先 + 中文名称排序，每一级目录都是可点 crumb。（#11、#12）
+- `refreshChatImages` 每个会话 settled 都重读全部槽缩略图：改为只刷新 active slot。（#13）
+- 思考卡看不出正在思考：summary 加旋转图标。（#14）
+- 输入 `/` 时菜单跑到屏幕顶部：改为 composerWrap 内 absolute，锚在 `bottom:100%`。（#18）
+- 发送后不自动滚到底：仅真实触摸滚动才暂停跟随，键盘打开和发送后强制回底。（#26）
+- 预算按钮把中文挤成竖排、按钮溢出：改为独立 5 列网格，标签独占一行。（#24）
+
+---
+
+## 1.1.6 — versionCode 78
+
+（本版在 LEDGER 建账之前完成，对应提交 `93d95cb`；后续的 LEDGER 轮次对同一批代码有补充记录。）
+
+### 新增
+
+- 通知中心与扩展状态条。
+- 会话消息大纲。
+- 存储统计与清理：缓存 / 日志 / 临时文件 / 附件分类统计，每类独立时间预算。
+- 历史用量：从会话 JSONL 读取，14 天图表、按模型、Top 会话。
+- 代码块行数与换行开关。
+
+### 改进
+
+- RPC 输出按约 16ms 批量投递，并加状态刷新屏障。
+- 应用在后台时暂停装饰性动画。
+- 聊天与思考的跳转控件分开：跳转胶囊改为紧凑圆钮，需滚动 140px 才出现；
+  思考窗口有独立箭头，各自只滚动一个容器。
+
+### 修复
+
+- 编辑 / 写入的确认卡片改为显示真实的旧文本与新内容（此前只有 diff 摘要）。
+- 第二个扩展确认改为排队，不再取消第一个。
+- 通知 toast 去重；扩展面板列出 `settings.json` 里的包。
+
+---
+
+## 1.1.5 — versionCode 77
+
+### 新增
+
+- 沉浸式全屏与安全区适配。
+- 单卡片输入框；状态栏并入输入框卡片。
+- 附件选择与缩略图预览。
+- 默认模型持久化并在启动时恢复。
+- 上下文长度支持 `1m` 这类缩写。
+- 聊天内图片与产出预览。
+- 跟随输出滚动。
+- 权限拒绝语义修正。
+
+### 改进
+
+- 全局性能优化（目标 60fps）。
+
+---
+
+## 1.1.4 — versionCode 76
+
+### 修复
+
+- 顶部会话槽在长对话下被 flex 压到约 10px、chip 被上下文条裁掉：改为 `flex: 0 0 auto`。
+- 聊天底部内边距按输入框真实高度计算，最后一行复制 / 收藏按钮不再被悬浮胶囊遮住。
+- 流式 Markdown 重渲染导致上下抖动：单调滚动 + `overflow-anchor: none`。
+- 键盘开合的判定加滞回，输入框不再在 dock 与输入法边缘之间来回跳。
+- 输入框保留 18px 实时模糊与更重的填充；顶栏、上下文条、状态胶囊去掉 backdrop filter。
+- 只有聊天滚动会刷新原生 dock 背景，且只在滚动停止后；每次按键上报输入框矩形退役。
+- 「多 Agent 模式」改名为「子代理模式」。
+
+---
+
+## 1.1.3 及更早
+
+见 [Releases](https://github.com/sovoyf999/pi-desktop/releases)。
+
+---
+
+## 工程与门禁（贯穿各版本）
+
+### 静态门禁 `tools/verify-governance.mjs`
+
+1. 必需的治理 / 安全文件齐全；
+2. `versionCode` 单调递增、`versionName` 不落后于基线；
+3. `SECURITY.md` 与 `AGENTS.md` 的版本基线与 `build.gradle.kts` 逐字一致；
+4. `permission-extension.js` 与 `assets/pi-permission.js` 逐字节一致（SHA-256）；
+5. GitHub Actions 全部按 40 位 Commit SHA 锁定，workflow 有顶层 `permissions:` 最小权限与
+   `timeout-minutes`；
+6. 仓库不跟踪二进制与密钥库（`*.apk` / `*.aab` / `*.jks` / `*.keystore` / `usr.zip`）；
+7. Gradle wrapper JAR 的 SHA-256 与 Gradle 9.5.0 发行版一致；
+8. 工具确认扩展在 `PiService` 的 TUI 与 RPC 两条拉起路径都必须挂载，且不受 `extensions` 开关控制；
+9. **版本来源唯一性**：`assets/` 里不允许写死 `Pi x.y.z`；
+10. **桥接契约反向抽取**：页面调用的每个 `bridge.*` 方法在 Java 侧必须有 `@JavascriptInterface`。
+
+### 函数级单测
+
+- `tools/verify-permission-unit.mjs`：12 例。
+- `tools/verify-subagent-unit.mjs`：8 例。
+- 两者都是纯 Node，CI 在语法检查之后运行。
+
+### CI（`.github/workflows/ci.yml`）
+
+`node --check` 覆盖 9 个前端脚本 → 两个单测门禁 → `gcc -fsyntax-only` 检查 JNI 源码
+（找不到 `jni.h` 时明确报「环境缺 JDK，不是代码问题」）→ 治理门禁。
