@@ -710,7 +710,9 @@ body.dark .search-chip { background: rgba(255,255,255,.07); border-color: rgba(2
 .library-name { flex: 1; min-width: 0; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .library-meta { color: var(--fg3); font-size: 10.5px; }
 
-.access-chip { border: 1px solid var(--line); background: var(--bg2); color: var(--fg3); border-radius: 999px; padding: 2px 7px; font-size: 10px; margin-left: auto; }
+/* 不再 margin-left:auto：状态行是 flex，auto 会把工具确认推到最右、和思考强度拉开
+   一大截，看着像一上一下两个孤立的按钮。三个 chip 现在紧挨着排在状态文字后面。 */
+.access-chip { border: 1px solid var(--line); background: var(--bg2); color: var(--fg3); border-radius: 999px; padding: 2px 7px; font-size: 10px; }
 .access-chip.off { color: var(--err); border-color: var(--err-line); }
 
 .ext-preset { display: block; width: 100%; text-align: left; border: 1px solid var(--line); background: var(--bg); color: var(--fg2); border-radius: 9px; padding: 9px 10px; margin: 4px 0; font-size: 11.5px; }
@@ -1586,36 +1588,34 @@ body.dark .fork-item { background: rgba(36,37,42,.68); border-color: rgba(255,25
 
 /* 底栏：模型已在顶栏显示，这里让思考强度完整露出 */
 #modelName { display: none !important; }
-/* 状态行排成两行：第一行「状态文字 …… 思考强度」，第二行右侧放工具确认和插入/排队。
-   之前五个控件挤一行，状态文字被压成「等待模型响…」，思考强度还被挤到中间。 */
+/* 状态行保持单行：左边状态文字，右边三个 chip 排成一行（思考强度 / 工具确认 / 插入排队）。
+   之前是 grid 两行，结果思考强度在第一行、工具确认掉到第二行，看着一上一下。
+   现在用 flex，状态文字占剩余空间并可省略，chip 一律不收缩；真放不下时整行横向
+   滚动，而不是把 chip 折下去。 */
 #statusLine {
-  display: grid;
-  grid-template-columns: auto auto minmax(0, 1fr) auto;
+  display: flex;
   align-items: center;
-  column-gap: 8px;
-  row-gap: 6px;
+  flex-wrap: nowrap;
+  gap: 8px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
 }
-#curveLoader { grid-column: 1; grid-row: 1; justify-self: center; }
-#statusDot { grid-column: 1; grid-row: 1; justify-self: center; }
-/* 加载环和状态点共用第一列：谁在显示由 .on / .busy 决定，别两个叠一起。 */
-#statusLine.busy #curveLoader.on ~ #statusDot { visibility: hidden; }
+#statusLine::-webkit-scrollbar { display: none; }
+#curveLoader { flex: 0 0 auto; }
+#statusDot { flex: 0 0 auto; }
+/* 加载环和状态点共用左侧位置：谁在显示由 .on / .busy 决定，别两个并排。 */
+#statusLine.busy #curveLoader.on ~ #statusDot { display: none; }
 #statusText {
-  grid-column: 2 / 4;
-  grid-row: 1;
-  min-width: 0;
+  flex: 1 1 auto;
+  min-width: 5em;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-#thinkChip { grid-column: 4; grid-row: 1; justify-self: end; }
-/* 第二行：工具确认 + 插入/排队，整体靠右。两个都没有时由 JS 给 statusLine 加
-   .one-row，避免留一行空白（:has() 在旧 WebView 上不可靠，不用它）。 */
+#thinkChip, #accessChip { flex: 0 0 auto; }
+#queueMode { flex: 0 0 auto; }
 .status-spacer { display: none; }
-#accessChip { grid-column: 3; grid-row: 2; justify-self: end; }
-#queueMode { grid-column: 4; grid-row: 2; justify-self: end; }
-#statusLine.one-row { row-gap: 0; }
-#statusLine.one-row #accessChip,
-#statusLine.one-row #queueMode { display: none !important; }
 #queueMode.hidden { display: none !important; }
 .think-chip, .access-chip { flex: 0 0 auto; white-space: nowrap; }
 #ctxUsage { margin-inline-start: 0; }
