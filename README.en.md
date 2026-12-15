@@ -255,7 +255,7 @@ and the bundled Node / Pi runtime must execute as the app UID from `files/usr`. 
 ```
 pi-app/src/main
 ├─ java/dev/pidesktop/
-│  ├─ MainActivity.java      full-screen WebView + AndroidBridge (~140 @JavascriptInterface methods)
+│  ├─ MainActivity.java      full-screen WebView + AndroidBridge (141 @JavascriptInterface methods)
 │  ├─ PiService.java         foreground service, up to 5 RPC session slots + PTY
 │  ├─ MediaServer.java       loopback HTTP serving workspace media over Range
 │  ├─ RuntimeInstaller.java  assets/usr.zip → files/usr (STAMP-gated)
@@ -269,7 +269,7 @@ pi-app/src/main
 │  └─ Pty.java               JNI declarations
 ├─ jni/pty.c                 forkpty + execve + TIOCSWINSZ + SIGWINCH
 └─ assets/
-   ├─ index.html app.js app.css      chat UI (~11.8k lines JS / 6.0k lines CSS)
+   ├─ index.html app.js app.css      chat UI (~12.0k lines JS / 6.0k lines CSS)
    ├─ miuix-settings.js/.css         settings page
    ├─ extras.js glass-editor.js accent-wheel.js
    ├─ pi-permission.js               tool-confirmation extension (Pi side)
@@ -341,32 +341,90 @@ The command used for local builds here (skips lint vital, about one minute):
 ## Verify
 
 ```sh
-node --check pi-app/src/main/assets/app.js     # plus the other 8 front-end scripts
-node tools/verify-permission-unit.mjs          # 12 cases
-node tools/verify-subagent-unit.mjs            # 8 cases
-node tools/verify-governance.mjs               # static governance gate
+# Syntax: same list CI runs (8 UI scripts + the permission extension)
+for f in app extras miuix-settings glass-editor accent-wheel pi-permission pi-subagent pi-memory; do
+  node --check "pi-app/src/main/assets/$f.js"
+done
+node --check permission-extension.js
+
+# Gates
+node tools/verify-permission-unit.mjs     # 12 cases
+node tools/verify-subagent-unit.mjs       # 8 cases
+node tools/verify-governance.mjs          # static governance gate
+node tools/check-anti-tamper.mjs          # anti-tamper / core freeze
+node tools/verify-pr-governance.mjs       # PR lifecycle (remote parts skipped without PR context)
+
+# Gate self-tests: prove the five above actually fail when they should
+node tools/verify-governance.test.mjs
+node tools/check-anti-tamper.test.mjs
+node tools/verify-pr-governance.test.mjs
+node tools/verify-permission-unit.test.mjs
+node tools/verify-subagent-unit.test.mjs
 ```
 
-`tools/verify-governance.mjs` checks:
+### What `tools/verify-governance.mjs` checks (7 groups)
 
-1. Required governance / security files exist;
-2. `versionCode` increases monotonically and `versionName` is not behind the baseline;
-3. The version baselines in `SECURITY.md` and `AGENTS.md` match `build.gradle.kts` exactly;
-4. `permission-extension.js` and `assets/pi-permission.js` are byte-identical;
-5. Every GitHub Action is pinned to a full 40-character commit SHA, and workflows declare top-level
-   `permissions:` and `timeout-minutes`;
-6. No binaries or keystores are tracked; the Gradle wrapper JAR matches the official distribution
-   SHA-256;
-7. The tool-confirmation extension is mounted on both the TUI and RPC launch paths in `PiService`
-   and is not gated by the `extensions` toggle;
-8. **Single source of version truth**: no hard-coded `Pi x.y.z` anywhere under `assets/`;
-9. **Bridge contract reverse extraction**: every `bridge.*` method called from the page must exist
-   as a `@JavascriptInterface` method on the Java side;
-10. The current release has its own section in `CHANGELOG.md` with the matching `versionCode`.
+1. **Governance files and version consistency**: required files exist; `versionCode` increases
+   monotonically and `versionName` is not behind the baseline; the baselines in `SECURITY.md` and
+   `AGENTS.md` match `build.gradle.kts` exactly; the current version has its own `CHANGELOG.md`
+   section with the matching `versionCode`; `permission-extension.js` and `assets/pi-permission.js`
+   are byte-identical; both function-level unit tests exist and are called by CI; **every gate must
+   ship a `.test.mjs` self-test, and `ci.yml` must actually run it**. **Documentation drift** also
+   lives in this group and is aligned mechanically for both READMEs: every gate must appear in the
+   verification section, every `tools/*.mjs` path mentioned must exist, the JS line count and the
+   `@JavascriptInterface` count in the architecture diagram must equal what the code computes (one
+   regex per language, covering full-width and half-width brackets), the table of contents must
+   match the level-2 headings one-for-one, the CI table must list every workflow under
+   `.github/workflows/`, and every script under `assets/` must appear in CI's `node --check` list.
+   A check that only lives in code never makes it onto the page.
+2. **Workflow supply chain**: every Action is pinned to a full 40-character commit SHA with the
+   corresponding tag in a comment (cross-checked with `git ls-remote --tags`); top-level
+   `permissions:` and `timeout-minutes` are mandatory; `pull_request_target` is banned; checkout
+   steps must set `persist-credentials: false`.
+3. **Binaries and keystores**: no `.apk` / `.zip` / `.pyc` / `.keystore` tracked (the Gradle wrapper
+   JAR and `libpty.so` are the two exceptions with sources in-tree); the wrapper JAR matches the
+   official distribution SHA-256 and pins Gradle 9.5.0.
+4. **Trust boundary**: the tool-confirmation extension is mounted on both the TUI and RPC launch
+   paths in `PiService` and is not gated by the `extensions` toggle.
+5. **Single source of version truth**: no hard-coded `Pi x.y.z` anywhere under `assets/`; the runtime
+   version may only come from `bridge.appInfo()`.
+6. **Bridge contract reverse extraction**: every `bridge.*` method called from the page must exist
+   as a `@JavascriptInterface` method on the Java side.
+7. **Paths never go into CSS selectors**: `querySelector('[x="' + variable + '"]')` fails the gate —
+   a backslash in the path produces a broken selector that either matches nothing or throws
+   `SyntaxError`.
 
-Checks 8–10 have been negative-tested (injecting a probe makes the gate fail), so they are not
-checks that only ever print "OK". CI (`.github/workflows/ci.yml`) runs the same gates on every push
-and pull request, plus `gcc -fsyntax-only` over the JNI source.
+Groups 5, 6 and 7 have been negative-tested: injecting a probe makes the gate fail and point at the
+line, so they are not checks that only ever print "OK".
+
+### Two more gates
+
+- **`tools/check-anti-tamper.mjs`** — 23 protected files frozen in two groups: `gate` (gate scripts,
+  workflows, `CODEOWNERS`, `AGENTS.md`, `SECURITY.md`, permission extensions) and `core`
+  (`PiService`, `RuntimeInstaller`, `pty.c`, sub-agent and memory extensions). A hash manifest alone
+  is not enough — editing the file *and* the manifest together is self-consistent — so in PR context
+  it also runs `git diff --name-only base...HEAD`: any protected path in the diff requires the
+  `allow-gate-edit` / `allow-core-edit` label.
+- **`tools/verify-pr-governance.mjs`** — Conventional Commits title, substantive body (≥60 chars
+  after stripping placeholders), blast radius under 120 files / 12000 lines, not more than 25
+  commits behind base, no keys or paste-site links, and a `versionCode` change must update
+  `SECURITY.md` / `AGENTS.md` / `CHANGELOG.md`.
+
+### CI
+
+Five workflows under `.github/workflows/`, each with its own trigger:
+
+| Workflow | Trigger | What it covers |
+| --- | --- | --- |
+| `ci.yml` | push / PR to `main` | Whether the code is right: syntax for 9 scripts, the two unit tests, five gate self-tests, `gcc -fsyntax-only`, actionlint, the governance gate, the anti-tamper gate; plus an `android-build` job that really runs `assembleRelease` (JDK 21 + `platforms;android-37.0` + `build-tools;37.0.0`) |
+| `codeql.yml` | push / PR to `main`, plus weekly | CodeQL scan (javascript-typescript / java-kotlin / python / actions, `build-mode: none`) |
+| `pr-governance.yml` | PR events (open, edit, sync, reopen, label, ready) | Whether the PR should land (title, body, blast radius, freshness, outbound leaks) |
+| `release.yml` | when a Release is published | Verifies the tag's commit is an ancestor of `origin/main` and that the release body carries the SHA-256 and current `versionName` |
+| `scorecard.yml` | push to `main`, weekly, branch-protection changes | OpenSSF Scorecard, results on the Security tab |
+
+The cloud `android-build` job has no `usr.zip` (131 MB, distributed via Releases) and no keystore
+(gitignored), so its artifact is **unsigned and runtime-free** — a compile check, not an installable
+build. Publishable packages are still built locally.
 
 ---
 

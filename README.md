@@ -217,7 +217,7 @@ Pi Desktop 反过来——运行时、文件、会话、密钥全部在设备本
 ```
 pi-app/src/main
 ├─ java/dev/pidesktop/
-│  ├─ MainActivity.java      全屏 WebView + AndroidBridge（约 140 个 @JavascriptInterface 方法）
+│  ├─ MainActivity.java      全屏 WebView + AndroidBridge（141 个 @JavascriptInterface 方法）
 │  ├─ PiService.java         前台服务，最多 5 个独立 RPC 会话槽 + PTY
 │  ├─ MediaServer.java       回环 HTTP，按 Range 提供工作区媒体
 │  ├─ RuntimeInstaller.java  assets/usr.zip → files/usr（STAMP 门控）
@@ -231,7 +231,7 @@ pi-app/src/main
 │  └─ Pty.java               JNI 声明
 ├─ jni/pty.c                 forkpty + execve + TIOCSWINSZ + SIGWINCH
 └─ assets/
-   ├─ index.html app.js app.css      聊天界面（约 11.8k 行 JS / 6.0k 行 CSS）
+   ├─ index.html app.js app.css      聊天界面（约 12.0k 行 JS / 6.0k 行 CSS）
    ├─ miuix-settings.js/.css          设置页
    ├─ extras.js glass-editor.js accent-wheel.js
    ├─ pi-permission.js                工具确认扩展（Pi 侧）
@@ -299,27 +299,79 @@ keytool -genkeypair -keystore pi-app/keystore/debug.keystore -alias androiddebug
 ## 验证
 
 ```sh
-node --check pi-app/src/main/assets/app.js     # 以及另外 8 个前端脚本
-node tools/verify-permission-unit.mjs          # 12 例
-node tools/verify-subagent-unit.mjs            # 8 例
-node tools/verify-governance.mjs               # 静态治理门禁
+# 语法：与 CI 同一份清单（8 个界面脚本 + 权限扩展）
+for f in app extras miuix-settings glass-editor accent-wheel pi-permission pi-subagent pi-memory; do
+  node --check "pi-app/src/main/assets/$f.js"
+done
+node --check permission-extension.js
+
+# 门禁
+node tools/verify-permission-unit.mjs     # 12 例
+node tools/verify-subagent-unit.mjs       # 8 例
+node tools/verify-governance.mjs          # 静态治理门禁
+node tools/check-anti-tamper.mjs          # 防篡改 / 核心冻结
+node tools/verify-pr-governance.mjs       # PR 生命周期（需 PR 上下文，本地跳过远端部分）
+
+# 门禁自测：证明上面五个在失效时真的会红，而不是永远打印 OK
+node tools/verify-governance.test.mjs
+node tools/check-anti-tamper.test.mjs
+node tools/verify-pr-governance.test.mjs
+node tools/verify-permission-unit.test.mjs
+node tools/verify-subagent-unit.test.mjs
 ```
 
-`tools/verify-governance.mjs` 检查：
+### `tools/verify-governance.mjs` 检查的 7 组
 
-1. 必需的治理 / 安全文件齐全；
-2. `versionCode` 单调递增、`versionName` 不落后于基线；
-3. `SECURITY.md` 与 `AGENTS.md` 的版本基线与 `build.gradle.kts` 逐字一致；
-4. `permission-extension.js` 与 `assets/pi-permission.js` 逐字节一致；
-5. GitHub Actions 全部按 40 位 Commit SHA 锁定，workflow 有顶层 `permissions:` 与 `timeout-minutes`；
-6. 仓库不跟踪二进制与密钥库；Gradle wrapper JAR 的 SHA-256 与官方发行版一致；
-7. 工具确认扩展在 `PiService` 的 TUI 与 RPC 两条路径上都挂载，且不受 `extensions` 开关控制；
-8. **版本来源唯一性**：`assets/` 里不允许写死 `Pi x.y.z`；
-9. **桥接契约反向抽取**：页面调用的每个 `bridge.*` 方法，Java 侧必须有 `@JavascriptInterface`。
+1. **治理文件与版本一致**：必需文件齐全；`versionCode` 单调递增、`versionName` 不落后于基线；
+   `SECURITY.md` / `AGENTS.md` 的版本基线与 `build.gradle.kts` 逐字一致；当前版本在
+   `CHANGELOG.md` 里有自己的段落且 `versionCode` 相同；`permission-extension.js` 与
+   `assets/pi-permission.js` 逐字节一致；两个函数级单测存在并被 CI 调用；**每个门禁都必须
+   有 `.test.mjs` 自测，且 `ci.yml` 必须真的跑它**。
+   **文档漂移**也归这一组，逐条机械对齐两份 README：每道门禁都要在验证章节出现、引用的
+   `tools/*.mjs` 必须真实存在、架构图里的 JS 行数与 `@JavascriptInterface` 数量必须和代码
+   算出来的相等（中英文两种写法各配一条正则，全角半角括号都覆盖）、目录必须与二级标题
+   一一对应、CI 表必须列全 `.github/workflows/` 下每一条工作流、`assets/` 里每个脚本都必须
+   出现在 CI 的 `node --check` 清单里。写进文档才算数，写在代码里的检查不会自己跑到纸上。
+2. **workflow 供应链**：Action 全部锁 40 位 Commit SHA，且注释了对应 tag（用
+   `git ls-remote --tags` 反查核对）；顶层 `permissions:` 与 `timeout-minutes` 必须声明；
+   禁止 `pull_request_target`；checkout step 必须 `persist-credentials: false`。
+3. **二进制与密钥库**：仓库不跟踪 `.apk` / `.zip` / `.pyc` / `.keystore` 等（Gradle wrapper JAR
+   与 `libpty.so` 是两个带源码的例外）；wrapper JAR 的 SHA-256 与官方发行版一致，且锁定
+   Gradle 9.5.0。
+4. **信任边界**：工具确认扩展在 `PiService` 的 TUI 与 RPC 两条拉起路径上都挂载，且不受
+   `extensions` 开关控制。
+5. **版本来源唯一性**：`assets/` 里不允许写死 `Pi x.y.z`，运行时版本只能来自 `bridge.appInfo()`。
+6. **桥接契约反向抽取**：页面调用的每个 `bridge.*` 方法，Java 侧必须有 `@JavascriptInterface`。
+7. **路径不拼进 CSS 选择器**：`querySelector('[x="' + 变量 + '"]')` 这类写法直接红——
+   路径里的反斜杠会拼出坏选择器，轻则查不到、重则抛 `SyntaxError`。
 
-第 8、9 条都做过负向验证（注入探针后门禁如期变红），不是只会打印「通过」的空检查。
-CI（`.github/workflows/ci.yml`）在每次 push / PR 上跑同样的门禁，外加 `gcc -fsyntax-only`
-检查 JNI 源码。
+第 5、6、7 条都做过负向验证：注入探针后门禁如期变红并指出行号，不是只会打印「通过」的空检查。
+
+### 另外两道门禁
+
+- **`tools/check-anti-tamper.mjs`** —— 23 个受保护文件分两组冻结：`gate`（门禁脚本、workflows、
+  `CODEOWNERS`、`AGENTS.md`、`SECURITY.md`、权限扩展）与 `core`（`PiService`、
+  `RuntimeInstaller`、`pty.c`、子代理与记忆扩展）。只比哈希不够——改文件再改清单就自洽了，
+  所以在 PR 上下文里同时跑 `git diff --name-only base...HEAD`：受保护路径出现在 diff 里就
+  必须带 `allow-gate-edit` / `allow-core-edit` 标签。
+- **`tools/verify-pr-governance.mjs`** —— PR 标题符合 Conventional Commits、正文有实质内容
+  （剔除占位符后 ≥60 字）、爆炸半径不超过 120 文件 / 12000 行、不落后 base 超过 25 个提交、
+  不含密钥与粘贴站链接、改 `versionCode` 必须同步 `SECURITY.md` / `AGENTS.md` / `CHANGELOG.md`。
+
+### CI
+
+`.github/workflows/` 下五条工作流，触发条件各不相同：
+
+| 工作流 | 何时跑 | 管什么 |
+| --- | --- | --- |
+| `ci.yml` | push / PR 到 `main` | 代码对不对：9 个脚本语法、两个单测、五个门禁自测、`gcc -fsyntax-only`、actionlint、治理门禁、防篡改门禁；外加一个 `android-build` 作业真跑 `assembleRelease`（JDK 21 + `platforms;android-37.0` + `build-tools;37.0.0`） |
+| `codeql.yml` | push / PR 到 `main`，外加每周一 | CodeQL 扫描（javascript-typescript / java-kotlin / python / actions 四种语言，`build-mode: none`） |
+| `pr-governance.yml` | PR 事件（开、改、同步、重开、打标签、转正式） | 这个 PR 该不该进（标题、正文、半径、新鲜度、外发） |
+| `release.yml` | 发布 Release 时 | 校验 tag 的提交是 `origin/main` 的祖先、Release 说明含 SHA-256 与当前 `versionName` |
+| `scorecard.yml` | push 到 `main`、每周一、分支保护规则变更 | OpenSSF Scorecard 打分，结果进 Security 页 |
+
+云端 `android-build` 不含 `usr.zip`（131 MB 走 Release 分发），keystore 也不进仓库，所以产物
+是**未签名、不含运行时**的编译验证包，不能直接安装；可发布的安装包仍须本地构建。
 
 ---
 

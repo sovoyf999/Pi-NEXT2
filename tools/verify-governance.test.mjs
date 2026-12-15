@@ -67,7 +67,20 @@ function makeRepo() {
       + "      - run: node tools/check-anti-tamper.test.mjs\n"
       + "      - run: node tools/verify-pr-governance.test.mjs\n"
       + "      - run: node tools/verify-permission-unit.test.mjs\n"
-      + "      - run: node tools/verify-subagent-unit.test.mjs\n",
+      + "      - run: node tools/verify-subagent-unit.test.mjs\n"
+      // 新增脚本必须进语法清单，否则没人检查；主门禁机械比对这两处。
+      + "      - run: node --check pi-app/src/main/assets/app.js\n"
+      + "      - run: node --check pi-app/src/main/assets/pi-permission.js\n",
+    // 两份 README 都在主门禁的漂移检查范围内：漏一份等于那份没人管。
+    // CI 表必须覆盖 workflows 目录下的每一条。
+    "README.md": "架构：约 0.0k 行 JS（1 个 @JavascriptInterface 方法）\n"
+      + "门禁：`tools/verify-permission-unit.mjs` `tools/verify-subagent-unit.mjs`\n"
+      + "`tools/check-anti-tamper.mjs` `tools/verify-pr-governance.mjs` `tools/verify-governance.mjs`\n"
+      + "工作流：`ci.yml` `codeql.yml` `scorecard.yml`\n",
+    "README.en.md": "Architecture: ~0.0k lines JS (1 @JavascriptInterface methods)\n"
+      + "Gates: `tools/verify-permission-unit.mjs` `tools/verify-subagent-unit.mjs`\n"
+      + "`tools/check-anti-tamper.mjs` `tools/verify-pr-governance.mjs` `tools/verify-governance.mjs`\n"
+      + "Workflows: `ci.yml` `codeql.yml` `scorecard.yml`\n",
     ".github/workflows/codeql.yml": "permissions:\n  contents: read\njobs:\n  a:\n    timeout-minutes: 5\n    steps:\n      - run: echo hi\n",
     ".github/workflows/scorecard.yml": "permissions:\n  contents: read\njobs:\n  a:\n    timeout-minutes: 5\n    steps:\n      - run: echo hi\n",
     "pi-app/src/main/assets/app.js": "var x = bridge.doSomething();\n",
@@ -211,6 +224,61 @@ execFileSync("git", ["add", "-f", "tools/__pycache__/x.cpython-314.pyc"], { cwd:
 execFileSync("git", ["commit", "-q", "-m", "pyc"], { cwd: d, env: GITENV });
 r = run(d);
 chk("tracked_pyc_fails", r.code !== 0 && /\.pyc/.test(r.out), r.out.slice(0, 300));
+
+// ---- 17. README 漏写某个门禁（文档漂移的典型形态）----
+d = repo();
+edit(d, "README.md", "架构：约 0.0k 行 JS（1 个 @JavascriptInterface 方法）\n门禁：`tools/verify-permission-unit.mjs`\n");
+r = run(d);
+chk("readme_missing_gate_fails", r.code !== 0 && /README\.md: 验证章节没提到门禁/.test(r.out), r.out.slice(0, 300));
+
+// ---- 18. README 引用了不存在的脚本 ----
+d = repo();
+edit(d, "README.en.md", "Architecture: ~0.0k lines JS (1 @JavascriptInterface methods)\n"
+  + "Gates: `tools/verify-permission-unit.mjs` `tools/verify-subagent-unit.mjs`\n"
+  + "`tools/check-anti-tamper.mjs` `tools/verify-pr-governance.mjs` `tools/verify-governance.mjs`\n"
+  + "`tools/ghost.mjs`\n");
+r = run(d);
+chk("readme_ghost_tool_fails", r.code !== 0 && /引用了不存在的 tools\/ghost\.mjs/.test(r.out), r.out.slice(0, 300));
+
+// ---- 19. 中文 README 的行数写错（英文正则抓不到的那份）----
+d = repo();
+edit(d, "README.md", "架构：约 9.9k 行 JS（1 个 @JavascriptInterface 方法）\n"
+  + "`tools/verify-permission-unit.mjs` `tools/verify-subagent-unit.mjs`\n"
+  + "`tools/check-anti-tamper.mjs` `tools/verify-pr-governance.mjs` `tools/verify-governance.mjs`\n");
+r = run(d);
+chk("readme_zh_linecount_fails", r.code !== 0 && /README\.md: 声称 9\.9k 行 JS/.test(r.out), r.out.slice(0, 300));
+
+// ---- 20. 桥接方法数写错 ----
+d = repo();
+edit(d, "README.en.md", "Architecture: ~0.0k lines JS (999 @JavascriptInterface methods)\n"
+  + "`tools/verify-permission-unit.mjs` `tools/verify-subagent-unit.mjs`\n"
+  + "`tools/check-anti-tamper.mjs` `tools/verify-pr-governance.mjs` `tools/verify-governance.mjs`\n");
+r = run(d);
+chk("readme_bridge_count_fails", r.code !== 0 && /声称 999 个 @JavascriptInterface/.test(r.out), r.out.slice(0, 300));
+
+// ---- 21. 改了标题却没同步目录 ----
+d = repo();
+edit(d, "README.md", "- [架构](#架构)\n\n## 架构设计\n\n约 0.0k 行 JS（1 个 @JavascriptInterface 方法）\n"
+  + "`tools/verify-permission-unit.mjs` `tools/verify-subagent-unit.mjs`\n"
+  + "`tools/check-anti-tamper.mjs` `tools/verify-pr-governance.mjs` `tools/verify-governance.mjs`\n"
+  + "`ci.yml` `codeql.yml` `scorecard.yml`\n");
+r = run(d);
+chk("toc_drift_fails", r.code !== 0 && /目录与二级标题不一致/.test(r.out), r.out.slice(0, 300));
+
+// ---- 22. 新增工作流没写进 README 的 CI 表 ----
+d = repo();
+edit(d, ".github/workflows/extra.yml",
+  "permissions:\n  contents: read\njobs:\n  a:\n    timeout-minutes: 5\n    steps:\n      - run: echo hi\n");
+r = run(d);
+chk("readme_missing_workflow_fails", r.code !== 0 && /CI 表里没有 extra\.yml/.test(r.out), r.out.slice(0, 300));
+
+// ---- 23. assets 新增脚本没加进 CI 的语法检查 ----
+d = repo();
+edit(d, "pi-app/src/main/assets/extra.js", "var y = 1;\n");
+execFileSync("git", ["add", "-A"], { cwd: d, env: GITENV });
+execFileSync("git", ["commit", "-q", "-m", "add"], { cwd: d, env: GITENV });
+r = run(d);
+chk("unchecked_asset_fails", r.code !== 0 && /没有对 assets\/extra\.js 做 node --check/.test(r.out), r.out.slice(0, 300));
 
 for (const x of cleanup) fs.rmSync(x, { recursive: true, force: true });
 

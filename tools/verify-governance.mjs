@@ -133,6 +133,85 @@ for (const g of GATES) {
   must(ci.includes(`${g}.test.mjs`), `ci.yml 未运行 ${test}`);
 }
 
+// 文档漂移：README 是给外面看的那份，最容易和代码走散——加了门禁不写进去、
+// 删了脚本还留在清单里、改了行数不改说明。这几条机械对齐，别再靠人记得。
+{
+  for (const doc of ["README.md", "README.en.md"]) {
+    const body = read(doc);
+    if (!body) continue;
+    for (const g of GATES) {
+      must(body.includes(`tools/${g}.mjs`), `${doc}: 验证章节没提到门禁 tools/${g}.mjs（文档漂移）`);
+    }
+    // README 里引用的每个 tools/ 路径都必须真实存在
+    for (const m of body.matchAll(/tools\/[A-Za-z0-9._-]+\.(?:mjs|py)/g)) {
+      must(fs.existsSync(path.join(root, m[0])), `${doc}: 引用了不存在的 ${m[0]}`);
+    }
+    // 架构图里的行数/方法数一旦写成具体数字就要对得上，否则干脆别写。
+    // 中英文两份写法不同（"约 12.0k 行 JS" vs "~12.0k lines JS"，括号也分全角半角），
+    // 每条都给两个模式，漏掉一种就等于那份文档根本没被检查。
+    const claim = (...pats) => {
+      for (const p of pats) {
+        const m = body.match(p);
+        if (m) return m[1];
+      }
+      return null;
+    };
+    const thousands = (file) => {
+      const n = read(file).split("\n").length;
+      return (Math.round(n / 100) / 10).toFixed(1);
+    };
+    const jsLines = thousands("pi-app/src/main/assets/app.js");
+    const claimedJs = claim(/~([\d.]+)k lines JS/, /约\s*([\d.]+)k\s*行\s*JS/);
+    must(claimedJs !== null, `${doc}: 架构图没写 JS 行数（无法机械校验，等于放弃这条漂移检查）`);
+    if (claimedJs !== null) {
+      must(claimedJs === jsLines, `${doc}: 声称 ${claimedJs}k 行 JS，实际 ${jsLines}k`);
+    }
+    const cssLines = thousands("pi-app/src/main/assets/app.css");
+    const claimedCss = claim(/~([\d.]+)k lines CSS/, /([\d.]+)k\s*行\s*CSS/);
+    if (claimedCss !== null) {
+      must(claimedCss === cssLines, `${doc}: 声称 ${claimedCss}k 行 CSS，实际 ${cssLines}k`);
+    }
+    const bridged = String((read("pi-app/src/main/java/dev/pidesktop/MainActivity.java")
+      .match(/@JavascriptInterface/g) || []).length);
+    const claimedIf = claim(/\((\d+) @JavascriptInterface methods\)/, /（(\d+) 个 @JavascriptInterface 方法）/);
+    must(claimedIf !== null, `${doc}: 架构图没写 @JavascriptInterface 数量`);
+    if (claimedIf !== null) {
+      must(claimedIf === bridged, `${doc}: 声称 ${claimedIf} 个 @JavascriptInterface，实际 ${bridged}`);
+    }
+  }
+  // README 的 CI 表必须覆盖目录下每一条工作流。新增一条却忘了写，读者就会以为
+  // 只有表里那些在跑——漏掉的往往正是新加的那道检查。
+  for (const doc of ["README.md", "README.en.md"]) {
+    const body = read(doc);
+    if (!body) continue;
+    const listed = new Set([...body.matchAll(/`([a-z0-9-]+\.yml)`/g)].map((m) => m[1]));
+    for (const wf of fs.readdirSync(path.join(root, ".github/workflows"))) {
+      if (!wf.endsWith(".yml") && !wf.endsWith(".yaml")) continue;
+      must(listed.has(wf), `${doc}: CI 表里没有 ${wf}（新增工作流没写进文档）`);
+    }
+  }
+  // 手写目录最容易在改标题后走散：锚点还在，点进去却找不到那一节。
+  // 目录条目（排除「目录」自身）必须与二级标题一一对应、顺序一致。
+  for (const doc of ["README.md", "README.en.md"]) {
+    const body = read(doc);
+    if (!body) continue;
+    const toc = [...body.matchAll(/^- \[([^\]]+)\]\(#[^)]+\)$/gm)].map((m) => m[1]);
+    if (!toc.length) continue;
+    const heads = [...body.matchAll(/^## (.+)$/gm)].map((m) => m[1])
+      .filter((h) => !/^(目录|Contents)$/.test(h));
+    const drift = toc.length !== heads.length
+      || toc.some((t, i) => t !== heads[i]);
+    must(!drift, `${doc}: 目录与二级标题不一致（目录 ${toc.length} 项 / 标题 ${heads.length} 个；`
+      + `改标题后请同步锚点）`);
+  }
+  // CI 的语法清单与 assets 里的脚本必须对得上：新增脚本没加进 CI 就是没人检查。
+  const syntaxList = [...ci.matchAll(/node --check pi-app\/src\/main\/assets\/([A-Za-z0-9._-]+)\.js/g)].map((m) => m[1]);
+  const shipped = fs.readdirSync(path.join(root, "pi-app/src/main/assets"))
+    .filter((f) => f.endsWith(".js") && f !== "xterm.js" && f !== "marked.js" && f !== "purify.js" && f !== "addon-fit.js")
+    .map((f) => f.slice(0, -3));
+  for (const s of shipped) must(syntaxList.includes(s), `ci.yml 没有对 assets/${s}.js 做 node --check`);
+}
+
 // 2. workflow 供应链卫生
 const wfDir = path.join(root, ".github/workflows");
 // 一个仓库只拉一次 tag 列表，避免逐条 ls-remote 把 CI 拖慢。
