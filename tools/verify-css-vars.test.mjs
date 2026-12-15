@@ -1,5 +1,5 @@
 // CSS 快照门禁的自测：改坏一个变量必须变红。
-import { execFileSync, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";

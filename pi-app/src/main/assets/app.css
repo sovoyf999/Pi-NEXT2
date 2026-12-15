@@ -831,6 +831,13 @@ body.dark .mi-pill { background: #2c2c2e; color: #0a84ff; }
 .mi-pill.danger { color: #ff3b30; }
 .mi-actions-row { justify-content: flex-end; gap: 10px; }
 .mi-dot { width: 28px; height: 28px; }
+/* 强调色这一行塞了 6 个色点 + 轮盘按钮，窄屏上会把左侧标题挤成竖排单字。
+   让操作区可以换行，并给标题一个保底宽度。 */
+.mi-row .mi-acts { flex-wrap: wrap; justify-content: flex-end; row-gap: 6px; max-width: 60%; }
+.mi-row .mi-row-main { min-width: 5.5em; }
+.mi-row .mi-row-main b { white-space: nowrap; }
+.mi-dot { flex: 0 0 auto; }
+.mi-pill { flex: 0 0 auto; white-space: nowrap; }
 .mi-foot { padding: 24px 0 0; color: #8e8e93; font-size: 12px; }
 @media (prefers-color-scheme: dark) {}
 /* Liquid-glass fallback (adapted from xiaojiaenen/liquid-glass, MIT) */
@@ -1562,9 +1569,13 @@ body.dark .fork-item { background: rgba(36,37,42,.68); border-color: rgba(255,25
 /* 底栏：模型已在顶栏显示，这里让思考强度完整露出 */
 #modelName { display: none !important; }
 #statusLine { gap: 8px; }
-#statusText { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#ctxUsage { margin-inline-start: 0; }
+/* 状态文字是这一行里唯一会说人话的东西，不能让它先被挤没：
+   给一个保底宽度，且只在真的放不下时才省略。 */
+#statusText { flex: 0 1 auto; min-width: 7.5em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* chip 在窄屏上允许换到第二行，而不是把状态文字压成「等待模型响…」。 */
+#statusLine { flex-wrap: wrap; row-gap: 4px; }
 .think-chip, .access-chip { flex: 0 0 auto; white-space: nowrap; }
+#ctxUsage { margin-inline-start: 0; }
 
 /* 消息操作：圆形图标按钮，收藏是真正的书签图标 */
 .msg-actions { display: flex; align-items: center; gap: 8px; margin-top: 8px; opacity: 1; }
@@ -4850,7 +4861,13 @@ body.native-shell .hint {
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
 }
-#composer #statusLine { overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+#composer #statusLine {
+  flex-wrap: wrap;
+  row-gap: 4px;
+  overflow-x: hidden;
+  overflow-y: visible;
+  scrollbar-width: none;
+}
 #composer #statusLine::-webkit-scrollbar { display: none; }
 
 /* long-press session menu */

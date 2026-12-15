@@ -15,6 +15,58 @@
 
 ---
 
+## 1.4.5 — versionCode 98
+
+主题是**补上缺失的静态检查**与**修一批界面缺陷**。1.4.4 建了三道前端门禁，但它们只检查
+「页面能不能跑起来」；类型错误、未定义变量、死代码仍然没人管。这一版补上这两类，
+并修了设置页、收藏页、项目页里肉眼可见的问题。
+
+### 新增：Lint 门禁（ESLint 四条基础规则 + tsc --checkJs）
+
+- **ESLint**：只开 `no-undef`、`no-unused-vars`、`eqeqeq` 三条阻断规则，`no-var` 记
+  warning。app.js 有一万多行、零 lint 历史，一次开全量 recommended 会刷出几千条告警，
+  团队只会选择无视；这四条是「几乎一定是 bug」的。
+- **tsc --checkJs**：`tools/ts/tsconfig.checkjs.json` 对浏览器侧 JS 做类型推断检查，
+  配合 1.4.4 的 `bridge.d.ts` 与新增的 `assets-globals.d.ts`（声明 `window.pi*` 回调、
+  DOM 元素上挂的自定义字段、第三方库全局）。刻意排除三类文件：`pi-memory` /
+  `pi-subagent` / `pi-permission`（Pi 的 Node 扩展，用 `node:fs`/`process`）、
+  `miuix-settings`（Vue 打包产物）、xterm/marked/purify（vendored 第三方库）。
+- 新增 `tools/verify-lint.mjs` 门禁与 8 项自测（含 no-undef / no-unused-vars / checkJs
+  三个负例，证明会红）。门禁总数 8 → 9，自测 8 → 9。
+
+### 修复：lint 查出的真问题
+
+`tsc --checkJs` 首次运行报 560 个错误，逐类收口后清零。其中真实缺陷：
+- `app.js` 里 `el.playsInline = true` 对 `audio` 元素也执行——该属性只在 `video` 上存在。
+- `parseFloat(pct)` 收到 number 时行为不确定，改为 `parseFloat(String(pct))`。
+- `textContent` 被赋 `string | number`，统一显式 `String(...)`。
+- `assets-globals.d.ts` 暴露的两处签名不一致（`piCloseGlassEditor` 返回 void 却被当布尔用、
+  `piSetContext` 实际接受两个参数）。
+- ESLint 查出 19 处死代码：8 个从未被调用的函数（`createSlot`、`nearBottom`、
+  `openToolResult`、`rpcRaw`、`lgMakeCanvas`、`closeMcpAll`、`keyboardOpen`、
+  `composerCovered`、`watchComposerRect`、`defaultModelId`、`fireContextCompaction`）、
+  若干赋值后从不读取的变量，以及 tools 脚本里 4 个未使用的 import。
+
+### 修复：等待模型响应时看不清在干什么
+
+状态行原来只说「等待模型响应…」，且被同一行的三个 chip 挤成「等待模型响…」。
+现在显示已等待秒数，超过 10 秒提示可以点停止；状态行允许 chip 换行，状态文字有保底宽度。
+思考卡片的折叠标题在思考进行中会显示当前阶段而不是干巴巴的「思考」。
+
+### 修复：收藏页与项目页的底栏消失
+
+`nativeModalOpen()` 把 `bookmarkSheet` 和 `projectSheet` 列进了「有浮层就隐藏底栏」的
+名单，但 `showSheetLayer()` 里又特意放行了它们——两处逻辑矛盾，结果点进收藏或项目页
+底栏就被隐藏，回不到别的 tab。把这两个 id 从 modal 名单里移除，与 `showSheetLayer`
+的判断保持一致。
+
+### 修复：设置页强调色一行文字被压成竖排
+
+「强调色」这一行塞了 6 个色点 + 轮盘按钮，窄屏上把左侧标题挤成竖排单字。操作区改为
+可换行、限制最大宽度 60%，标题给 5.5em 保底宽度。
+
+---
+
 ## 1.4.4 — versionCode 97
 
 主题是**重构与前端保护网**。这一版不新增功能，行为与 1.4.3 一致；改动集中在

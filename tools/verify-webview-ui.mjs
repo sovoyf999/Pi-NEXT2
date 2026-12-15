@@ -14,7 +14,7 @@
 //     在 harness 里跑通、在真机上炸——正好骗过我们最关心的迁移方向。
 //  2. 断言「渲染出 N 个元素」而不只是「没报错」。只断言没报错的话，脚本静默
 //     提前 return 也能过。
-import { execFileSync, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
