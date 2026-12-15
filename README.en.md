@@ -255,14 +255,15 @@ and the bundled Node / Pi runtime must execute as the app UID from `files/usr`. 
 ```
 pi-app/src/main
 ├─ java/dev/pidesktop/
-│  ├─ MainActivity.java      full-screen WebView + AndroidBridge (141 @JavascriptInterface methods)
+│  ├─ MainActivity.java      full-screen WebView + AndroidBridge
+│  ├─ WebBridge.java         bridge contract (140 @JavascriptInterface methods), delegating to MainActivity
 │  ├─ PiService.java         foreground service, up to 5 RPC session slots + PTY
-│  ├─ MediaServer.java       loopback HTTP serving workspace media over Range
-│  ├─ RuntimeInstaller.java  assets/usr.zip → files/usr (STAMP-gated)
-│  ├─ OAuthActivity.java     Pi account login
-│  ├─ PiCli.java             pi CLI wrapper
-│  ├─ ScheduleReceiver.java  scheduled prompts (AlarmManager)
-│  ├─ BootReceiver.java      restores schedules after reboot
+│  ├─ MediaServer.kt       loopback HTTP serving workspace media over Range
+│  ├─ RuntimeInstaller.kt  assets/usr.zip → files/usr (STAMP-gated)
+│  ├─ OAuthActivity.kt     Pi account login
+│  ├─ PiCli.kt             pi CLI wrapper
+│  ├─ ScheduleReceiver.kt  scheduled prompts (AlarmManager)
+│  ├─ BootReceiver.kt      restores schedules after reboot
 │  ├─ NativeDock.kt          native liquid-glass dock (Compose)
 │  ├─ ComposerGlass.kt       native glass composer
 │  ├─ DockStyle.kt           dock styling
@@ -353,13 +354,19 @@ node tools/verify-subagent-unit.mjs       # 8 cases
 node tools/verify-governance.mjs          # static governance gate
 node tools/check-anti-tamper.mjs          # anti-tamper / core freeze
 node tools/verify-pr-governance.mjs       # PR lifecycle (remote parts skipped without PR context)
+node tools/verify-webview-ui.mjs          # actually runs the page: headless chromium + fake bridge
+node tools/verify-css-vars.mjs           # CSS computed-style snapshot against theme/layout drift
+node tools/verify-protocol.mjs           # TS protocol bundle: IIFE / no eval / no import-export
 
-# Gate self-tests: prove the five above actually fail when they should
+# Gate self-tests: prove the eight above actually fail when they should
 node tools/verify-governance.test.mjs
 node tools/check-anti-tamper.test.mjs
 node tools/verify-pr-governance.test.mjs
 node tools/verify-permission-unit.test.mjs
 node tools/verify-subagent-unit.test.mjs
+node tools/verify-webview-ui.test.mjs
+node tools/verify-css-vars.test.mjs
+node tools/verify-protocol.test.mjs
 ```
 
 ### What `tools/verify-governance.mjs` checks (7 groups)
@@ -409,6 +416,29 @@ line, so they are not checks that only ever print "OK".
   after stripping placeholders), blast radius under 120 files / 12000 lines, not more than 25
   commits behind base, no keys or paste-site links, and a `versionCode` change must update
   `SECURITY.md` / `AGENTS.md` / `CHANGELOG.md`.
+- **`tools/verify-webview-ui.mjs`** — the five gates above are all static text checks; none of them
+  ever executes `app.js`. This one copies `assets/` to a temp dir, **generates** a fake bridge from
+  the `@JavascriptInterface` methods in `WebBridge.java` (add a Java method and it follows
+  automatically — nothing hand-written), injects a probe, and runs the page in headless chromium.
+  It asserts: no uncaught errors, no script blocked by CORS, the 6 required elements exist, the 7
+  Java-side callbacks exist, and the bridge was actually called. Takes about 2 seconds.
+  Two deliberate choices: it does **not** pass `--allow-file-access-from-files` (Android WebView
+  defaults `setAllowFileAccessFromFileURLs` to false, so that flag would let ES modules pass here
+  and fail on device — exactly the migration direction we most need to catch), and it asserts that
+  things rendered, not merely that nothing threw (a script that silently returns early would
+  otherwise pass). Prints SKIP and exits 0 where chromium is not installed.
+- **`tools/verify-css-vars.mjs`** — app.css defines 106 global custom properties, and the same
+  property gets overwritten later by `body.light`, `body.dark`, `#dock` and friends. Text checks
+  cannot tell which value actually wins. This gate runs the page in headless chromium, samples
+  `getComputedStyle` on key elements in both light and dark themes, and diffs against
+  `tools/css-vars-baseline.json`. Any CSS restructuring, `:root` merge, or token change must keep
+  the snapshot stable, so a theme cannot silently change color while all syntax checks pass.
+  Prints SKIP and exits 0 where chromium is not installed.
+- **`tools/verify-protocol.mjs`** — the TS protocol layer (`tools/ts/`) is bundled by esbuild into a
+  single IIFE, `pi-protocol.js`. This gate statically checks the bundle: no `import`/`export` (blocked
+  by CORS under file://), no `eval`/`new Function` (CSP has no unsafe-eval), and it really attaches
+  `window.piProtocol`. CI also runs strict `tsc`, rebuilds and diffs against the committed bundle
+  (editing TS without rebuilding turns it red), and runs 17 reducer/framing unit tests.
 
 ### CI
 

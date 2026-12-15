@@ -40,12 +40,38 @@ jobs:
           node --check pi-app/src/main/assets/pi-permission.js
           node --check pi-app/src/main/assets/pi-subagent.js
           node --check pi-app/src/main/assets/pi-memory.js
+          node --check pi-app/src/main/assets/pi-protocol.js
           node --check permission-extension.js
 
       - name: Unit gates (pure Node)
         run: |
           node tools/verify-permission-unit.mjs
           node tools/verify-subagent-unit.mjs
+
+      - name: WebView UI gate (headless chromium)
+        # 前五道门禁全是静态文本检查，没有一条会真正执行 app.js。这一道跑真页面：
+        # 从 @JavascriptInterface 生成假 bridge，注入探针，断言页面渲染出来且没报错。
+        # runner 上有 chromium（ubuntu-latest 预装 google-chrome）；没有时门禁自己 SKIP。
+        run: node tools/verify-webview-ui.mjs
+
+      - name: CSS computed-style gate
+        # app.css 里的变量被 body.light / body.dark / #dock 反复覆盖，
+        # 结构重排可能改了层叠顺序却通过语法检查。真浏览器算一遍 stylesheet。
+        run: node tools/verify-css-vars.mjs
+
+      - name: Protocol bundle gate
+        run: node tools/verify-protocol.mjs
+
+      - name: TS protocol layer (typecheck + bundle freshness + unit tests)
+        # 协议层用 TS 写、esbuild 打成单 IIFE。这里做三件事：
+        # 1) tsc 严格类型检查；2) 重新打包并与提交的 pi-protocol.js 比对——
+        # 改了 TS 忘了重新打包就红；3) 跑 17 项归约/分帧单测。
+        run: |
+          npm ci
+          node_modules/.bin/tsc -p tools/ts/tsconfig.json
+          node tools/build-protocol.mjs
+          git diff --exit-code -- pi-app/src/main/assets/pi-protocol.js
+          node tools/verify-protocol.test.mjs
 
       - name: Gate self-tests (门禁自测)
         # 门禁脚本自己也要有测试：一个悄悄失效的门禁比没有门禁更危险。
@@ -55,6 +81,9 @@ jobs:
           node tools/verify-governance.test.mjs
           node tools/check-anti-tamper.test.mjs
           node tools/verify-pr-governance.test.mjs
+          node tools/verify-webview-ui.test.mjs
+          node tools/verify-css-vars.test.mjs
+          node tools/verify-protocol.test.mjs
 
       - name: JNI C syntax check
         run: |

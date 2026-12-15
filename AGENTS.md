@@ -9,7 +9,7 @@
 | `permission-extension.js` | Pi `tool_call` 权限确认扩展的唯一源码，运行时以 `usr/share/pi/pi-permission.js` 挂载 | 禁止弱化默认确认行为；必须保留超时拒绝语义；改动后同步更新 `usr.zip` 里的副本 |
 | `pi-app/src/main/java/dev/pidesktop/PiService.java` | 前台服务、Pi RPC / PTY 进程拉起、环境变量注入 | 工具确认扩展应无条件挂载，不能随第三方 `extensions` 开关消失；后台任务不得静默关闭全部工具确认 |
 | `pi-app/src/main/java/dev/pidesktop/MainActivity.java` | WebView、`AndroidBridge`、文件/会话/密钥桥接 | 所有文件与会话路径操作（含 `renameSession`、`readFile`/`saveFile`）必须用 `getCanonicalPath()` 校验目录前缀；不得泄露密钥到日志 |
-| `pi-app/src/main/java/dev/pidesktop/RuntimeInstaller.java` | 首次启动解压 `assets/usr.zip` | 解压每个 ZipEntry 前必须做路径边界校验以防 Zip Slip |
+| `pi-app/src/main/java/dev/pidesktop/RuntimeInstaller.kt` | 首次启动解压 `assets/usr.zip` | 解压每个 ZipEntry 前必须做路径边界校验以防 Zip Slip |
 | `pi-app/src/main/jni/pty.c` | `forkpty` / `execve` / `SIGWINCH` 原生层 | `forkpty` 子进程中仅调用 async-signal-safe 函数；任何改动必须通过 `clang -fsyntax-only -Wall -Wextra`，并重新生成 `jniLibs/arm64-v8a/libpty.so` |
 | `pi-app/src/main/assets/app.js`, `index.html` | WebView 聊天与终端前端 | 渲染模型输出必须经过 `DOMPurify.sanitize(...)`；禁止引入 `eval` / 未转义 `innerHTML` 拼接不可信文本 |
 | `pi-app/src/main/assets/pi-subagent.js` | 主 Agent 的 `subagent` 工具：并行拉起最多 3 个 Pi RPC 子进程 | 子进程以 `PI_APPROVE_TOOLS=0` 运行，主 Agent 的那一次 `subagent` 确认即覆盖整批；不得让子进程继承 UI 确认或递归加载本扩展 |
@@ -34,11 +34,17 @@ node tools/verify-subagent-unit.mjs
 node tools/verify-governance.mjs
 node tools/check-anti-tamper.mjs
 node tools/verify-pr-governance.mjs
+node tools/verify-webview-ui.mjs
+node tools/verify-css-vars.mjs
+node tools/verify-protocol.mjs
 node tools/verify-governance.test.mjs
 node tools/check-anti-tamper.test.mjs
 node tools/verify-pr-governance.test.mjs
 node tools/verify-permission-unit.test.mjs
 node tools/verify-subagent-unit.test.mjs
+node tools/verify-webview-ui.test.mjs
+node tools/verify-css-vars.test.mjs
+node tools/verify-protocol.test.mjs
 gcc -fsyntax-only -Wall -Wextra \
   -I"$JAVA_HOME/include" -I"$JAVA_HOME/include/linux" pi-app/src/main/jni/pty.c
 ```
@@ -71,7 +77,7 @@ unzip -p PiDesktop-*.apk assets/usr.zip > pi-app/src/main/assets/usr.zip
    > **防篡改门禁**：`tools/verify-governance.mjs` 与被测代码同树，光靠分支保护挡不住
    > 「顺手把门禁改松」。`tools/check-anti-tamper.mjs` 因此把门禁脚本、工作流、`CODEOWNERS`、
    > 本文件与 `SECURITY.md`、以及权限扩展的两份副本按 SHA-256 冻结；改动它们需要维护者加
-   > `allow-gate-edit` 标签。信任边界实现（`PiService.java`、`RuntimeInstaller.java`、
+   > `allow-gate-edit` 标签。信任边界实现（`PiService.java`、`RuntimeInstaller.kt`、
    > `pty.c`、`pi-subagent.js`、`pi-memory.js`）同样冻结，需要 `allow-core-edit`。
    > 两道校验：哈希比对 + 相对 base 的 git diff（只改哈希挡不住「同时改文件和清单」）。
    > 冻结基线在 `tools/frozen-manifest.json`，用 `node tools/check-anti-tamper.mjs --write` 更新

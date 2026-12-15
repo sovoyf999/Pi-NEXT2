@@ -217,14 +217,15 @@ Pi Desktop 反过来——运行时、文件、会话、密钥全部在设备本
 ```
 pi-app/src/main
 ├─ java/dev/pidesktop/
-│  ├─ MainActivity.java      全屏 WebView + AndroidBridge（141 个 @JavascriptInterface 方法）
+│  ├─ MainActivity.java      全屏 WebView + AndroidBridge
+│  ├─ WebBridge.java         桥接契约（140 个 @JavascriptInterface 方法），逐个委托给 MainActivity
 │  ├─ PiService.java         前台服务，最多 5 个独立 RPC 会话槽 + PTY
-│  ├─ MediaServer.java       回环 HTTP，按 Range 提供工作区媒体
-│  ├─ RuntimeInstaller.java  assets/usr.zip → files/usr（STAMP 门控）
-│  ├─ OAuthActivity.java     Pi 账号登录
-│  ├─ PiCli.java             pi 命令行包装
-│  ├─ ScheduleReceiver.java  定时任务（AlarmManager）
-│  ├─ BootReceiver.java      开机恢复定时
+│  ├─ MediaServer.kt       回环 HTTP，按 Range 提供工作区媒体
+│  ├─ RuntimeInstaller.kt  assets/usr.zip → files/usr（STAMP 门控）
+│  ├─ OAuthActivity.kt     Pi 账号登录
+│  ├─ PiCli.kt             pi 命令行包装
+│  ├─ ScheduleReceiver.kt  定时任务（AlarmManager）
+│  ├─ BootReceiver.kt      开机恢复定时
 │  ├─ NativeDock.kt          原生液态玻璃底栏（Compose）
 │  ├─ ComposerGlass.kt       原生玻璃输入框
 │  ├─ DockStyle.kt           底栏样式
@@ -311,13 +312,19 @@ node tools/verify-subagent-unit.mjs       # 8 例
 node tools/verify-governance.mjs          # 静态治理门禁
 node tools/check-anti-tamper.mjs          # 防篡改 / 核心冻结
 node tools/verify-pr-governance.mjs       # PR 生命周期（需 PR 上下文，本地跳过远端部分）
+node tools/verify-webview-ui.mjs          # 真跑页面：headless chromium + 假 bridge
+node tools/verify-css-vars.mjs           # CSS 计算样式快照：主题/变量重排回归
+node tools/verify-protocol.mjs           # TS 协议层 bundle：IIFE / 无 eval / 无 import-export
 
-# 门禁自测：证明上面五个在失效时真的会红，而不是永远打印 OK
+# 门禁自测：证明上面八个在失效时真的会红，而不是永远打印 OK
 node tools/verify-governance.test.mjs
 node tools/check-anti-tamper.test.mjs
 node tools/verify-pr-governance.test.mjs
 node tools/verify-permission-unit.test.mjs
 node tools/verify-subagent-unit.test.mjs
+node tools/verify-webview-ui.test.mjs
+node tools/verify-css-vars.test.mjs
+node tools/verify-protocol.test.mjs
 ```
 
 ### `tools/verify-governance.mjs` 检查的 7 组
@@ -357,6 +364,25 @@ node tools/verify-subagent-unit.test.mjs
 - **`tools/verify-pr-governance.mjs`** —— PR 标题符合 Conventional Commits、正文有实质内容
   （剔除占位符后 ≥60 字）、爆炸半径不超过 120 文件 / 12000 行、不落后 base 超过 25 个提交、
   不含密钥与粘贴站链接、改 `versionCode` 必须同步 `SECURITY.md` / `AGENTS.md` / `CHANGELOG.md`。
+- **`tools/verify-webview-ui.mjs`** —— 前五道门禁全是静态文本检查，没有一条会真正执行
+  `app.js`。这一道把 `assets/` 复制到临时目录，从 `WebBridge.java` 的
+  `@JavascriptInterface` **自动生成**假 bridge（Java 加方法这里自动跟上，不手写），注入探针，
+  再用 headless chromium 跑页面，断言：没有未捕获错误、没有脚本被 CORS 挡、6 个必需元素在、
+  7 个 Java 侧回调在、bridge 真的被调用过。约 2 秒。
+  两个刻意的选择：**不开** `--allow-file-access-from-files`（Android WebView 的
+  `setAllowFileAccessFromFileURLs` 默认 false，开了这个 flag 会让 ES module 在本地跑通、
+  在真机上炸，正好骗过 TS 迁移最危险的那个方向）；断言「渲染出了东西」而不只是「没报错」
+  （只断言没报错的话，脚本静默提前 return 也能过）。本机没装 chromium 时打印 SKIP 并返回 0。
+- **`tools/verify-css-vars.mjs`** —— app.css 里有 106 个全局变量，且同一个变量会在
+  `body.light` / `body.dark` / `#dock` 等处反复覆盖；光看文本无法知道最终生效值。这一道
+  用 headless chromium 真跑页面，在 light/dark 两套主题下采样关键元素的 `getComputedStyle`，
+  与 `tools/css-vars-baseline.json` 逐项比对。改 CSS 结构、合并 `:root`、调变量都必须先让
+  快照一致，防止「语法过了但主题悄悄换了色」。本机没装 chromium 时打印 SKIP 并返回 0。
+- **`tools/verify-protocol.mjs`** —— TS 协议层（`tools/ts/`）用 esbuild 打成单文件 IIFE
+  `pi-protocol.js`。这道门禁静态检查 bundle：不含 `import`/`export`（file:// 下会被 CORS 挡）、
+  不含 `eval`/`new Function`（CSP 无 unsafe-eval）、确实挂载 `window.piProtocol`。CI 里还会
+  `tsc` 严格类型检查、重新打包并与提交的 bundle 比对（改了 TS 忘了重新打包就红）、跑 17 项
+  归约/分帧单测。
 
 ### CI
 

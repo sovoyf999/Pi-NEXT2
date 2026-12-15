@@ -129,6 +129,133 @@ README 是给外面看的那份，最容易和代码走散。本版把「改代�
 - 日志落盘再判退出码——写成 `if run_build | tee log` 取到的是 `tee` 的状态，
   无论 gradle 成功与否都判成功。
 
+### 新增：前端行为回归网（WebView UI 门禁）
+
+之前六道门禁全是静态文本检查：行数对不对、`bridge` 名对得上、不写死版本号、
+不把变量拼进 CSS 选择器——**没有一条会真正执行 `app.js`**。11954 行的前端改一行，
+CI 只验 `node --check` 的语法，页面白屏、点了没反应都照样绿。
+
+`tools/verify-webview-ui.mjs` 把 `assets/` 复制到临时目录，从 `MainActivity.java` 的
+`@JavascriptInterface` **自动生成**假 bridge（140 个方法，Java 加方法这里自动跟上，
+不手写），注入探针，再用 headless chromium 跑页面，断言：没有未捕获错误、没有脚本被
+CORS 挡掉、6 个必需元素在、7 个 Java 侧回调在、`bridge` 真的被调用过。约 2 秒。
+
+两个刻意的选择：
+
+- **不开** `--allow-file-access-from-files`。Android WebView 的
+  `setAllowFileAccessFromFileURLs` 默认 `false`，开了这个 flag 会让 ES module 在本地
+  跑通、在真机上炸——正好骗过 TS 迁移最危险的那个方向。改成 `type="module"` 时这条
+  门禁会直接报 CORS 根因。
+- 断言「渲染出了东西」而不只是「没报错」。只断言没报错的话，脚本静默提前 `return`
+  也能过。
+
+配套 `tools/verify-webview-ui.test.mjs`（14 条断言）在临时假仓库里逐个注入回归并断言
+门禁变红：boot 抛错、删必需元素、删 Java 侧回调、改成 ES module、新增的「裸调 bridge
+方法」静态检查、注释里提到方法名不误报。自测本身也验证过——把门禁的
+`if (problems.length)` 改成 `if (false)` 后自测立刻失败。
+
+### 修复：三个被门禁查出来的前端缺陷
+
+新门禁上线即暴露出三处 `node --check` 和六道静态门禁都发现不了的真 bug：
+
+- **用量 CSV 导出报 `copyText is not defined`**：`shareText()` 抛异常时的兜底分支调用了
+  全仓从未定义的裸 `copyText()`，而桥上真实存在的是 `bridge.copyText()`。改为优先
+  `bridge.shareText()`（分享面板），失败再退 `bridge.copyText()`，两者都没有才提示不可用。
+- **`openPreview()` 里 `var note` 重复声明且类型冲突**：同一函数里「文件过大」分支的
+  `note` 是 `div`，新增富文本预览工具的 `note` 是 `span`，后者改名 `richNote`。（此前
+  误判为 9406 与 9471，实际是 9451 与 9471，都在 `openPreview()` 里。）
+- **提示词模板 / 技能的 slash item 缺 `run` 字段**：`chooseSlash()` 用 `if (item.run)` 判断，
+  缺字段时不会把命令填进输入框；显式补 `run: null`，让 TypeScript 推断出 `run` 可选。
+
+`tsc --checkJs` 的错误数从 76 降到 73，这三个类别的错误全部消失。为了避免第一个 bug
+再犯，门禁新增「裸调用 bridge 方法」静态检查：从 `@JavascriptInterface` 抽方法名，
+找出既不在本地定义、又没带 `bridge.` 前缀的调用，注释行不算。全仓命中 `copyText` 一处，
+另一个候选 `listSessions` 只在注释里，零误报。
+
+### 迁移：PiCli 与 RuntimeInstaller 改为 Kotlin
+
+`PiCli`（一次性 `pi` 子命令、MCP 列表/登录的长活进程）与 `RuntimeInstaller`
+（首启解压 `usr.zip`，STAMP 门控）迁到 Kotlin，类名与 `PiCli.run` / `PiCli.Sink` /
+`PiCli.Job`、`RuntimeInstaller.install` 的 Java 调用形态保持不变（companion + `@JvmStatic`）。
+
+`RuntimeInstaller` 的安全边界逐条保留：拒绝绝对路径、`..` 分量与盘符，normalize 后仍须
+落在 base 下（同时覆盖反斜杠分隔符），每个条目校验 CRC。它是 `core` 冻结组成员，
+冻结清单与自测 fixture 一并改为 `.kt`。
+
+迁移中踩到 Kotlin 的坑：块注释支持嵌套，文档注释里写 `lib/*.so` 会打开一个未闭合的
+嵌套注释，编译报 `Unclosed comment`；改成不含 `/*` 的写法。
+
+### 新增：TS 协议层（bridge.d.ts + protocol + rpc-client + message-reducer）
+
+前端开始向 TypeScript 迁移，第一步只做**协议层**，不动 11954 行的 app.js：
+
+- `tools/gen-bridge-dts.mjs` 从 `WebBridge.java` 自动生成 `tools/ts/bridge.d.ts`（140 个方法
+  的 TS 签名），Java 改签名重跑即可，不手写。
+- `tools/ts/protocol.ts` 按运行时包里的正典（`docs/rpc.md`、`docs/json.md`、
+  `docs/message-types.md`）定义内容块、Usage、消息、会话事件、RPC 响应/命令类型，
+  以及 JSONL 分帧（只按 LF 切，U+2028/U+2029 不是边界）。
+- `rpc-client.ts` 做请求关联与事件分发；`message-reducer.ts` 把流式事件折成当前助手消息
+  （delta 追加、`*_end` 权威覆盖、`message_end` 整条替换、`agent_settled` 才算完）。
+- esbuild 打成单文件 IIFE `pi-protocol.js`（4.6 KB），**不用 ES module**——index.html 从
+  `file:///android_asset` 加载，WebView 的 `setAllowFileAccessFromFileURLs` 默认 false，
+  module 会被 CORS 挡；IIFE 也不含 eval/new Function，与现有 CSP 兼容。
+- 新增 `verify-protocol` 门禁（bundle 必须 IIFE、无 eval、无 import/export、挂载
+  `window.piProtocol`）与 17 项单测；CI 里 `tsc` 严格检查 + 重新打包 diff（防忘打包）。
+- 仓库建 `package.json`（esbuild + typescript），锁文件提交、`node_modules/` 进 gitignore。
+
+接着把协议层接到 app.js 的 RPC 边界：`encodeCommand` 是命令 JSON 的唯一出路口，
+`decodeRecord` 是 Java 侧.base64 记录的唯一入路口（坏记录返回 null，由调用方提示），
+删除了原来的裸 `JSON.stringify`/`JSON.parse` 兜底——协议层是构建产物，缺失属于构建错误，
+不该静默走另一套实现。`verify-protocol` 门禁加静态断言防止这两处回退，单测补到 22 项。
+
+### 重构：桥接契约抽成顶层 WebBridge
+
+`MainActivity` 里的 `Bridge` 内部类有 4419 行、140 个 `@JavascriptInterface` 方法，
+大量直接访问宿主字段与方法。直接搬实现要改近 200 处宿主调用，风险高。这一轮先抽**契约**：
+新增顶层 `WebBridge.java`，140 个方法签名与 `Bridge` 一一对应，方法体委托给宿主内部类；
+`addJavascriptInterface` 改为注册 `new WebBridge(new Bridge())`。行为零变更，但 JS↔Java
+契约从此有了单一文件来源，后续可以把实现逐个搬过来。
+
+`verify-governance` 与 `verify-webview-ui` 的契约来源同步改为 `WebBridge` 优先、
+`MainActivity` 兜底；`WebBridge.java` 纳入防篡改 gate 冻结组。README 里的桥接方法数
+从 141 改为 140（旧数把一条注释里的 `@JavascriptInterface` 也算进去了）。
+
+随后把 140 个方法**实现**整体从 `Bridge` 搬进 `WebBridge`：`MainActivity` 里的
+`Bridge` 内部类删除，`WebBridge` 持有 `private final MainActivity host`，注册点改为
+`new WebBridge(this)`。宿主字段/方法加 `host.` 前缀，`MainActivity.this` 改 `host`，
+Activity 继承方法（`getFilesDir`/`runOnUiThread` 等）显式限定；被 Bridge 用到的 41 处
+宿主 `private` 成员改包可见，对外 API 面零扩散。迁移用编译器驱动脚本迭代限定，
+修掉三处脚本误伤（局部变量 `d`、局部 `String host` 遮蔽、正则字符串里 `\d` 被误改）。
+`gen-bridge-dts.mjs` 重新生成的 `bridge.d.ts` 与旧版逐字节一致，JS 可见契约零漂移。
+
+### 迁移：四个小型 Android 类改为 Kotlin
+
+按「先小后大、混编可回滚」的顺序，把 `BootReceiver`、`ScheduleReceiver`、
+`OAuthActivity`、`MediaServer` 从 Java 迁到 Kotlin；类名与 AndroidManifest 组件名不变，
+Java 侧 `MediaServer.mimeOf()` 与 `ScheduleReceiver.rescheduleAll()` 的调用点原样保留
+（Kotlin companion 加 `@JvmStatic`），不需要同时改 `MainActivity`。
+
+配套的治理门禁不再被文件后缀绑死：`verify-governance.mjs` 与 `verify-webview-ui.mjs`
+都先找 `.kt`、再退 `.java`，自测里把 `MainActivity.java` 换成 `.kt` 后门禁依然通过。
+
+### 新增：CSS 计算样式快照门禁
+
+`app.css` 有 5997 行、767 个 `!important`，同一个变量会被 `body.light`、`body.dark`、
+`#dock` 等规则反复覆盖——`--accent` 最初是暖橙 `#d97757`，最终生效的是蓝色 `#4c8dff`；
+`--bg` 在三个不同块里被改成浅色。仅靠文本检查无法知道最终生效值，把 5 个 `:root`
+合并到文件头很容易改变层叠顺序，让主题悄悄变色。
+
+`tools/verify-css-vars.mjs` 用 headless chromium 真跑页面，在 dark / light 两套主题下
+采样 `html` / `body` / `#dock` 等元素的 `getComputedStyle`，与
+`tools/css-vars-baseline.json` 逐项比对。同时采样根初始值（`html`）与主题覆盖值（`body`），
+改任何一处都会红；配套 4 项自测覆盖「改 body 变量」「改 :root 变量」「恢复后通过」。
+没有 chromium 时打印 SKIP 并返回 0。
+
+本次 CSS 整理：5 处 `:root` 合并为 3 处，typography / glass / motion / safe-area 分组，
+删掉两处纯重复的 `:root, body.light, body.dark` 与 `:root, body`（easing）。保留的
+`:root, body`（duration tokens）与 `:root { --accent-text }` 必须留在原处——它们的
+`body` 选择器参与层叠，移到头部会改变生效值。
+
 ### 修复：防篡改门禁对「清单没跟上」报警
 
 `main` 上曾出现 PR 全绿、合进去却变红：改了受保护文件却没重跑
