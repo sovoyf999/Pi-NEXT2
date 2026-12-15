@@ -429,8 +429,11 @@ build. Publishable packages are still built locally.
 Dependencies are fetched live from Google / Maven Central / the Plugin Portal, and a single network
 hiccup can redden the whole run (observed once: the Kotlin plugin reported "not found" while that
 version returned 200 from the repository). `assembleRelease` is idempotent, so a failure is retried
-once; only a retry that still fails with dependency-resolution signatures is reported as a network
-problem — compile errors are reported as compile errors.
+once, and the retry must pass `--refresh-dependencies`: Gradle caches the "module does not exist"
+verdict too, so without a refresh the second attempt returns the same error in 7 seconds while a
+real network build takes 2m30s — that is not a retry. Only a retry that still fails with
+dependency-resolution signatures is reported as a network problem; compile errors are reported as
+compile errors.
 
 ---
 
