@@ -319,6 +319,42 @@ if (piSvc) {
   must(false, "缺少 pi-app/src/main/java/dev/pidesktop/PiService.java");
 }
 
+// 5. 版本来源唯一性（负向断言）：UI 里不允许写死 Pi 运行时版本。
+//    运行时版本只能来自 bridge.appInfo() 读内置 usr 的 package.json，否则 Pi 一升级
+//    界面就开始说谎（1.4.0 那次就是这么来的：设置页写死 “Pi 1.9.1”）。
+const assetDir = "pi-app/src/main/assets";
+for (const f of fs.readdirSync(path.join(root, assetDir))) {
+  if (!/\.(js|html|css)$/.test(f)) continue;
+  // miuix-settings.js 是打包好的第三方 UI 库，压缩成一行，单独按字面量检查。
+  const body = read(`${assetDir}/${f}`);
+  if (!body) continue;
+  const hits = body.match(/Pi\s*1\.\d+\.\d+/g);
+  must(!hits, `${assetDir}/${f}: 写死了 Pi 运行时版本 ${hits ? hits.join("、") : ""}，应从 bridge.appInfo() 读取`);
+}
+
+// 6. 桥接契约（从代码反向抽取）：页面 JS 里调用的每个 bridge 方法，Java 侧必须真的
+//    挂着 @JavascriptInterface。少一个就是设备上静默失效（点了没反应、不报错），
+//    比崩溃更难查——所以让它在 CI 里直接红。
+{
+  const javaSrc = read("pi-app/src/main/java/dev/pidesktop/MainActivity.java");
+  const exposed = new Set();
+  const re = /@JavascriptInterface\s*(?:@[\w.]+\s*)*public\s+[\w<>\[\].]+\s+(\w+)\s*\(/g;
+  let m;
+  while ((m = re.exec(javaSrc)) !== null) exposed.add(m[1]);
+  must(exposed.size > 0, "MainActivity.java: 没找到任何 @JavascriptInterface 方法");
+  const called = new Set();
+  for (const f of fs.readdirSync(path.join(root, assetDir))) {
+    if (!/\.js$/.test(f) || f === "miuix-settings.js") continue;
+    const body = read(`${assetDir}/${f}`);
+    const cr = /bridge\.([A-Za-z_][A-Za-z0-9_]*)\s*\(/g;
+    let c;
+    while ((c = cr.exec(body)) !== null) called.add(c[1]);
+  }
+  const missing = [...called].filter((n) => !exposed.has(n)).sort();
+  must(missing.length === 0,
+    `页面调用了 Java 侧不存在的 bridge 方法: ${missing.join("、")}（会静默失效）`);
+}
+
 if (warnings.length) {
   console.log("GOVERNANCE WARNINGS:");
   for (const w of warnings) console.log("  ~ " + w);

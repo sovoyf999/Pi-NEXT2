@@ -44,9 +44,12 @@ export function buildChildArgs(provider, model) {
 export function buildChildEnv(parentEnv) {
   const env = {
     ...parentEnv,
-    // Enforce the same gate in the child. The orchestrator auto-cancels any
-    // confirmation request, so only the read-only allow-list runs.
+    // Keep the gate ON in the child, not off. With PI_APPROVE_TOOLS=0 the
+    // permission extension returns before it inspects anything, so a child
+    // could read credentials with no prompt. With it on, PI_SUBAGENT_CHILD=1
+    // makes the extension allow only the read-only tools and refuse the rest.
     PI_APPROVE_TOOLS: "1",
+    PI_APPROVE_DENY: "0",
     PI_SUBAGENT_CHILD: "1",
     PI_SUBAGENT: "1",
   };

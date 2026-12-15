@@ -26,7 +26,11 @@ node --check pi-app/src/main/assets/miuix-settings.js
 node --check pi-app/src/main/assets/glass-editor.js
 node --check pi-app/src/main/assets/accent-wheel.js
 node --check pi-app/src/main/assets/pi-permission.js
+node --check pi-app/src/main/assets/pi-subagent.js
+node --check pi-app/src/main/assets/pi-memory.js
 node --check permission-extension.js
+node tools/verify-permission-unit.mjs
+node tools/verify-subagent-unit.mjs
 node tools/verify-governance.mjs
 gcc -fsyntax-only -Wall -Wextra \
   -I"$JAVA_HOME/include" -I"$JAVA_HOME/include/linux" pi-app/src/main/jni/pty.c
@@ -54,7 +58,7 @@ unzip -p PiDesktop-*.apk assets/usr.zip > pi-app/src/main/assets/usr.zip
    - `Block merges by new contributors`（本仓已接受过外部 bot fork 的 PR，建议开启）。
 
    注意：`tools/verify-governance.mjs` 与被测代码在同一棵树里，**任何 PR 都能改掉门禁本身**；没有 required checks + review 时，AGENTS.md 的红线只是装饰。
-2. **源码与 Release 二进制严格一致**：发布任何 GitHub Release APK 前，必须先将对应版本源码（含 `versionCode` / `versionName` 与构建脚本）合入仓库，并在 Release 说明中附带每个 APK 的 **SHA-256 校验值**。当前基线：`versionCode 81 / versionName 1.1.9`。
+2. **源码与 Release 二进制严格一致**：发布任何 GitHub Release APK 前，必须先将对应版本源码（含 `versionCode` / `versionName` 与构建脚本）合入仓库，并在 Release 说明中附带每个 APK 的 **SHA-256 校验值**。当前基线：`versionCode 94 / versionName 1.4.1`。
 3. **禁止向 Git 提交构建产物与敏感文件**：严禁提交 `.apk`、`.aab`、`.dex`、`.keystore`、`.jks`、`usr.zip` 或任何 API Key / Token。
    仅有两个带源码的例外：`gradle/wrapper/gradle-wrapper.jar`（Gradle 官方 wrapper）与
    `pi-app/src/main/jniLibs/arm64-v8a/libpty.so`（由同目录 `jni/pty.c` 编译，8 KB）。
@@ -97,5 +101,5 @@ node tools/verify-subagent-unit.mjs     # 8 个注册/参数/环境用例
 
 - [ ] 把运行时打包脚本（Termux 依赖收集、RPATH 重定位、`usr.zip` 生成）整理进 `tools/`；生成过程目前仍依赖设备侧工具链。
 - [ ] 为 `searchSessions` 增加异步/分页，避免大历史同步扫描时前端卡顿。
-- [ ] 把扩展 npm 包与 MCP 的加载状态做成可诊断列表（当前只列 settings.json 的 packages）。
+- [x] ~~把扩展 npm 包与 MCP 的加载状态做成可诊断列表~~：1.3.0 起 `pi mcp list --json` 给出逐服务器状态/工具数/报错，应用内 MCP 面板展示并可看 `mcp.log`。
 - [ ] 评估把 `targetSdk` 28 迁移到可执行私有目录的新方案；在此之前不要改。

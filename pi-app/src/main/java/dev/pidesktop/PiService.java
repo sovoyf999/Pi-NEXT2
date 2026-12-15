@@ -708,15 +708,41 @@ public class PiService extends Service implements RuntimeInstaller.Progress {
         return m.find() ? m.group(1) : null;
     }
 
+    // Per-slot bookkeeping for the notification wording: a turn that failed or
+    // produced no text must not be announced as "已经生成回复".
+    private final boolean[] turnHasText = new boolean[MAX_SLOTS];
+    private final boolean[] turnHadError = new boolean[MAX_SLOTS];
+
     private void postRpcLine(int slot, String line) {
         String type = jsonTopType(line);
         String extId = "extension_ui_request".equals(type) ? jsonTopId(line) : null;
+        if (slot >= 0 && slot < MAX_SLOTS) {
+            if ("agent_start".equals(type)) {
+                turnHasText[slot] = false;
+                turnHadError[slot] = false;
+            } else if ("text_delta".equals(type) || "message_end".equals(type)) {
+                // message_end of an assistant reply carries the final text; a
+                // text_delta is proof enough that the model answered.
+                if (line.indexOf("\"text\"") >= 0 && line.indexOf("\"text\":\"\"") < 0) turnHasText[slot] = true;
+            } else if ("auto_retry_end".equals(type)) {
+                if (line.indexOf("\"success\":false") >= 0) turnHadError[slot] = true;
+            }
+        }
         // The WebView is frozen once the app is in the background, so a reply
         // notification posted from JS never arrives. Emit exactly one native
         // notification per settled turn instead.
         if ("agent_settled".equals(type)) {
-            notifyText(line.indexOf("\"aborted\":true") >= 0 ? "Pi 已停止" : "Pi 已就绪");
-            if (!appForeground) notifyReplyDone(slot, line.indexOf("\"aborted\":true") >= 0);
+            boolean aborted = line.indexOf("\"aborted\":true") >= 0;
+            boolean hadError = slot >= 0 && slot < MAX_SLOTS && turnHadError[slot];
+            boolean hadText = slot >= 0 && slot < MAX_SLOTS && turnHasText[slot];
+            if (aborted) notifyText("Pi 已停止");
+            else if (hadError) notifyText("本轮出错");
+            else notifyText("Pi 已就绪");
+            if (!appForeground) notifyReplyDone(slot, aborted, hadText && !hadError);
+            if (slot >= 0 && slot < MAX_SLOTS) {
+                turnHasText[slot] = false;
+                turnHadError[slot] = false;
+            }
         }
         // Nobody can see a confirmation when the UI is gone or a scheduled run is headless:
         // cancel it at once instead of letting the tool call sit for 120 s.
@@ -784,7 +810,7 @@ public class PiService extends Service implements RuntimeInstaller.Progress {
         }}, "pi-scheduled-stop").start();
     }
 
-    private void notifyReplyDone(int slot, boolean aborted) {
+    private void notifyReplyDone(int slot, boolean aborted, boolean produced) {
         try {
             NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
             if (nm == null) return;
@@ -803,8 +829,9 @@ public class PiService extends Service implements RuntimeInstaller.Progress {
                     ? new Notification.Builder(this, "pi_done")
                     : new Notification.Builder(this);
             b.setSmallIcon(android.R.drawable.stat_notify_chat)
-                    .setContentTitle("Pi 回复完成")
-                    .setContentText("会话 " + (slot + 1) + (aborted ? " 已停止" : " 已经生成回复"))
+                    .setContentTitle(produced ? "Pi 回复完成" : "Pi 本轮结束")
+                    .setContentText("会话 " + (slot + 1) + (aborted ? " 已停止"
+                            : (produced ? " 已经生成回复" : " 没有返回内容，请打开查看")))
                     .setAutoCancel(true)
                     .setContentIntent(pi);
             nm.notify(9000 + slot, b.build());

@@ -89,6 +89,9 @@ public class MainActivity extends ComponentActivity implements PiService.Listene
     private volatile String wantAuth;
     /** Extra parallel slots (1..3) requested while the service was not bound yet. */
     private volatile int pendingSlotMask;
+    private volatile PiCli.Job mcpListJob;
+    private volatile PiCli.Job mcpLoginJob;
+    private volatile String mcpLoginName = "";
     private ValueCallback<Uri[]> filePathCallback;
     private SpeechRecognizer recognizer;
     private android.speech.tts.TextToSpeech tts;
@@ -98,6 +101,8 @@ public class MainActivity extends ComponentActivity implements PiService.Listene
     private int ttsChunkIndex;
     private String ttsUtterBase;
     private String pendingShareText;
+    private boolean pendingShareNew;
+    private MediaServer mediaServer;
     private android.os.PowerManager.WakeLock wakeLock;
     private volatile boolean voiceWanted;
     private static final int REQ_PICK_FILE = 1001;
@@ -399,6 +404,12 @@ public class MainActivity extends ComponentActivity implements PiService.Listene
         catch (Throwable t) { d("native dock attach failed: " + t); }
         try { if (composer != null && dock != null) composer.useStyle(dock.styleState()); }
         catch (Throwable t) { d("composer style bind failed: " + t); }
+        // Media (video/audio/large images) streams from disk over loopback so the
+        // WebView never has to hold a base64 copy of the file.
+        try {
+            mediaServer = new MediaServer(new File(getFilesDir(), "home/workspace"));
+            mediaServer.start();
+        } catch (Throwable t) { d("media server start failed: " + t); }
         web.loadUrl("file:///android_asset/index.html");
 
 
@@ -526,13 +537,18 @@ public class MainActivity extends ComponentActivity implements PiService.Listene
                 }
             } catch (Throwable ignored) { }
             if (uris.isEmpty()) return;
+            // Stream every picked file straight to disk. Reading it into a byte[]
+            // first capped attachments at 20 MB and made a 1 GB video impossible;
+            // the chat now refers to the copied path and streams it over the
+            // loopback media server.
             new Thread(new Runnable() {
                 @Override public void run() {
                     StringWriter sw = new StringWriter();
                     try {
                         JsonWriter w = new JsonWriter(sw);
                         w.beginArray();
-                        long total = 0;
+                        File dir = new File(getFilesDir(), "home/workspace/.pi-attachments");
+                        if (!dir.isDirectory()) dir.mkdirs();
                         for (Uri u : uris) {
                             String name = "attachment";
                             String mime = null;
@@ -552,51 +568,36 @@ public class MainActivity extends ComponentActivity implements PiService.Listene
                                     c.close();
                                 }
                             } catch (Throwable ignored) { }
-                            if (size > 20L * 1024 * 1024 || total > 40L * 1024 * 1024) continue;
+                            String safe = name == null ? "file" : name.replaceAll("[^A-Za-z0-9._-]", "_");
+                            if (safe.length() == 0 || safe.length() > 80) safe = "file";
+                            File out = new File(dir, System.currentTimeMillis() + "-" + safe);
+                            long written = 0;
                             java.io.InputStream in = null;
-                            java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
+                            FileOutputStream fo = null;
                             try {
                                 in = getContentResolver().openInputStream(u);
                                 if (in == null) continue;
-                                byte[] buf = new byte[8192];
+                                fo = new FileOutputStream(out);
+                                byte[] buf = new byte[128 * 1024];
                                 int n;
                                 while ((n = in.read(buf)) > 0) {
-                                    bo.write(buf, 0, n);
-                                    if (bo.size() > 20 * 1024 * 1024) break;
+                                    fo.write(buf, 0, n);
+                                    written += n;
                                 }
+                                fo.flush();
+                            } catch (Throwable t) {
+                                d("attach copy failed: " + t);
                             } finally {
                                 try { if (in != null) in.close(); } catch (Throwable ignored) { }
+                                try { if (fo != null) fo.close(); } catch (Throwable ignored) { }
                             }
-                            byte[] bytes = bo.toByteArray();
-                            // Keep evaluateJavascript payloads sane: phone photos are
-                            // often 5-10 MB, which becomes a 30 MB base64 string.
-                            if (mime != null && mime.startsWith("image/") && bytes.length > 1200 * 1024) {
-                                try {
-                                    android.graphics.Bitmap bm = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.length);
-                                    if (bm != null) {
-                                        int longest = Math.max(bm.getWidth(), bm.getHeight());
-                                        float sc = longest > 1600 ? 1600f / longest : 1f;
-                                        if (sc < 1f) {
-                                            android.graphics.Bitmap small = android.graphics.Bitmap.createScaledBitmap(bm,
-                                                    Math.max(1, Math.round(bm.getWidth() * sc)),
-                                                    Math.max(1, Math.round(bm.getHeight() * sc)), true);
-                                            if (small != bm) bm.recycle();
-                                            bm = small;
-                                        }
-                                        java.io.ByteArrayOutputStream jb = new java.io.ByteArrayOutputStream();
-                                        bm.compress(android.graphics.Bitmap.CompressFormat.JPEG, 85, jb);
-                                        bm.recycle();
-                                        bytes = jb.toByteArray();
-                                        mime = "image/jpeg";
-                                    }
-                                } catch (Throwable ignored) { }
-                            }
-                            total += bytes.length;
+                            if (written <= 0) { try { out.delete(); } catch (Throwable ignored) { } continue; }
+                            if (mime == null) mime = MediaServer.mimeOf(name);
                             w.beginObject();
                             w.name("name").value(name == null ? "attachment" : name);
-                            w.name("mime").value(mime == null ? "application/octet-stream" : mime);
-                            w.name("size").value(bytes.length);
-                            w.name("data").value(Base64.encodeToString(bytes, Base64.NO_WRAP));
+                            w.name("mime").value(mime);
+                            w.name("size").value(written);
+                            w.name("path").value(out.getAbsolutePath());
                             w.endObject();
                         }
                         w.endArray();
@@ -722,8 +723,20 @@ public class MainActivity extends ComponentActivity implements PiService.Listene
     private void readShareIntent(Intent intent) {
         try {
             if (intent == null || !Intent.ACTION_SEND.equals(intent.getAction())) return;
+            // Only text the user actually chose to share: any app on the device
+            // can send ACTION_SEND, and appending its payload straight into the
+            // composer let it inject instructions into a message about to be sent.
+            String type = intent.getType();
+            if (type != null && !type.startsWith("text/")) return;
             CharSequence t = intent.getCharSequenceExtra(Intent.EXTRA_TEXT);
-            if (t != null && t.length() > 0) pendingShareText = t.toString();
+            if (t == null) return;
+            String s = t.toString().trim();
+            if (s.isEmpty()) return;
+            if (s.length() > 20000) s = s.substring(0, 20000);
+            pendingShareText = s;
+            // The user must see where it came from: it lands in a separate
+            // draft with an explicit marker, not silently appended.
+            pendingShareNew = true;
         } catch (Throwable ignored) { }
     }
 
@@ -1247,6 +1260,11 @@ public class MainActivity extends ComponentActivity implements PiService.Listene
         } else {
             w.value(String.valueOf(v));
         }
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> castMap(Object o) {
+        return (Map<String, Object>) o;
     }
 
     private static String readText(File f) throws IOException {
@@ -1959,6 +1977,179 @@ public class MainActivity extends ComponentActivity implements PiService.Listene
         }
 
         @JavascriptInterface
+        public String mediaUrl(final String rel) {
+            // Returns a loopback URL that streams the file with Range support, so
+            // <video>/<audio> can seek in a 1 GB file without loading it into JS.
+            try {
+                if (mediaServer == null) return "";
+                File f = safeWorkspaceFile(rel);
+                if (f == null || !f.isFile()) return "";
+                return mediaServer.urlFor(f);
+            } catch (Throwable t) {
+                return "";
+            }
+        }
+
+        /**
+         * Decode an image file at a bounded size and return it as base64 JPEG.
+         * The model needs the bytes inline, but a 12 MP phone photo must never
+         * travel as-is: downscale and re-encode so a 1 GB attachment still works.
+         */
+        @JavascriptInterface
+        public String prepareImage(final String rel, final int maxPx) {
+            try {
+                File f = safeWorkspaceFile(rel);
+                if (f == null || !f.isFile()) return fileError("文件不存在");
+                int max = Math.max(256, Math.min(maxPx <= 0 ? 1568 : maxPx, 2048));
+                android.graphics.BitmapFactory.Options bounds = new android.graphics.BitmapFactory.Options();
+                bounds.inJustDecodeBounds = true;
+                android.graphics.BitmapFactory.decodeFile(f.getAbsolutePath(), bounds);
+                if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return fileError("不是图片");
+                int sample = 1;
+                while (bounds.outWidth / (sample * 2) >= max && bounds.outHeight / (sample * 2) >= max) sample *= 2;
+                android.graphics.BitmapFactory.Options opts = new android.graphics.BitmapFactory.Options();
+                opts.inSampleSize = sample;
+                android.graphics.Bitmap bm = android.graphics.BitmapFactory.decodeFile(f.getAbsolutePath(), opts);
+                if (bm == null) return fileError("解码失败");
+                int longest = Math.max(bm.getWidth(), bm.getHeight());
+                if (longest > max) {
+                    float sc = (float) max / longest;
+                    android.graphics.Bitmap small = android.graphics.Bitmap.createScaledBitmap(bm,
+                            Math.max(1, Math.round(bm.getWidth() * sc)),
+                            Math.max(1, Math.round(bm.getHeight() * sc)), true);
+                    if (small != bm) bm.recycle();
+                    bm = small;
+                }
+                java.io.ByteArrayOutputStream bout = new java.io.ByteArrayOutputStream();
+                bm.compress(android.graphics.Bitmap.CompressFormat.JPEG, 86, bout);
+                int w = bm.getWidth(), h = bm.getHeight();
+                bm.recycle();
+                StringWriter sw = new StringWriter();
+                JsonWriter wj = new JsonWriter(sw);
+                wj.beginObject();
+                wj.name("ok").value(true);
+                wj.name("mime").value("image/jpeg");
+                wj.name("width").value(w);
+                wj.name("height").value(h);
+                wj.name("data").value(Base64.encodeToString(bout.toByteArray(), Base64.NO_WRAP));
+                wj.endObject(); wj.close();
+                return sw.toString();
+            } catch (Throwable t) {
+                return fileError("图片处理失败：" + t.getMessage());
+            }
+        }
+
+        @JavascriptInterface
+        public String mediaInfo(final String rel) {
+            try {
+                File f = safeWorkspaceFile(rel);
+                if (f == null || !f.isFile()) return fileError("文件不存在");
+                android.media.MediaMetadataRetriever mm = new android.media.MediaMetadataRetriever();
+                StringWriter sw = new StringWriter();
+                JsonWriter w = new JsonWriter(sw);
+                long durationMs = 0, w0 = 0, h0 = 0;
+                try {
+                    mm.setDataSource(f.getAbsolutePath());
+                    durationMs = num(mm.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION));
+                    w0 = num(mm.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH));
+                    h0 = num(mm.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT));
+                    String rot = mm.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION);
+                    if (("90".equals(rot) || "270".equals(rot)) && w0 > 0 && h0 > 0) {
+                        long tmp = w0; w0 = h0; h0 = tmp;
+                    }
+                } catch (Throwable ignored) {
+                } finally {
+                    try { mm.release(); } catch (Throwable ignored) { }
+                }
+                w.beginObject();
+                w.name("ok").value(true);
+                w.name("name").value(f.getName());
+                w.name("size").value(f.length());
+                w.name("mime").value(MediaServer.mimeOf(f.getName()));
+                w.name("durationMs").value(durationMs);
+                w.name("width").value(w0);
+                w.name("height").value(h0);
+                w.name("url").value(mediaServer == null ? "" : mediaServer.urlFor(f));
+                w.endObject(); w.close();
+                return sw.toString();
+            } catch (Throwable t) {
+                return fileError("读取媒体信息失败：" + t.getMessage());
+            }
+        }
+
+        private long num(String s) {
+            try { return s == null ? 0 : Long.parseLong(s.trim()); } catch (Throwable t) { return 0; }
+        }
+
+        /**
+         * Extract evenly spaced frames to .pi-attachments/frames and return their
+         * paths. The model cannot watch a video, so a short film is handed over
+         * as a handful of stills plus its metadata.
+         */
+        @JavascriptInterface
+        public String videoFrames(final String rel, final int count, final int maxPx) {
+            try {
+                File f = safeWorkspaceFile(rel);
+                if (f == null || !f.isFile()) return fileError("文件不存在");
+                int n = Math.max(1, Math.min(count <= 0 ? 6 : count, 12));
+                int max = Math.max(240, Math.min(maxPx <= 0 ? 1024 : maxPx, 1600));
+                File dir = new File(getFilesDir(), "home/workspace/.pi-attachments/frames");
+                if (!dir.isDirectory() && !dir.mkdirs()) return fileError("无法创建抽帧目录");
+                android.media.MediaMetadataRetriever mm = new android.media.MediaMetadataRetriever();
+                StringWriter sw = new StringWriter();
+                JsonWriter w = new JsonWriter(sw);
+                try {
+                    mm.setDataSource(f.getAbsolutePath());
+                    long durationMs = num(mm.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION));
+                    w.beginObject();
+                    w.name("ok").value(true);
+                    w.name("durationMs").value(durationMs);
+                    w.name("frames").beginArray();
+                    String base = f.getName().replaceAll("[^A-Za-z0-9._-]", "_");
+                    for (int i = 0; i < n; i++) {
+                        long atUs = durationMs <= 0 ? 0 : (durationMs * 1000L * (i * 2 + 1)) / (2L * n);
+                        android.graphics.Bitmap bm = null;
+                        if (Build.VERSION.SDK_INT >= 27) {
+                            try {
+                                bm = mm.getScaledFrameAtTime(atUs, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC, max, max);
+                            } catch (Throwable ignored) { }
+                        }
+                        if (bm == null) bm = mm.getFrameAtTime(atUs, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC);
+                        if (bm == null) continue;
+                        int longest = Math.max(bm.getWidth(), bm.getHeight());
+                        if (longest > max) {
+                            float sc = (float) max / longest;
+                            android.graphics.Bitmap small = android.graphics.Bitmap.createScaledBitmap(bm,
+                                    Math.max(1, Math.round(bm.getWidth() * sc)),
+                                    Math.max(1, Math.round(bm.getHeight() * sc)), true);
+                            if (small != bm) bm.recycle();
+                            bm = small;
+                        }
+                        File out = new File(dir, System.currentTimeMillis() + "-" + i + "-" + base + ".jpg");
+                        FileOutputStream fo = new FileOutputStream(out);
+                        try {
+                            bm.compress(android.graphics.Bitmap.CompressFormat.JPEG, 88, fo);
+                        } finally {
+                            try { fo.close(); } catch (Throwable ignored) { }
+                            bm.recycle();
+                        }
+                        w.beginObject();
+                        w.name("path").value(out.getAbsolutePath());
+                        w.name("atMs").value(atUs / 1000L);
+                        w.endObject();
+                    }
+                    w.endArray();
+                    w.endObject(); w.close();
+                    return sw.toString();
+                } finally {
+                    try { mm.release(); } catch (Throwable ignored) { }
+                }
+            } catch (Throwable t) {
+                return fileError("抽帧失败：" + t.getMessage());
+            }
+        }
+
+        @JavascriptInterface
         public String imageThumb(final String rel, final int maxPx) {
             try {
                 File f = safeWorkspaceFile(rel);
@@ -2165,11 +2356,13 @@ public class MainActivity extends ComponentActivity implements PiService.Listene
                 if (!outDir.isDirectory() && !outDir.mkdirs()) return fileError("无法创建目标目录");
                 String prefix = outDir.getCanonicalPath() + File.separator;
                 long total = 0; int files = 0;
+                boolean aborted = false;
+                final long limit = 300L * 1024 * 1024;
                 java.util.zip.ZipFile z = new java.util.zip.ZipFile(src);
                 try {
                     java.util.Enumeration<? extends java.util.zip.ZipEntry> en = z.entries();
                     int guard = 0;
-                    while (en.hasMoreElements() && guard++ < 5000) {
+                    while (!aborted && en.hasMoreElements() && guard++ < 5000) {
                         java.util.zip.ZipEntry e = en.nextElement();
                         String name = e.getName();
                         if (zipNameUnsafe(name)) continue;
@@ -2178,17 +2371,21 @@ public class MainActivity extends ComponentActivity implements PiService.Listene
                         if (e.isDirectory()) { out.mkdirs(); continue; }
                         File parent = out.getParentFile();
                         if (parent != null && !parent.isDirectory() && !parent.mkdirs()) continue;
-                        if (total > 300L * 1024 * 1024) break;
+                        // Check the budget BEFORE writing: the old code wrote first
+                        // and only then broke the inner loop, so the outer loop kept
+                        // creating entries and blew past the 300 MB cap.
+                        if (total >= limit) { aborted = true; break; }
                         java.io.InputStream in = z.getInputStream(e);
                         java.io.FileOutputStream os = new java.io.FileOutputStream(out);
                         try {
                             byte[] buf = new byte[65536]; int r;
                             while ((r = in.read(buf)) > 0) {
+                                if (total + r > limit) { aborted = true; break; }
                                 total += r;
-                                if (total > 300L * 1024 * 1024) break;
                                 os.write(buf, 0, r);
                             }
                         } finally { try { in.close(); } catch (Throwable ignored) { } try { os.close(); } catch (Throwable ignored) { } }
+                        if (aborted) { try { out.delete(); } catch (Throwable ignored) { } break; }
                         files++;
                     }
                 } finally { z.close(); }
@@ -2196,6 +2393,7 @@ public class MainActivity extends ComponentActivity implements PiService.Listene
                 JsonWriter w = new JsonWriter(sw);
                 w.beginObject(); w.name("ok").value(true);
                 w.name("dir").value(dest); w.name("files").value(files); w.name("bytes").value(total);
+                w.name("truncated").value(aborted);
                 w.endObject(); w.close();
                 return sw.toString();
             } catch (Throwable t) {
@@ -2858,6 +3056,13 @@ public class MainActivity extends ComponentActivity implements PiService.Listene
         }
 
         @JavascriptInterface
+        public boolean takeSharedIsNew() {
+            boolean n = pendingShareNew;
+            pendingShareNew = false;
+            return n;
+        }
+
+        @JavascriptInterface
         public void shareText(final String text) {
             if (text == null || text.trim().isEmpty()) return;
             runOnUiThread(new Runnable() {
@@ -3148,15 +3353,21 @@ public class MainActivity extends ComponentActivity implements PiService.Listene
         public String writePiSkill(final String id, final String content) {
             try {
                 if (id == null || !id.matches("[a-z0-9-]{1,40}")) return fileError("技能名不允许");
-                File dir = new File(getFilesDir(), "home/.pi/agent/skills/" + id);
+                File base = new File(agentDir(), "skills");
+                File dir = new File(base, id);
                 if (!dir.isDirectory() && !dir.mkdirs()) return fileError("无法创建技能目录");
+                if (!dir.getCanonicalPath().startsWith(base.getCanonicalPath() + File.separator)) return fileError("路径不合法");
                 File f = new File(dir, "SKILL.md");
-                FileOutputStream out = new FileOutputStream(f);
+                // 不覆盖链接指向的文件：先删链接，再写临时文件改名过去
+                try { if (java.nio.file.Files.isSymbolicLink(f.toPath())) f.delete(); } catch (Throwable ignored) { }
+                File tmp = new File(dir, ".SKILL.md.tmp");
+                FileOutputStream out = new FileOutputStream(tmp);
                 try {
                     out.write((content == null ? "" : content).getBytes("UTF-8"));
                 } finally {
                     out.close();
                 }
+                if (!tmp.renameTo(f)) { tmp.delete(); return fileError("保存失败"); }
                 return "{\"ok\":true}";
             } catch (Throwable t) {
                 return fileError(t.getMessage());
@@ -3657,6 +3868,531 @@ public class MainActivity extends ComponentActivity implements PiService.Listene
             }
         }
 
+        // ---------------- MCP 服务器管理 ----------------
+
+        private File agentDir() {
+            return new File(getFilesDir(), "home/.pi/agent");
+        }
+
+        private File mcpConfigFile() {
+            File dir = agentDir();
+            if (!dir.isDirectory()) dir.mkdirs();
+            return new File(dir, "mcp.json");
+        }
+
+        /**
+         * 读配置；文件存在但解析不了时抛异常，而不是当成空配置。
+         * 只读展示用 readMapFile（失败退回空），凡是「读出来改完再写回去」的路径
+         * 必须用这个：否则一份被写坏的 models.json 会被当成空文件整份覆盖，
+         * 用户已有的接口和密钥全部消失，而界面还提示保存成功。
+         */
+        private Map<String, Object> readMapFileStrict(File f) throws IOException {
+            if (!f.isFile() || f.length() == 0) return new LinkedHashMap<String, Object>();
+            JsonReader r = new JsonReader(new InputStreamReader(new FileInputStream(f), "UTF-8"));
+            try {
+                Object o = readJson(r);
+                if (!(o instanceof Map)) throw new IOException("配置格式不对（不是 JSON 对象）");
+                return castMap(o);
+            } catch (IOException e) {
+                throw e;
+            } catch (Throwable t) {
+                throw new IOException("配置文件解析失败：" + t.getMessage());
+            } finally {
+                try { r.close(); } catch (Throwable ignored) {
+                }
+            }
+        }
+
+        private Map<String, Object> readMapFile(File f) {
+            if (!f.isFile()) return new LinkedHashMap<String, Object>();
+            try {
+                JsonReader r = new JsonReader(new InputStreamReader(new FileInputStream(f), "UTF-8"));
+                try {
+                    Object o = readJson(r);
+                    if (o instanceof Map) return castMap(o);
+                } finally {
+                    r.close();
+                }
+            } catch (Throwable ignored) {
+            }
+            return new LinkedHashMap<String, Object>();
+        }
+
+        private void writeMapFile(File f, Map<String, Object> data) throws IOException {
+            File dir = f.getParentFile();
+            if (dir != null && !dir.isDirectory() && !dir.mkdirs()) throw new IOException("无法创建目录");
+            File tmp = new File(f.getAbsolutePath() + ".tmp");
+            java.io.OutputStreamWriter w = new java.io.OutputStreamWriter(new FileOutputStream(tmp), "UTF-8");
+            JsonWriter jw = new JsonWriter(w);
+            jw.setIndent("  ");
+            try {
+                writeJson(jw, data);
+            } finally {
+                jw.close();
+                w.close();
+            }
+            if (!tmp.renameTo(f)) {
+                byte[] data2 = readText(tmp).getBytes("UTF-8");
+                FileOutputStream o = new FileOutputStream(f);
+                try { o.write(data2); } finally { o.close(); }
+                tmp.delete();
+            }
+        }
+
+        /** 让 Pi 自己去连一遍所有服务器，结果（状态、工具数、报错）异步推回页面。 */
+        @JavascriptInterface
+        public boolean mcpList() {
+            PiCli.Job old = mcpListJob;
+            if (old != null) old.kill();
+            mcpListJob = PiCli.run(MainActivity.this, new File(getFilesDir(), "home"),
+                    Arrays.asList("mcp", "list", "--json"), 100000,
+                    new PiCli.Sink() {
+                        @Override public void line(String stream, String text) { }
+
+                        @Override public void done(int code, String stdout, String stderr, boolean timedOut) {
+                            String payload;
+                            if (timedOut) {
+                                payload = "{\"servers\":[],\"errors\":[{\"message\":\"检查超时，可能有服务器连不上\"}]}";
+                            } else if (stdout != null && stdout.trim().startsWith("{")) {
+                                payload = stdout.trim();
+                            } else {
+                                String msg = (stderr == null ? "" : stderr.trim());
+                                if (msg.length() > 400) msg = msg.substring(msg.length() - 400);
+                                payload = "{\"servers\":[],\"errors\":[{\"message\":" + quote(
+                                        msg.length() == 0 ? ("pi mcp list 退出码 " + code) : msg) + "}]}";
+                            }
+                            js("window.piMcpList && window.piMcpList(" + quote(payload) + ")");
+                        }
+                    });
+            return mcpListJob != null;
+        }
+
+        /** 新增或修改一个服务器：只动 mcpServers 里这一项，别的字段原样保留。 */
+        @JavascriptInterface
+        public String mcpSaveServer(final String name, final String json) {
+            try {
+                if (name == null || !name.matches("[A-Za-z0-9_-]{1,64}")) return fileError("名字只能用字母、数字、_ 和 -");
+                Map<String, Object> entry;
+                try {
+                    JsonReader r = new JsonReader(new java.io.StringReader(json == null ? "" : json));
+                    Object o = readJson(r);
+                    r.close();
+                    if (!(o instanceof Map)) return fileError("配置必须是一个 JSON 对象");
+                    entry = castMap(o);
+                } catch (Throwable t) {
+                    return fileError("JSON 格式错误");
+                }
+                File f = mcpConfigFile();
+                Map<String, Object> root = readMapFile(f);
+                Object servers = root.get("mcpServers");
+                Map<String, Object> sm = servers instanceof Map
+                        ? castMap(servers) : new LinkedHashMap<String, Object>();
+                sm.put(name, entry);
+                root.put("mcpServers", sm);
+                writeMapFile(f, root);
+                return "{\"ok\":true}";
+            } catch (Throwable t) {
+                return fileError(t.getMessage());
+            }
+        }
+
+        /** 只改某台服务器的个别字段（启停、exposure），其余保持不动。 */
+        @JavascriptInterface
+        public String mcpPatchServer(final String name, final String json) {
+            try {
+                if (name == null || !name.matches("[A-Za-z0-9_-]{1,64}")) return fileError("名字不合法");
+                Map<String, Object> patch;
+                try {
+                    JsonReader r = new JsonReader(new java.io.StringReader(json == null ? "" : json));
+                    Object o = readJson(r);
+                    r.close();
+                    if (!(o instanceof Map)) return fileError("配置必须是一个 JSON 对象");
+                    patch = castMap(o);
+                } catch (Throwable t) {
+                    return fileError("JSON 格式错误");
+                }
+                File f = mcpConfigFile();
+                Map<String, Object> root = readMapFile(f);
+                Object servers = root.get("mcpServers");
+                if (!(servers instanceof Map)) return fileError("还没有配置服务器");
+                Map<String, Object> sm = castMap(servers);
+                Object cur = sm.get(name);
+                Map<String, Object> entry = cur instanceof Map
+                        ? castMap(cur) : new LinkedHashMap<String, Object>();
+                for (Map.Entry<String, Object> e : patch.entrySet()) {
+                    if (e.getValue() == null) entry.remove(e.getKey());
+                    else entry.put(e.getKey(), e.getValue());
+                }
+                sm.put(name, entry);
+                root.put("mcpServers", sm);
+                writeMapFile(f, root);
+                return "{\"ok\":true}";
+            } catch (Throwable t) {
+                return fileError(t.getMessage());
+            }
+        }
+
+        @JavascriptInterface
+        public String mcpDeleteServer(final String name) {
+            try {
+                if (name == null || !name.matches("[A-Za-z0-9_-]{1,64}")) return fileError("名字不合法");
+                File f = mcpConfigFile();
+                Map<String, Object> root = readMapFile(f);
+                Object servers = root.get("mcpServers");
+                if (!(servers instanceof Map)) return "{\"ok\":true}";
+                Map<String, Object> sm = castMap(servers);
+                sm.remove(name);
+                root.put("mcpServers", sm);
+                writeMapFile(f, root);
+                return "{\"ok\":true}";
+            } catch (Throwable t) {
+                return fileError(t.getMessage());
+            }
+        }
+
+        /** OAuth 登录：起一个长活进程，授权地址逐行推回页面，用户粘贴回调地址后回填。 */
+        @JavascriptInterface
+        public boolean mcpLoginStart(final String name) {
+            if (name == null || !name.matches("[A-Za-z0-9_-]{1,64}")) return false;
+            PiCli.Job old = mcpLoginJob;
+            if (old != null) old.kill();
+            mcpLoginName = name;
+            final String who = name;
+            mcpLoginJob = PiCli.run(MainActivity.this, new File(getFilesDir(), "home"),
+                    Arrays.asList("mcp", "login", who), 0,
+                    new PiCli.Sink() {
+                        @Override public void line(String stream, String text) {
+                            js("window.piMcpLoginLine && window.piMcpLoginLine(" +
+                                    quote(who) + "," + quote(stream) + "," + quote(text) + ")");
+                        }
+
+                        @Override public void done(int code, String stdout, String stderr, boolean timedOut) {
+                            String msg = "";
+                            if (code != 0) {
+                                msg = stderr != null && stderr.trim().length() > 0
+                                        ? stderr.trim() : (stdout == null ? "" : stdout.trim());
+                                if (msg.length() > 600) msg = msg.substring(msg.length() - 600);
+                            }
+                            js("window.piMcpLoginDone && window.piMcpLoginDone(" +
+                                    quote(who) + "," + code + "," + quote(msg) + ")");
+                        }
+                    });
+            return mcpLoginJob != null;
+        }
+
+        @JavascriptInterface
+        public void mcpLoginInput(final String text) {
+            PiCli.Job j = mcpLoginJob;
+            if (j != null) j.write(text == null ? "" : text.trim());
+        }
+
+        @JavascriptInterface
+        public void mcpLoginCancel() {
+            PiCli.Job j = mcpLoginJob;
+            mcpLoginJob = null;
+            if (j != null) j.kill();
+        }
+
+        @JavascriptInterface
+        public String mcpLogTail(final int lines) {
+            try {
+                File f = new File(agentDir(), "mcp.log");
+                if (!f.isFile()) return "{\"ok\":true,\"text\":\"\"}";
+                int want = lines <= 0 ? 60 : Math.min(lines, 400);
+                long len = f.length();
+                int take = (int) Math.min(len, 64 * 1024);
+                byte[] buf = new byte[take];
+                java.io.RandomAccessFile raf = new java.io.RandomAccessFile(f, "r");
+                try {
+                    raf.seek(len - take);
+                    raf.readFully(buf);
+                } finally {
+                    raf.close();
+                }
+                String[] all = new String(buf, "UTF-8").split("\n");
+                int from = Math.max(0, all.length - want);
+                StringBuilder b = new StringBuilder();
+                for (int i = from; i < all.length; i++) {
+                    if (all[i].trim().length() == 0) continue;
+                    b.append(all[i]).append('\n');
+                }
+                String text = b.toString();
+                if (text.length() > 20000) text = text.substring(text.length() - 20000);
+                StringWriter sw = new StringWriter();
+                JsonWriter w = new JsonWriter(sw);
+                w.beginObject();
+                w.name("ok").value(true);
+                w.name("text").value(text);
+                w.endObject();
+                w.close();
+                return sw.toString();
+            } catch (Throwable t) {
+                return fileError(t.getMessage());
+            }
+        }
+
+        // ---------------- 技能 ----------------
+
+        /** 列出技能目录里的 SKILL.md，连 frontmatter 的 name / description 一起读出来。 */
+        @JavascriptInterface
+        public String listPiSkills() {
+            try {
+                StringWriter sw = new StringWriter();
+                JsonWriter w = new JsonWriter(sw);
+                w.beginArray();
+                File dir = new File(agentDir(), "skills");
+                File[] fs = dir.listFiles();
+                if (fs != null) {
+                    Arrays.sort(fs, new Comparator<File>() {
+                        @Override public int compare(File a, File b) { return a.getName().compareToIgnoreCase(b.getName()); }
+                    });
+                    for (File d : fs) {
+                        if (d == null || !d.isDirectory() || d.getName().startsWith(".")) continue;
+                        File md = new File(d, "SKILL.md");
+                        if (!md.isFile()) md = new File(d, "skill.md");
+                        if (!md.isFile()) continue;
+                        try {
+                            // 别让指向目录外的链接把别处文件的开头当成技能描述读出来
+                            if (!md.getCanonicalPath().startsWith(dir.getCanonicalPath() + File.separator)) continue;
+                        } catch (Throwable ignored) { continue; }
+                        String head = "";
+                        try {
+                            int take = (int) Math.min(md.length(), 4096);
+                            byte[] buf = new byte[take];
+                            FileInputStream in = new FileInputStream(md);
+                            try { in.read(buf); } finally { in.close(); }
+                            head = new String(buf, "UTF-8");
+                        } catch (Throwable ignored) { }
+                        String name = d.getName();
+                        String desc = "";
+                        boolean hidden = false;
+                        if (head.startsWith("---")) {
+                            int end = head.indexOf("\n---", 3);
+                            String fm = end > 0 ? head.substring(3, end) : head.substring(3);
+                            for (String ln : fm.split("\n")) {
+                                int c = ln.indexOf(':');
+                                if (c <= 0) continue;
+                                String k = ln.substring(0, c).trim().toLowerCase(Locale.US);
+                                String v = ln.substring(c + 1).trim();
+                                if (v.startsWith("\"") && v.endsWith("\"") && v.length() > 1) {
+                                    // 编辑器的 description 统一写成双引号并转义，这里还原
+                                    v = v.substring(1, v.length() - 1).replace("\\\"", "\"").replace("\\\\", "\\");
+                                } else if (v.startsWith("'") && v.endsWith("'") && v.length() > 1) {
+                                    v = v.substring(1, v.length() - 1).replace("''", "'");
+                                }
+                                if ("name".equals(k) && v.length() > 0) name = v;
+                                else if ("description".equals(k)) desc = v;
+                                else if ("disable-model-invocation".equals(k)) hidden = "true".equalsIgnoreCase(v);
+                            }
+                        }
+                        w.beginObject();
+                        w.name("id").value(d.getName());
+                        w.name("name").value(name);
+                        w.name("description").value(desc);
+                        w.name("hidden").value(hidden);
+                        w.name("files").value(countFiles(d));
+                        w.endObject();
+                    }
+                }
+                w.endArray();
+                w.close();
+                return sw.toString();
+            } catch (Throwable t) {
+                return "[]";
+            }
+        }
+
+        private int countFiles(File dir) {
+            int n = 0;
+            File[] fs = dir.listFiles();
+            if (fs == null) return 0;
+            for (File f : fs) {
+                if (f == null || f.getName().startsWith(".")) continue;
+                n += f.isDirectory() ? countFiles(f) : 1;
+                if (n > 500) return 500;
+            }
+            return n;
+        }
+
+        @JavascriptInterface
+        public String readPiSkill(final String id) {
+            try {
+                if (id == null || !id.matches("[a-z0-9-]{1,40}")) return fileError("技能名不合法");
+                File md = new File(new File(agentDir(), "skills/" + id), "SKILL.md");
+                if (!md.isFile()) return fileError("技能不存在");
+                if (!md.getCanonicalPath().startsWith(new File(agentDir(), "skills").getCanonicalPath() + File.separator)) {
+                    return fileError("路径不合法");
+                }
+                int take = (int) Math.min(md.length(), 256 * 1024);
+                byte[] buf = new byte[take];
+                FileInputStream in = new FileInputStream(md);
+                int off = 0;
+                try {
+                    while (off < take) {
+                        int n = in.read(buf, off, take - off);
+                        if (n <= 0) break;
+                        off += n;
+                    }
+                } finally {
+                    in.close();
+                }
+                StringWriter sw = new StringWriter();
+                JsonWriter w = new JsonWriter(sw);
+                w.beginObject();
+                w.name("ok").value(true);
+                w.name("content").value(new String(buf, 0, off, "UTF-8"));
+                w.endObject();
+                w.close();
+                return sw.toString();
+            } catch (Throwable t) {
+                return fileError(t.getMessage());
+            }
+        }
+
+        @JavascriptInterface
+        public String deletePiSkill(final String id) {
+            try {
+                if (id == null || !id.matches("[a-z0-9-]{1,40}")) return fileError("技能名不合法");
+                File dir = new File(agentDir(), "skills/" + id);
+                String base = new File(agentDir(), "skills").getCanonicalPath();
+                if (!dir.getCanonicalPath().startsWith(base + File.separator)) return fileError("路径不合法");
+                deleteSkillTree(dir);
+                return "{\"ok\":true}";
+            } catch (Throwable t) {
+                return fileError(t.getMessage());
+            }
+        }
+
+        /** 删技能目录：遇到符号链接只删链接本身，不跟着它删到工作区外面去。 */
+        private void deleteSkillTree(File f) {
+            if (f == null) return;
+            try {
+                if (java.nio.file.Files.isSymbolicLink(f.toPath())) { f.delete(); return; }
+            } catch (Throwable ignored) { }
+            if (f.isDirectory()) {
+                File[] kids = f.listFiles();
+                if (kids != null) for (File k : kids) deleteSkillTree(k);
+            }
+            f.delete();
+        }
+
+        // ---------------- 行为设置（settings.json） ----------------
+
+        private File settingsFile() {
+            File dir = agentDir();
+            if (!dir.isDirectory()) dir.mkdirs();
+            return new File(dir, "settings.json");
+        }
+
+        /** 只暴露与上下文压缩、消息投递、默认工具相关的键。 */
+        @JavascriptInterface
+        public String getAgentSettings() {
+            try {
+                Map<String, Object> root = readMapFile(settingsFile());
+                StringWriter sw = new StringWriter();
+                JsonWriter w = new JsonWriter(sw);
+                w.beginObject();
+                Object comp = root.get("compaction");
+                Map<String, Object> cm = comp instanceof Map ? castMap(comp) : new LinkedHashMap<String, Object>();
+                w.name("compactionEnabled");
+                Object en = cm.get("enabled");
+                w.value(!(en instanceof Boolean) || ((Boolean) en).booleanValue());
+                w.name("reserveTokens").value(numOf(cm.get("reserveTokens"), 16384));
+                w.name("keepRecentTokens").value(numOf(cm.get("keepRecentTokens"), 20000));
+                w.name("defaultThinkingLevel").value(strOf(root.get("defaultThinkingLevel"), ""));
+                w.name("steeringMode").value(strOf(root.get("steeringMode"), "one-at-a-time"));
+                w.name("followUpMode").value(strOf(root.get("followUpMode"), "one-at-a-time"));
+                Object dt = root.get("defaultTools");
+                w.name("defaultTools");
+                w.beginArray();
+                if (dt instanceof List) for (Object o : (List<?>) dt) w.value(String.valueOf(o));
+                w.endArray();
+                w.name("enableSkillCommands");
+                Object esc = root.get("enableSkillCommands");
+                w.value(!(esc instanceof Boolean) || ((Boolean) esc).booleanValue());
+                w.endObject();
+                w.close();
+                return sw.toString();
+            } catch (Throwable t) {
+                return "{}";
+            }
+        }
+
+        private static long numOf(Object o, long def) {
+            if (o instanceof BigDecimal) return ((BigDecimal) o).longValue();
+            if (o instanceof Number) return ((Number) o).longValue();
+            return def;
+        }
+
+        private static String strOf(Object o, String def) {
+            return o instanceof String ? (String) o : def;
+        }
+
+        /** 保存行为设置：null 表示删除该键，回到 Pi 的默认值。 */
+        @JavascriptInterface
+        public String saveAgentSettings(final String json) {
+            try {
+                Map<String, Object> patch;
+                try {
+                    JsonReader r = new JsonReader(new java.io.StringReader(json == null ? "" : json));
+                    Object o = readJson(r);
+                    r.close();
+                    if (!(o instanceof Map)) return fileError("参数格式错误");
+                    patch = castMap(o);
+                } catch (Throwable t) {
+                    return fileError("JSON 格式错误");
+                }
+                File f = settingsFile();
+                Map<String, Object> root = readMapFile(f);
+
+                Object comp = root.get("compaction");
+                Map<String, Object> cm = comp instanceof Map
+                        ? castMap(comp) : new LinkedHashMap<String, Object>();
+                if (patch.containsKey("compactionEnabled")) {
+                    Object v = patch.get("compactionEnabled");
+                    cm.put("enabled", Boolean.TRUE.equals(v));
+                }
+                if (patch.containsKey("reserveTokens")) {
+                    Object v = patch.get("reserveTokens");
+                    long n = numOf(v, -1);
+                    if (n < 0) cm.remove("reserveTokens"); else cm.put("reserveTokens", n);
+                }
+                if (patch.containsKey("keepRecentTokens")) {
+                    Object v = patch.get("keepRecentTokens");
+                    long n = numOf(v, -1);
+                    if (n < 0) cm.remove("keepRecentTokens"); else cm.put("keepRecentTokens", n);
+                }
+                if (!cm.isEmpty()) root.put("compaction", cm);
+                else root.remove("compaction");
+
+                for (String k : new String[]{"defaultThinkingLevel", "steeringMode", "followUpMode"}) {
+                    if (!patch.containsKey(k)) continue;
+                    Object v = patch.get(k);
+                    if (v == null || String.valueOf(v).length() == 0) root.remove(k);
+                    else root.put(k, String.valueOf(v));
+                }
+                if (patch.containsKey("enableSkillCommands")) {
+                    root.put("enableSkillCommands", Boolean.TRUE.equals(patch.get("enableSkillCommands")));
+                }
+                if (patch.containsKey("defaultTools")) {
+                    Object v = patch.get("defaultTools");
+                    if (v instanceof List) {
+                        java.util.ArrayList<String> list = new java.util.ArrayList<String>();
+                        for (Object o : (List<?>) v) {
+                            String s = String.valueOf(o).trim();
+                            if (s.length() > 0) list.add(s);
+                        }
+                        if (list.isEmpty()) root.remove("defaultTools");
+                        else root.put("defaultTools", list);
+                    }
+                }
+                writeMapFile(f, root);
+                return "{\"ok\":true}";
+            } catch (Throwable t) {
+                return fileError(t.getMessage());
+            }
+        }
+
         private void writeNames(JsonWriter w, File dir) throws IOException {
             w.beginArray();
             File[] fs = dir.listFiles();
@@ -3927,6 +4663,27 @@ public class MainActivity extends ComponentActivity implements PiService.Listene
                         }
                     }
                     w.endArray();
+                    Object ah = p.get("authHeader");
+                    if (ah instanceof Boolean) w.name("authHeader").value(((Boolean) ah).booleanValue());
+                    boolean anyImg = false;
+                    w.name("modelList").beginArray();
+                    if (models instanceof java.util.List) {
+                        for (Object mo2 : (java.util.List<?>) models) {
+                            if (!(mo2 instanceof Map)) continue;
+                            Map<?, ?> mm = (Map<?, ?>) mo2;
+                            Object mid2 = mm.get("id");
+                            if (mid2 == null) continue;
+                            w.beginObject();
+                            w.name("id").value(String.valueOf(mid2));
+                            Object cw2 = mm.get("contextWindow");
+                            if (cw2 instanceof Number) w.name("contextWindow").value(((Number) cw2).longValue());
+                            w.endObject();
+                            Object inp = mm.get("input");
+                            if (inp instanceof java.util.List && ((java.util.List<?>) inp).contains("image")) anyImg = true;
+                        }
+                    }
+                    w.endArray();
+                    w.name("supportsImages").value(anyImg);
                     Object cw = p.get("contextWindow");
                     if (cw instanceof Number) w.name("contextWindow").value(((Number) cw).longValue());
                     else {
@@ -3947,7 +4704,10 @@ public class MainActivity extends ComponentActivity implements PiService.Listene
                 w.close();
                 return sw.toString();
             } catch (Throwable t) {
-                return "[]";
+                // 读失败不能报成「没有接口」，否则用户会以为配置丢了再存一次，
+                // 那一次写入才是真的把文件抹掉。
+                return "{\"ok\":false,\"error\":"
+                        + quote("读取接口配置失败：" + String.valueOf(t.getMessage())) + "}";
             }
         }
 
@@ -3985,6 +4745,772 @@ public class MainActivity extends ComponentActivity implements PiService.Listene
                 return "ok";
             } catch (Throwable t) {
                 return fileError(t.getMessage());
+            }
+        }
+
+        private File agentConfigFile(String name) {
+            return new File(new File(getFilesDir(), "home/.pi/agent"), name);
+        }
+
+        /** auth.json 里有条目的 provider（只回类型，不回密钥）。 */
+        @JavascriptInterface
+        public String listAuthProviders() {
+            try {
+                File f = agentConfigFile("auth.json");
+                if (!f.isFile() || f.length() == 0) return "[]";
+                Map<String, Object> root = readMapFile(f);
+                StringWriter sw = new StringWriter();
+                JsonWriter w = new JsonWriter(sw);
+                w.beginArray();
+                for (Map.Entry<String, Object> en : root.entrySet()) {
+                    if (!(en.getValue() instanceof Map)) continue;
+                    Map<?, ?> v = castMap(en.getValue());
+                    Object t = v.get("type");
+                    w.beginObject();
+                    w.name("id").value(en.getKey());
+                    w.name("type").value(t instanceof String ? (String) t : "api_key");
+                    w.endObject();
+                }
+                w.endArray();
+                w.close();
+                return sw.toString();
+            } catch (Throwable t) {
+                return "{\"ok\":false,\"error\":"
+                        + quote("读取登录状态失败：" + String.valueOf(t.getMessage())) + "}";
+            }
+        }
+
+        /** 清除某个内置 provider 保存的 API Key。 */
+        @JavascriptInterface
+        public String clearAuthProvider(final String id) {
+            if (id == null || !id.matches("[a-z0-9-]+")) return "error: 无效的 provider";
+            try {
+                File f = agentConfigFile("auth.json");
+                if (!f.isFile()) return "ok";
+                Map<String, Object> root = readMapFileStrict(f);
+                if (root.remove(id) == null) return "error: 配置里没有这个条目";
+                writeMapFile(f, root);
+                return "ok";
+            } catch (Throwable t) {
+                return fileError(t.getMessage());
+            }
+        }
+
+        /** 扩展版自定义接口保存：协议、认证头、每模型窗口、图片输入、key 留空保留。 */
+        @JavascriptInterface
+        public String saveCustomProviderEx(final String json) {
+            try {
+                Map<String, Object> p;
+                try {
+                    JsonReader r = new JsonReader(new java.io.StringReader(json == null ? "" : json));
+                    Object o;
+                    try { o = readJson(r); } finally { r.close(); }
+                    if (!(o instanceof Map)) return "error: 参数格式错误";
+                    p = castMap(o);
+                } catch (Throwable t) {
+                    return "error: JSON 格式错误";
+                }
+                String id = strOf(p.get("id"), "").trim().toLowerCase(Locale.US);
+                if (!id.matches("[a-z0-9][a-z0-9-]{0,40}")) return "error: 标识只能用 a-z、0-9 和 -";
+                String name = strOf(p.get("name"), "").trim();
+                String baseUrl = strOf(p.get("baseUrl"), "").trim();
+                if (!(baseUrl.startsWith("http://") || baseUrl.startsWith("https://"))) return "error: 接口地址要以 http:// 或 https:// 开头";
+                String api = strOf(p.get("api"), "openai-completions");
+                if (!("openai-completions".equals(api) || "anthropic-messages".equals(api) || "openai-responses".equals(api))) return "error: 不支持的协议";
+                Object ahObj = p.get("authHeader");
+                boolean authHeader = !(ahObj instanceof Boolean) || Boolean.TRUE.equals(ahObj);
+                boolean images = Boolean.TRUE.equals(p.get("supportsImages"));
+                long ctx = numOf(p.get("contextWindow"), 0);
+                if (ctx < 0) ctx = 0;
+                if (ctx > 10000000) ctx = 10000000;
+
+                List<Object> outModels = new ArrayList<Object>();
+                Object mo = p.get("models");
+                if (mo instanceof List) {
+                    for (Object x : (List<?>) mo) {
+                        String mid = null;
+                        long cw = 0;
+                        if (x instanceof String) mid = ((String) x).trim();
+                        else if (x instanceof Map) {
+                            Map<?, ?> mm = (Map<?, ?>) x;
+                            mid = strOf(mm.get("id"), "").trim();
+                            cw = numOf(mm.get("contextWindow"), 0);
+                        }
+                        if (mid == null || mid.length() == 0) continue;
+                        boolean dup = false;
+                        for (Object em : outModels) {
+                            if (mid.equals(castMap(em).get("id"))) { dup = true; break; }
+                        }
+                        if (dup) continue;
+                        if (outModels.size() >= 100) break;
+                        Map<String, Object> m = new LinkedHashMap<String, Object>();
+                        m.put("id", mid);
+                        m.put("name", mid);
+                        long useCw = cw > 0 ? cw : ctx;
+                        if (useCw > 0) m.put("contextWindow", Math.min(useCw, 10000000L));
+                        m.put("reasoning", true);
+                        if (images) {
+                            List<String> inp = new ArrayList<String>();
+                            inp.add("text");
+                            inp.add("image");
+                            m.put("input", inp);
+                        }
+                        Map<String, Object> tmap = new LinkedHashMap<String, Object>();
+                        tmap.put("off", "none");
+                        tmap.put("minimal", "minimal");
+                        tmap.put("low", "low");
+                        tmap.put("medium", "medium");
+                        tmap.put("high", "high");
+                        tmap.put("xhigh", "xhigh");
+                        tmap.put("max", "max");
+                        m.put("thinkingLevelMap", tmap);
+                        outModels.add(m);
+                    }
+                }
+                if (outModels.isEmpty()) return "error: 至少填一个模型 ID";
+
+                File dir = new File(getFilesDir(), "home/.pi/agent");
+                File f = new File(dir, "models.json");
+                Map<String, Object> root = readMapFileStrict(f);
+                if (!root.containsKey("$schema")) root.put("$schema", "https://pi.dev/schemas/models.schema.json");
+                Map<String, Object> providers;
+                Object pobj = root.get("providers");
+                if (pobj instanceof Map) providers = castMap(pobj);
+                else { providers = new LinkedHashMap<String, Object>(); root.put("providers", providers); }
+
+                Map<String, Object> prov = new LinkedHashMap<String, Object>();
+                if (name.length() > 0) prov.put("name", name);
+                prov.put("baseUrl", baseUrl);
+                prov.put("api", api);
+                prov.put("authHeader", authHeader);
+                String k = strOf(p.get("key"), "").trim();
+                if (k.length() == 0) {
+                    Object oldProv = providers.get(id);
+                    if (oldProv instanceof Map) {
+                        Object oldKey = castMap(oldProv).get("apiKey");
+                        if (oldKey instanceof String && ((String) oldKey).trim().length() > 0) k = ((String) oldKey).trim();
+                    }
+                }
+                prov.put("apiKey", k.length() > 0 ? k : "local");
+                prov.put("models", outModels);
+                providers.put(id, prov);
+                writeMapFile(f, root);
+                return "ok";
+            } catch (Throwable t) {
+                return fileError(t.getMessage());
+            }
+        }
+
+        /** 清除自定义接口里的 API Key（保留接口与模型，key 变回占位 local）。 */
+        @JavascriptInterface
+        public String clearCustomProviderKey(final String id) {
+            if (id == null || !id.matches("[a-z0-9][a-z0-9-]{0,40}")) return "error: 无效的标识";
+            try {
+                File f = agentConfigFile("models.json");
+                if (!f.isFile()) return "error: 没有已保存的接口";
+                Map<String, Object> root = readMapFileStrict(f);
+                Object pobj = root.get("providers");
+                if (!(pobj instanceof Map)) return "error: 配置里没有接口";
+                Map<String, Object> providers = castMap(pobj);
+                Object po = providers.get(id);
+                if (!(po instanceof Map)) return "error: 接口不存在";
+                Map<String, Object> prov = castMap(po);
+                prov.put("apiKey", "local");
+                writeMapFile(f, root);
+                return "ok";
+            } catch (Throwable t) {
+                return fileError(t.getMessage());
+            }
+        }
+
+        /** 测一下接口能不能连：GET 模型列表，返回状态码和发现的模型数。 */
+        @JavascriptInterface
+        public String testProviderJson(final String json) {
+            String url = "", modelsUrl = "", key = "", api = "openai-completions", id = "";
+            boolean authHeader = true;
+            try {
+                JsonReader r = new JsonReader(new java.io.StringReader(json == null ? "" : json));
+                Object o;
+                try { o = readJson(r); } finally { r.close(); }
+                if (o instanceof Map) {
+                    Map<String, Object> m = castMap(o);
+                    url = strOf(m.get("url"), "").trim();
+                    modelsUrl = strOf(m.get("modelsUrl"), "").trim();
+                    key = strOf(m.get("key"), "").trim();
+                    api = strOf(m.get("api"), "openai-completions");
+                    id = strOf(m.get("id"), "").trim();
+                    Object ah = m.get("authHeader");
+                    authHeader = !(ah instanceof Boolean) || Boolean.TRUE.equals(ah);
+                }
+            } catch (Throwable t) {
+                return "{\"ok\":false,\"status\":0,\"detail\":\"参数格式错误\"}";
+            }
+            if (key.length() == 0 && id.length() > 0) {
+                try {
+                    Map<String, Object> root = readMapFileStrict(agentConfigFile("models.json"));
+                    Object pobj = root.get("providers");
+                    if (pobj instanceof Map) {
+                        Object po = castMap(pobj).get(id);
+                        if (po instanceof Map) {
+                            String k2 = strOf(castMap(po).get("apiKey"), "");
+                            if (k2.length() > 0 && !"local".equals(k2)) key = k2;
+                        }
+                    }
+                } catch (Throwable t) {
+                    // 读不出 key 就别发请求：否则服务端回 401，界面会说「Key 无效」，
+                    // 用户会去重填一个本来正确的 Key。
+                    return "{\"ok\":false,\"status\":0,\"detail\":"
+                            + quote("读取已保存的 Key 失败：" + String.valueOf(t.getMessage())) + "}";
+                }
+            }
+            String probe = modelsUrl;
+            if (probe.length() == 0) {
+                if (!(url.startsWith("http://") || url.startsWith("https://"))) {
+                    return "{\"ok\":false,\"status\":0,\"detail\":\"接口地址要以 http:// 或 https:// 开头\"}";
+                }
+                String base = url;
+                while (base.endsWith("/")) base = base.substring(0, base.length() - 1);
+                if (base.endsWith("/models")) probe = base;
+                else if (base.endsWith("/v1") || base.endsWith("/v1beta")) probe = base + "/models";
+                else if ("anthropic-messages".equals(api)) probe = base + "/v1/models";
+                else probe = base + "/models";
+            }
+            java.net.HttpURLConnection conn = null;
+            try {
+                java.net.URL u = new java.net.URL(probe);
+                conn = (java.net.HttpURLConnection) u.openConnection();
+                conn.setRequestMethod("GET");
+                conn.setConnectTimeout(8000);
+                conn.setReadTimeout(8000);
+                conn.setInstanceFollowRedirects(false);
+                if (key.length() > 0) {
+                    if (authHeader) conn.setRequestProperty("Authorization", "Bearer " + key);
+                    else conn.setRequestProperty("x-api-key", key);
+                }
+                if ("anthropic-messages".equals(api)) conn.setRequestProperty("anthropic-version", "2023-06-01");
+                conn.setRequestProperty("Accept", "application/json");
+                int code = conn.getResponseCode();
+                java.io.InputStream is = code >= 400 ? conn.getErrorStream() : conn.getInputStream();
+                StringBuilder sb = new StringBuilder();
+                if (is != null) {
+                    java.io.BufferedReader br = new java.io.BufferedReader(new InputStreamReader(is, "UTF-8"));
+                    char[] buf = new char[4096];
+                    int n;
+                    int tot = 0;
+                    while ((n = br.read(buf)) > 0 && tot < 65536) {
+                        sb.append(buf, 0, n);
+                        tot += n;
+                    }
+                    br.close();
+                }
+                String body = sb.toString();
+                String detail = "";
+                boolean ok = code >= 200 && code < 300;
+                if (ok) {
+                    int cnt = 0;
+                    int at = 0;
+                    while (true) {
+                        int i1 = body.indexOf("\"id\"", at);
+                        if (i1 < 0 || cnt >= 100000) break;
+                        cnt++;
+                        at = i1 + 4;
+                    }
+                    if (cnt > 0) {
+                        detail = "发现 " + cnt + " 个模型";
+                    } else {
+                        // 2xx 但拿不到模型列表：多半是地址指到了网页或代理门户，
+                        // 报「连接成功」会让用户带着一个用不了的接口去聊天。
+                        String head = body.trim();
+                        if (head.length() > 120) head = head.substring(0, 120);
+                        head = head.replace('\n', ' ').replace('\r', ' ');
+                        ok = false;
+                        detail = "HTTP " + code + " 但没返回模型列表（响应 " + body.length() + " 字节）：" + head;
+                    }
+                } else {
+                    detail = body.replace('\n', ' ').replace('\r', ' ');
+                    if (detail.length() > 240) detail = detail.substring(0, 240);
+                }
+                return "{\"ok\":" + (ok ? "true" : "false")
+                        + ",\"status\":" + code + ",\"detail\":" + quote(detail) + "}";
+            } catch (Throwable t) {
+                String m = String.valueOf(t.getMessage());
+                if (m.length() > 200) m = m.substring(0, 200);
+                return "{\"ok\":false,\"status\":0,\"detail\":" + quote(m) + "}";
+            } finally {
+                try { if (conn != null) conn.disconnect(); } catch (Throwable ignored) {
+                }
+            }
+        }
+
+        /**
+         * 自动拉取接口的模型清单：GET /models，把 id 和能猜到的上下文窗口返回给页面。
+         * 返回 {"ok":true,"status":200,"models":[{"id":"x","contextWindow":128000}],"detail":""}
+         */
+        @JavascriptInterface
+        public String fetchProviderModels(final String json) {
+            String url = "", modelsUrl = "", key = "", api = "openai-completions", id = "";
+            boolean authHeader = true;
+            try {
+                JsonReader r = new JsonReader(new java.io.StringReader(json == null ? "" : json));
+                Object o;
+                try { o = readJson(r); } finally { r.close(); }
+                if (o instanceof Map) {
+                    Map<String, Object> m = castMap(o);
+                    url = strOf(m.get("url"), "").trim();
+                    modelsUrl = strOf(m.get("modelsUrl"), "").trim();
+                    key = strOf(m.get("key"), "").trim();
+                    api = strOf(m.get("api"), "openai-completions");
+                    id = strOf(m.get("id"), "").trim();
+                    Object ah = m.get("authHeader");
+                    authHeader = !(ah instanceof Boolean) || Boolean.TRUE.equals(ah);
+                }
+            } catch (Throwable t) {
+                return "{\"ok\":false,\"status\":0,\"detail\":\"参数格式错误\"}";
+            }
+            if (key.length() == 0 && id.length() > 0) {
+                try {
+                    Map<String, Object> root = readMapFileStrict(agentConfigFile("models.json"));
+                    Object pobj = root.get("providers");
+                    if (pobj instanceof Map) {
+                        Object po = castMap(pobj).get(id);
+                        if (po instanceof Map) {
+                            String k2 = strOf(castMap(po).get("apiKey"), "");
+                            if (k2.length() > 0 && !"local".equals(k2)) key = k2;
+                        }
+                    }
+                } catch (Throwable t) {
+                    // 读不出 key 就别发请求：否则服务端回 401，界面会说「Key 无效」，
+                    // 用户会去重填一个本来正确的 Key。
+                    return "{\"ok\":false,\"status\":0,\"detail\":"
+                            + quote("读取已保存的 Key 失败：" + String.valueOf(t.getMessage())) + "}";
+                }
+            }
+            String probe = modelsUrl;
+            if (probe.length() == 0) {
+                if (!(url.startsWith("http://") || url.startsWith("https://"))) {
+                    return "{\"ok\":false,\"status\":0,\"detail\":\"接口地址要以 http:// 或 https:// 开头\"}";
+                }
+                String base = url;
+                while (base.endsWith("/")) base = base.substring(0, base.length() - 1);
+                if (base.endsWith("/models")) probe = base;
+                else if (base.endsWith("/v1") || base.endsWith("/v1beta")) probe = base + "/models";
+                else if ("anthropic-messages".equals(api)) probe = base + "/v1/models";
+                else probe = base + "/models";
+            }
+            java.net.HttpURLConnection conn = null;
+            try {
+                java.net.URL u = new java.net.URL(probe);
+                conn = (java.net.HttpURLConnection) u.openConnection();
+                conn.setRequestMethod("GET");
+                conn.setConnectTimeout(8000);
+                conn.setReadTimeout(10000);
+                conn.setInstanceFollowRedirects(false);
+                if (key.length() > 0) {
+                    if (authHeader) conn.setRequestProperty("Authorization", "Bearer " + key);
+                    else conn.setRequestProperty("x-api-key", key);
+                }
+                if ("anthropic-messages".equals(api)) conn.setRequestProperty("anthropic-version", "2023-06-01");
+                conn.setRequestProperty("Accept", "application/json");
+                int code = conn.getResponseCode();
+                java.io.InputStream is = code >= 400 ? conn.getErrorStream() : conn.getInputStream();
+                StringBuilder sb = new StringBuilder();
+                if (is != null) {
+                    java.io.BufferedReader br = new java.io.BufferedReader(new InputStreamReader(is, "UTF-8"));
+                    char[] buf = new char[4096];
+                    int n;
+                    int tot = 0;
+                    while ((n = br.read(buf)) > 0 && tot < 262144) {
+                        sb.append(buf, 0, n);
+                        tot += n;
+                    }
+                    br.close();
+                }
+                String body = sb.toString();
+                if (code < 200 || code >= 300) {
+                    String detail = body.replace('\n', ' ').replace('\r', ' ');
+                    if (detail.length() > 240) detail = detail.substring(0, 240);
+                    return "{\"ok\":false,\"status\":" + code + ",\"detail\":" + quote(detail) + "}";
+                }
+                java.util.List<Object> list = new java.util.ArrayList<Object>();
+                try {
+                    JsonReader jr = new JsonReader(new java.io.StringReader(body));
+                    Object parsed;
+                    try { parsed = readJson(jr); } finally { jr.close(); }
+                    Object arr = null;
+                    if (parsed instanceof List) arr = parsed;
+                    else if (parsed instanceof Map) {
+                        Map<String, Object> m = castMap(parsed);
+                        if (m.get("data") instanceof List) arr = m.get("data");
+                        else if (m.get("models") instanceof List) arr = m.get("models");
+                    }
+                    if (arr instanceof List) {
+                        java.util.Set<String> seen = new java.util.HashSet<String>();
+                        for (Object it : (List<?>) arr) {
+                            String mid = null;
+                            long cw = 0;
+                            if (it instanceof String) mid = ((String) it).trim();
+                            else if (it instanceof Map) {
+                                Map<?, ?> mm = (Map<?, ?>) it;
+                                Object oid = mm.get("id");
+                                if (oid == null) oid = mm.get("name");
+                                if (oid != null) mid = String.valueOf(oid).trim();
+                                String[] cwKeys = new String[]{"contextWindow", "context_window", "context_length",
+                                        "max_context_length", "maxContextLength", "max_input_tokens", "inputTokenLimit"};
+                                for (String ck : cwKeys) {
+                                    Object cv = mm.get(ck);
+                                    if (cv instanceof Number) { cw = ((Number) cv).longValue(); break; }
+                                }
+                                if (cw == 0) {
+                                    Object lim = mm.get("limit");
+                                    if (lim instanceof Map && ((Map<?, ?>) lim).get("context") instanceof Number) {
+                                        cw = ((Number) ((Map<?, ?>) lim).get("context")).longValue();
+                                    }
+                                }
+                            }
+                            if (mid == null || mid.length() == 0) continue;
+                            if (!seen.add(mid)) continue;
+                            if (cw < 0) cw = 0;
+                            if (cw > 10000000) cw = 10000000;
+                            Map<String, Object> m = new LinkedHashMap<String, Object>();
+                            m.put("id", mid);
+                            if (cw > 0) m.put("contextWindow", cw);
+                            list.add(m);
+                            if (list.size() >= 500) break;
+                        }
+                    }
+                } catch (Throwable parseErr) {
+                    return "{\"ok\":false,\"status\":" + code + ",\"detail\":\"返回的不是 JSON 模型清单\"}";
+                }
+                if (list.isEmpty()) {
+                    return "{\"ok\":false,\"status\":" + code + ",\"detail\":\"接口没有返回模型\"}";
+                }
+                StringWriter sw = new StringWriter();
+                JsonWriter w = new JsonWriter(sw);
+                w.beginObject();
+                w.name("ok").value(true);
+                w.name("status").value(code);
+                w.name("models").beginArray();
+                for (Object mo : list) {
+                    Map<?, ?> mm = (Map<?, ?>) mo;
+                    w.beginObject();
+                    w.name("id").value(String.valueOf(mm.get("id")));
+                    Object cw = mm.get("contextWindow");
+                    if (cw instanceof Number) w.name("contextWindow").value(((Number) cw).longValue());
+                    w.endObject();
+                }
+                w.endArray();
+                w.name("detail").value("发现 " + list.size() + " 个模型");
+                w.endObject();
+                w.close();
+                return sw.toString();
+            } catch (Throwable t) {
+                String m = String.valueOf(t.getMessage());
+                if (m.length() > 200) m = m.substring(0, 200);
+                return "{\"ok\":false,\"status\":0,\"detail\":" + quote(m) + "}";
+            } finally {
+                try { if (conn != null) conn.disconnect(); } catch (Throwable ignored) {
+                }
+            }
+        }
+
+        /** 应用与运行时版本信息（运行时版本从 usr 里的 package.json 读，不写死）。 */
+        @JavascriptInterface
+        public String appInfo() {
+            StringWriter sw = new StringWriter();
+            try {
+                android.content.pm.PackageInfo pi = getPackageManager().getPackageInfo(getPackageName(), 0);
+                // piVer 读不到就留空，piVersionState 说明原因，别让界面把「读失败」
+                // 和「运行时没装」混成同一句话。
+                String piVer = "";
+                String piVerState = "missing";
+                try {
+                    File pkg = new File(getFilesDir(),
+                            "usr/lib/node_modules/@earendil-works/pi-coding-agent/package.json");
+                    if (pkg.isFile()) {
+                        String txt = new String(readSmall(pkg, 8192), "UTF-8");
+                        java.util.regex.Matcher m = java.util.regex.Pattern
+                                .compile("\"version\"\s*:\s*\"([^\"]+)\"").matcher(txt);
+                        if (m.find()) {
+                            piVer = m.group(1);
+                            piVerState = "ok";
+                        } else {
+                            piVerState = "unreadable";
+                        }
+                    }
+                } catch (Throwable t) {
+                    piVerState = "unreadable";
+                }
+                JsonWriter w = new JsonWriter(sw);
+                w.beginObject();
+                w.name("versionName").value(pi.versionName == null ? "" : pi.versionName);
+                w.name("versionCode").value(pi.getLongVersionCode());
+                w.name("piVersion").value(piVer);
+                w.name("piVersionState").value(piVerState);
+                w.name("packageName").value(getPackageName());
+                w.endObject();
+                w.close();
+                return sw.toString();
+            } catch (Throwable t) {
+                return "{\"versionName\":\"\",\"versionCode\":0,\"piVersion\":\"\","
+                        + "\"piVersionState\":\"error\"}";
+            }
+        }
+
+        /**
+         * 取版本号里的第一段 x[.y[.z]]。返回 null 表示这个 tag 根本不是版本号
+         * （如 "nightly"、"release-notes"），调用方必须把「无法比较」和
+         * 「已是最新」区分开，否则会对着一个 nightly tag 告诉用户不用升级。
+         */
+        private static int[] versionParts(String v) {
+            if (v == null) return null;
+            java.util.regex.Matcher m = java.util.regex.Pattern
+                    .compile("(\\d+)(?:\\.(\\d+))?(?:\\.(\\d+))?").matcher(v);
+            if (!m.find()) return null;
+            int[] out = new int[]{0, 0, 0};
+            for (int i = 0; i < 3; i++) {
+                String g = m.group(i + 1);
+                if (g == null) break;
+                try { out[i] = Integer.parseInt(g); } catch (Throwable ignored) {
+                    return null;
+                }
+            }
+            return out;
+        }
+
+        /** 只有两边都能解析成版本号时才比较；否则返回 Integer.MIN_VALUE 表示「无法比较」。 */
+        private static int compareVersions(String a, String b) {
+            int[] x = versionParts(a), y = versionParts(b);
+            if (x == null || y == null) return Integer.MIN_VALUE;
+            for (int i = 0; i < 3; i++) {
+                if (x[i] != y[i]) return x[i] < y[i] ? -1 : 1;
+            }
+            return 0;
+        }
+
+        /** 查 GitHub 最新 Release，和本机版本比较。只读公开接口，不上传任何本机信息。 */
+        @JavascriptInterface
+        public String checkUpdate() {
+            java.net.HttpURLConnection conn = null;
+            try {
+                String api = "https://api.github.com/repos/sovoyf999/pi-desktop/releases/latest";
+                conn = (java.net.HttpURLConnection) new java.net.URL(api).openConnection();
+                conn.setRequestMethod("GET");
+                conn.setConnectTimeout(8000);
+                conn.setReadTimeout(10000);
+                conn.setRequestProperty("Accept", "application/vnd.github+json");
+                conn.setRequestProperty("User-Agent", "PiDesktop-Android");
+                int code = conn.getResponseCode();
+                if (code < 200 || code >= 300) {
+                    return "{\"ok\":false,\"status\":" + code + ",\"detail\":\"GitHub 返回 HTTP " + code + "\"}";
+                }
+                StringBuilder sb = new StringBuilder();
+                java.io.BufferedReader br = new java.io.BufferedReader(
+                        new InputStreamReader(conn.getInputStream(), "UTF-8"));
+                char[] buf = new char[4096];
+                int n, tot = 0;
+                while ((n = br.read(buf)) > 0 && tot < 524288) { sb.append(buf, 0, n); tot += n; }
+                br.close();
+                JsonReader jr = new JsonReader(new java.io.StringReader(sb.toString()));
+                Object parsed;
+                try { parsed = readJson(jr); } finally { jr.close(); }
+                if (!(parsed instanceof Map)) return "{\"ok\":false,\"status\":" + code + ",\"detail\":\"返回格式错误\"}";
+                Map<String, Object> m = castMap(parsed);
+                String tag = strOf(m.get("tag_name"), "");
+                String name = strOf(m.get("name"), tag);
+                String body = strOf(m.get("body"), "");
+                if (body.length() > 6000) body = body.substring(0, 6000);
+                String published = strOf(m.get("published_at"), "");
+                String apkUrl = "", apkName = "";
+                long apkSize = 0;
+                Object assets = m.get("assets");
+                if (assets instanceof List) {
+                    for (Object a : (List<?>) assets) {
+                        if (!(a instanceof Map)) continue;
+                        Map<?, ?> am = (Map<?, ?>) a;
+                        String an = strOf(am.get("name"), "");
+                        String au = strOf(am.get("browser_download_url"), "");
+                        if (!an.toLowerCase(Locale.US).endsWith(".apk") || au.length() == 0) continue;
+                        apkUrl = au;
+                        apkName = an;
+                        Object sz = am.get("size");
+                        if (sz instanceof Number) apkSize = ((Number) sz).longValue();
+                        break;
+                    }
+                }
+                android.content.pm.PackageInfo pi = getPackageManager().getPackageInfo(getPackageName(), 0);
+                String cur = pi.versionName == null ? "" : pi.versionName;
+                int cmp = compareVersions(tag, cur);
+                // cmp == MIN_VALUE：tag 不是版本号，别假装比过
+                boolean newer = cmp != Integer.MIN_VALUE && cmp > 0;
+                StringWriter sw = new StringWriter();
+                JsonWriter w = new JsonWriter(sw);
+                w.beginObject();
+                w.name("ok").value(true);
+                w.name("status").value(code);
+                w.name("current").value(cur);
+                w.name("tag").value(tag);
+                w.name("name").value(name);
+                w.name("notes").value(body);
+                w.name("publishedAt").value(published);
+                w.name("apkUrl").value(apkUrl);
+                w.name("apkName").value(apkName);
+                w.name("apkSize").value(apkSize);
+                w.name("newer").value(newer);
+                w.name("comparable").value(cmp != Integer.MIN_VALUE);
+                w.endObject();
+                w.close();
+                return sw.toString();
+            } catch (Throwable t) {
+                String msg = String.valueOf(t.getMessage());
+                if (msg.length() > 200) msg = msg.substring(0, 200);
+                return "{\"ok\":false,\"status\":0,\"detail\":" + quote(msg) + "}";
+            } finally {
+                try { if (conn != null) conn.disconnect(); } catch (Throwable ignored) {
+                }
+            }
+        }
+
+        /**
+         * 异步版检查更新：网络请求放到后台线程，结果用 js() 回调页面，
+         * 避免同步 @JavascriptInterface 调用把 WebView 的 JS 线程卡住十几秒。
+         */
+        @JavascriptInterface
+        public void checkUpdateAsync() {
+            new Thread(new Runnable() {
+                @Override
+                public void run() {
+                    String r;
+                    try {
+                        r = checkUpdate();
+                    } catch (Throwable t) {
+                        r = "{\"ok\":false,\"status\":0,\"detail\":" + quote(String.valueOf(t.getMessage())) + "}";
+                    }
+                    js("window.piUpdateResult && window.piUpdateResult(" + r + ")");
+                }
+            }, "pi-update-check").start();
+        }
+
+        /** 异步版下载：大文件下载同样不能占着 JS 线程。 */
+        @JavascriptInterface
+        public void downloadUpdateAsync(final String url, final String name) {
+            new Thread(new Runnable() {
+                @Override
+                public void run() {
+                    String r;
+                    try {
+                        r = downloadUpdate(url, name);
+                    } catch (Throwable t) {
+                        r = fileError("下载失败：" + t.getMessage());
+                    }
+                    js("window.piUpdateDownload && window.piUpdateDownload(" + r + ")");
+                }
+            }, "pi-update-download").start();
+        }
+
+        /** 更新包只允许从 GitHub 的发布域名下载。 */
+        private static boolean isUpdateHost(String host) {
+            return "github.com".equals(host)
+                    || "objects.githubusercontent.com".equals(host)
+                    || "release-assets.githubusercontent.com".equals(host);
+        }
+
+        /** 下载新版本 APK 到工作区 downloads/，返回相对路径给页面点安装。 */
+        @JavascriptInterface
+        public String downloadUpdate(final String url, final String name) {
+            File tmp = null;
+            try {
+                if (url == null || !url.startsWith("https://")) return fileError("只接受 https 下载地址");
+                java.net.URL u = new java.net.URL(url);
+                String host = u.getHost() == null ? "" : u.getHost().toLowerCase(Locale.US);
+                if (!isUpdateHost(host)) return fileError("下载地址不在允许的域名内");
+                String safe = (name == null ? "update.apk" : name).replaceAll("[^A-Za-z0-9._-]", "_");
+                if (!safe.toLowerCase(Locale.US).endsWith(".apk")) safe = safe + ".apk";
+                File dir = new File(getFilesDir(), "home/workspace/downloads");
+                if (!dir.isDirectory() && !dir.mkdirs()) return fileError("无法创建下载目录");
+                File out = new File(dir, safe);
+                tmp = new File(dir, safe + ".part");
+                // 逐跳校验重定向：只放行 https 与 GitHub 发布域名，避免被跳去任意主机。
+                java.net.URL cur = u;
+                int hops = 0;
+                while (true) {
+                    java.net.HttpURLConnection c = (java.net.HttpURLConnection) cur.openConnection();
+                    c.setRequestMethod("GET");
+                    c.setConnectTimeout(10000);
+                    c.setReadTimeout(20000);
+                    c.setInstanceFollowRedirects(false);
+                    c.setRequestProperty("User-Agent", "PiDesktop-Android");
+                    int code = c.getResponseCode();
+                    if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308) {
+                        String loc = c.getHeaderField("Location");
+                        try { c.disconnect(); } catch (Throwable ignored) {
+                        }
+                        if (loc == null || loc.length() == 0) return fileError("下载失败：重定向缺少地址");
+                        if (++hops > 5) return fileError("下载失败：重定向次数过多");
+                        java.net.URL next = new java.net.URL(cur, loc);
+                        if (!"https".equalsIgnoreCase(next.getProtocol())) return fileError("只接受 https 下载地址");
+                        String nh = next.getHost() == null ? "" : next.getHost().toLowerCase(Locale.US);
+                        if (!isUpdateHost(nh)) return fileError("下载地址不在允许的域名内");
+                        cur = next;
+                        continue;
+                    }
+                    if (code < 200 || code >= 300) {
+                        try { c.disconnect(); } catch (Throwable ignored) {
+                        }
+                        return fileError("下载失败：HTTP " + code);
+                    }
+                    long got = 0;
+                    long expect = c.getContentLengthLong();
+                    String tooBig = null;
+                    try {
+                        FileOutputStream fo = new FileOutputStream(tmp);
+                        try {
+                            java.io.InputStream in = c.getInputStream();
+                            byte[] buf = new byte[65536];
+                            int n;
+                            while ((n = in.read(buf)) > 0) {
+                                got += n;
+                                if (got > 400L * 1024 * 1024) { tooBig = "安装包超过 400 MB，已中止"; break; }
+                                fo.write(buf, 0, n);
+                            }
+                        } finally {
+                            fo.close();
+                        }
+                    } finally {
+                        try { c.disconnect(); } catch (Throwable ignored) {
+                        }
+                    }
+                    if (tooBig != null) return fileError(tooBig);
+                    if (got < 1024) return fileError("下载内容不完整");
+                    // 服务器给了长度就必须对得上：中途断流时 read 返回 -1 不抛异常，
+                    // 只靠 got>=1024 会把截断的 APK 当成下载成功交给安装器。
+                    if (expect > 0 && got != expect) {
+                        return fileError("下载不完整：收到 " + got + " / " + expect + " 字节");
+                    }
+                    if (out.exists() && !out.delete()) return fileError("无法覆盖旧的安装包");
+                    if (!tmp.renameTo(out)) {
+                        FileInputStream in2 = new FileInputStream(tmp);
+                        FileOutputStream o2 = new FileOutputStream(out);
+                        try {
+                            byte[] buf = new byte[65536];
+                            int n;
+                            while ((n = in2.read(buf)) > 0) o2.write(buf, 0, n);
+                        } finally {
+                            in2.close();
+                            o2.close();
+                        }
+                        if (!tmp.delete()) tmp.deleteOnExit();
+                    }
+                    tmp = null;
+                    // path 给界面显示，abs 给安装器用：workspaceRoot() 可能停在某个子项目，
+                    // 相对路径在切换项目后就解析不到这个文件了。
+                    return "{\"ok\":true,\"path\":\"downloads/" + safe + "\",\"abs\":"
+                            + quote(out.getAbsolutePath()) + ",\"bytes\":" + got + "}";
+                }
+            } catch (Throwable t) {
+                return fileError("下载失败：" + t.getMessage());
+            } finally {
+                // 中途失败时别把半个安装包留在 downloads/ 里
+                if (tmp != null && tmp.exists() && !tmp.delete()) tmp.deleteOnExit();
             }
         }
 

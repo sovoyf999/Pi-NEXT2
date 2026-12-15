@@ -153,7 +153,7 @@ ${f}`:u)}let a=new Function("Vue",o)(Kp);return a._rc=!0,lx[n]=a}var lx,oi=x(()=
         <MiuixArrowPreference title="GitHub \u9879\u76EE" summary="sovoyf999/pi-desktop" @click="github" >
           <template #start><MsIcon name="link" /></template>
         </MiuixArrowPreference>
-        <div class="ms-foot">Pi 1.9.1 \u5B98\u65B9\u8FD0\u884C\u65F6 \xB7 \u8C03\u8BD5\u7B7E\u540D\u7684\u4FA7\u8F7D\u7248\u672C</div>
+        <div class="ms-foot">\u5B98\u65B9\u8FD0\u884C\u65F6 \xB7 \u8C03\u8BD5\u7B7E\u540D\u7684\u4FA7\u8F7D\u7248\u672C</div>
       </MiuixCard>
     </div>
     <div v-if="picker" class="ms-picker-scrim" @click.self="picker = ''">

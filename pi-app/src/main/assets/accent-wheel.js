@@ -60,8 +60,10 @@
       }
     }
     ctx.putImageData(img, 0, 0);
-    cv.style.width = '240px';
-    cv.style.height = '240px';
+    // Fill the wrapper. The dot is positioned as a percentage of the wrapper,
+    // so pinning the canvas to 240px made the two disagree on any other width.
+    cv.style.width = '100%';
+    cv.style.height = '100%';
   }
 
   function updateLabel() {

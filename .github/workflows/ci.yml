@@ -39,6 +39,7 @@ jobs:
           node --check pi-app/src/main/assets/accent-wheel.js
           node --check pi-app/src/main/assets/pi-permission.js
           node --check pi-app/src/main/assets/pi-subagent.js
+          node --check pi-app/src/main/assets/pi-memory.js
           node --check permission-extension.js
 
       - name: Unit gates (pure Node)

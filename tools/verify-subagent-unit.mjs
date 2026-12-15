@@ -90,9 +90,12 @@ let passed = 0;
     PATH: "/bin", OPENSSL_CONF: "/x", PI_SUBAGENT_MODE: "1",
     PI_APPROVE_TOOLS: "1", PI_DENY_READ: "1",
   });
-  assert.equal(env.PI_APPROVE_TOOLS, "0");
+  // The child must keep the gate ON: with PI_APPROVE_TOOLS=0 the permission
+  // extension returns before checking anything, so a child could read
+  // credentials silently. PI_SUBAGENT_CHILD=1 is what limits it to read-only.
+  assert.equal(env.PI_APPROVE_TOOLS, "1");
+  assert.equal(env.PI_SUBAGENT_CHILD, "1");
   assert.equal(env.PI_APPROVE_DENY, "0");
-  assert.equal(env.PI_DENY_BASH, "0");
   assert.equal(env.PI_SUBAGENT, "1");
   assert.equal(env.PI_SUBAGENT_MODE, undefined);
   assert.equal(env.OPENSSL_CONF, "/x");

@@ -248,15 +248,11 @@
       fill.style.background = n > 90 ? 'var(--err)' : 'var(--accent)';
     }
 
-    if (previewOnly) return;
-
-    var threshold = readContextThreshold();
-    if (n >= threshold) {
-      fireContextCompaction();
-    } else if (n < threshold - 8) {
-      // Re-arm once usage has dropped comfortably below the threshold.
-      ctxFired = false;
-    }
+    // 自动压缩现在由 Pi 自己的 compaction 设置（settings.json 的
+    // compaction.enabled / reserveTokens / keepRecentTokens）负责：它会在
+    // 上下文超过 窗口-reserveTokens 时、在安全时机自行压缩，比这里按百分比
+    // 抢发 RPC compact 更准，也不会和用户在设置里关掉自动压缩打架。
+    // 这里只保留进度条绘制。
   };
 
   // ---- about dialog ----
@@ -265,6 +261,18 @@
     try {
       var ab = androidBridge();
       if (ab && typeof ab.versionName === 'function') return String(ab.versionName() || '');
+    } catch (e) {}
+    return '';
+  }
+
+  // 运行时版本不写死：从内置 usr 里的 package.json 读，Pi 升级后这里自动跟着变。
+  function piVersion() {
+    try {
+      var ab = androidBridge();
+      if (ab && typeof ab.appInfo === 'function') {
+        var d = JSON.parse(ab.appInfo() || '{}');
+        if (d && d.piVersion) return String(d.piVersion);
+      }
     } catch (e) {}
     return '';
   }
@@ -320,7 +328,8 @@
     title.style.cssText = 'font-size:18px;font-weight:650;letter-spacing:-.2px;line-height:1.25';
     var ver = document.createElement('div');
     var v = versionName();
-    ver.textContent = (v ? '版本 ' + v : '版本未知') + ' · Pi 1.9.1 运行时';
+    var pv = piVersion();
+    ver.textContent = (v ? '版本 ' + v : '版本未知') + (pv ? ' · Pi ' + pv + ' 运行时' : ' · Pi 运行时');
     ver.style.cssText = 'margin-top:3px;font-size:12px;color:var(--fg3)';
     idBox.appendChild(title);
     idBox.appendChild(ver);

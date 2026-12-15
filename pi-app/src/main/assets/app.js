@@ -252,6 +252,16 @@
   }
   function slotBusy(sl) { return !!(sl && (sl.streaming || sl.turnState === 'busy')); }
   function visibleSlotCount() { return Math.min(slotCount, parallelLimit); }
+  // 实际在用的槽位：前台槽 + 任何还开着进程、正在跑或打开了会话的后台槽。
+  // 切换会话时原会话会留在后台槽继续跑，所以按“在用”统计，而不是只看并行开关。
+  function usedSlotCount() {
+    var n = activeSlot + 1;
+    for (var i = 0; i < SLOT_MAX; i++) {
+      var sl = slots[i];
+      if (sl && (sl.started || sl.rpcRunning || slotBusy(sl) || sl.sessionFile)) n = Math.max(n, i + 1);
+    }
+    return Math.min(n, SLOT_MAX);
+  }
 
   // The top chips are shortcuts for the same conversations the drawer lists.
   // Their names come from listSessions() — the drawer's own source — so a
@@ -272,7 +282,7 @@
     for (var j = 0; j < arr.length; j++) byPath[arr[j].path] = arr[j];
     sessionByPath = byPath;
     var changed = false;
-    for (var i = 0; i < visibleSlotCount(); i++) {
+    for (var i = 0; i < usedSlotCount(); i++) {
       var sl = slots[i];
       var it = sl.sessionFile ? byPath[sl.sessionFile] : null;
       if (!it && !sl.sessionFile && !sl.fresh && !sl.rpcRunning && !slotBusy(sl)) {
@@ -428,7 +438,7 @@
 
   function switchSlot(i) {
     i = clampSlot(i);
-    if (i >= Math.min(slotCount, parallelLimit)) return;
+    if (i < 0 || i >= SLOT_MAX) return;
     try { if (bridge && bridge.stopSpeak) bridge.stopSpeak(); } catch (e) {}
     if (i === activeSlot) {
       if (!slots[i].rpcRunning) ensureSlotStarted(i);
@@ -482,6 +492,46 @@
       sendCmdTo(i, 'get_session_stats', {}, null);
     }
     drainExtQueue(i);
+    // 离开的槽如果是不在跑的空闲后台槽，把它的进程和状态放掉（0 号槽始终留着）
+    for (var rj = 1; rj < SLOT_MAX; rj++) {
+      if (rj !== activeSlot && !slotBusy(slots[rj])) releaseSlot(rj);
+    }
+  }
+
+  // 放掉一个不在前台、也没在跑的后台槽：停进程、清状态，还给槽位池
+  function releaseSlot(i) {
+    if (i <= 0 || i === activeSlot) return;
+    var sl = slots[i];
+    if (!sl || slotBusy(sl) || sl.streaming) return;
+    var used = sl.started || sl.rpcRunning || sl.sessionFile || sl.title || (sl.container && sl.container.firstChild);
+    if (!used) return;
+    try { if (bridge && bridge.stopRpcSlot) bridge.stopRpcSlot(i); } catch (e) {}
+    sl.started = false;
+    sl.rpcRunning = false;
+    sl.streaming = false;
+    sl.turnState = 'idle';
+    sl.turnStartedAt = 0;
+    sl.current = null;
+    sl.toolCards = Object.create(null);
+    sl.sessionFile = null;
+    sl.fresh = false;
+    sl.title = '';
+    sl.lastActive = 0;
+    sl.stats = null;
+    sl.statusKind = '';
+    sl.statusText = '';
+    sl.queuedPrompts = null;
+    sl.pendingSend = null;
+    sl.pendingNew = false;
+    sl.pendingUi = [];
+    sl.currentTool = '';
+    sl.subagentTasks = null;
+    sl.subagentRunId = null;
+    sl.backgroundTasks = null;
+    sl.sawActivity = false;
+    sl.sawAssistant = false;
+    if (sl.pendingTimer) { clearTimeout(sl.pendingTimer); sl.pendingTimer = 0; }
+    if (sl.container) sl.container.innerHTML = '';
   }
 
   function markSlotFresh(i) {
@@ -523,7 +573,7 @@
     if (n > SLOT_MAX) n = SLOT_MAX;
     for (var bi2 = n; bi2 < SLOT_MAX; bi2++) {
       if (slots[bi2].streaming) {
-        toast('会话 ' + (bi2 + 1) + ' 还在跑，先停止再减少并行数');
+        toast('还有会话在跑，先停止再减少并行数');
         return parallelLimit;
       }
     }
@@ -583,9 +633,9 @@
   }
   function curveStart() {
     if (!curveCanvas || !curveCtx) return;
+    curveCanvas.classList.add('on');
     if (curveOn) return;
     try { curveColor = getComputedStyle(document.body).getPropertyValue('--accent').trim() || '#0071e3'; } catch (e) {}
-    curveCanvas.classList.add('on');
     if (curveReduced()) { curveDraw(1.2); return; }
     curveOn = true;
     curveLast = (window.performance && performance.now) ? performance.now() : Date.now();
@@ -827,7 +877,7 @@
       }
     }
     var busy = 0, firstBusy = -1;
-    for (var i = 0; i < visibleSlotCount(); i++) {
+    for (var i = 0; i < SLOT_MAX; i++) {
       if (slotBusy(slots[i])) { busy++; if (firstBusy < 0) firstBusy = i; }
     }
     var ht = $('homeTasks');
@@ -852,7 +902,7 @@
     try { if (bridge && bridge.workStatus) bridge.workStatus(text); } catch (e) {}
   }
   function anySlotStreaming(except) {
-    for (var i = 0; i < visibleSlotCount(); i++) {
+    for (var i = 0; i < SLOT_MAX; i++) {
       if (i === except) continue;
       if (slots[i] && slots[i].streaming) return true;
     }
@@ -909,23 +959,47 @@
     lastScrollTop = 0;
   }
   var userScrollAt = 0;
+  var chatTouchActive = false;
   function watchChatFollow() {
     if (!chatScroll) return;
     function markUserScroll() { userScrollAt = Date.now(); }
-    chatScroll.addEventListener('touchstart', markUserScroll, { passive: true });
-    chatScroll.addEventListener('touchmove', markUserScroll, { passive: true });
+    chatScroll.addEventListener('touchstart', function () { chatTouchActive = true; userScrollAt = Date.now(); }, { passive: true });
+    chatScroll.addEventListener('touchmove', function () { chatTouchActive = true; userScrollAt = Date.now(); }, { passive: true });
+    ['touchend', 'touchcancel'].forEach(function (ev) {
+      chatScroll.addEventListener(ev, function () { chatTouchActive = false; userScrollAt = Date.now(); }, { passive: true });
+    });
     chatScroll.addEventListener('wheel', markUserScroll, { passive: true });
     chatScroll.addEventListener('scroll', function () {
       var st = chatScroll.scrollTop;
       var dist = chatScroll.scrollHeight - st - chatScroll.clientHeight;
-      // Keyboard/layout can adjust scrollTop without the user touching the
-      // list. Only a real finger scroll is allowed to disable following.
-      if (dist < 80) followBottom = true;
-      else if (dist > 140 && st < lastScrollTop - 2 && Date.now() - userScrollAt < 900) followBottom = false;
+      // 用户自己在拖：只要往上滑了哪怕一点就立刻停止自动跟随。以前要滑出 80px
+      // 才算“离开底部”，而流式输出每帧都会把 scrollTop 写回底部，手指根本拖不出
+      // 那 80px，于是表现为“一往下拉就被硬拽回去”。
+      var touching = chatTouchActive || Date.now() - userScrollAt < 600;
+      if (touching && st < lastScrollTop - 1) {
+        followBottom = false;
+      } else if (dist < (touching ? 24 : 80)) {
+        // 没在拖时（键盘/布局调整）保持原来的 80px 宽容；拖到底了才自动恢复跟随
+        followBottom = true;
+      }
       lastScrollTop = st;
       updateJumpButton();
+      // The native dock's glass refracts a bitmap of the page. It used to be
+      // recaptured only when a turn ended, so the material sat frozen over
+      // minutes of streaming. Recapture once the list settles; NativeDock
+      // already throttles to one capture per 240 ms and reuses the bitmap.
+      if (Date.now() - dockRefreshAt > 260) {
+        dockRefreshAt = Date.now();
+        if (dockRefreshTimer) clearTimeout(dockRefreshTimer);
+        dockRefreshTimer = setTimeout(function () {
+          dockRefreshTimer = 0;
+          try { if (bridge && bridge.dockRefresh) bridge.dockRefresh(); } catch (e) {}
+        }, 140);
+      }
     }, { passive: true });
   }
+  var dockRefreshAt = 0;
+  var dockRefreshTimer = 0;
 
   // Inner scroll areas (the thinking window, expanded tool groups) follow new
   // output independently. Scrolling one up stops it until the user returns or
@@ -943,9 +1017,15 @@
       var card = el.closest ? el.closest('.thinking') : null;
       var jb = card && card.querySelector('.think-jump');
       if (jb) jb.classList.toggle('hidden', el._follow !== false);
-      var tg = el.closest ? el.closest('.tool-group') : null;
-      var tj = tg && tg.querySelector('.tg-jump');
-      if (tj) tj.classList.toggle('hidden', el._follow !== false);
+      // 展开的工具详情（参数/输出代码）自己的 260px 滚动体：不在底部时显示小 ↓
+      var tool = el.closest ? el.closest('.tool') : null;
+      var tjb = tool && tool.querySelector('.tool-jump');
+      if (tjb) tjb.classList.toggle('hidden', el._follow !== false);
+      if (!tool) {
+        var tg = el.closest ? el.closest('.tool-group') : null;
+        var tj = tg && tg.querySelector('.tg-jump');
+        if (tj) tj.classList.toggle('hidden', el._follow !== false);
+      }
     }, { passive: true });
   }
   function followScrollEl(el) {
@@ -979,10 +1059,14 @@
     if (!isVisibleSlot()) return;
     if (force) followBottom = true;
     if (!followBottom) { updateJumpButton(); return; }
+    // 手指还按在聊天区上时不抢滚动：等用户松手/滑回底部再说
+    if (chatTouchActive && !force) return;
     // 每帧最多排一次滚动，流式输出时 delta 再多也只滚一帧
     if (scrollRafId) return;
     scrollRafId = requestAnimationFrame(function () {
       scrollRafId = 0;
+      if (!followBottom) { updateJumpButton(); return; }
+      if (chatTouchActive && !force) return;
       var h = chatScroll.scrollHeight;
       // Small shrink = a streaming redraw; ignore it. A large collapse means
       // the user folded a tool group/thinking card, so follow the new bottom.
@@ -1236,6 +1320,38 @@
   function isImagePath(p) {
     return /\.(png|jpe?g|gif|webp|bmp|svg|ico)$/i.test(String(p || ''));
   }
+  function isVideoPath(p) {
+    return /\.(mp4|m4v|webm|mkv|mov|3gp|ts|avi)$/i.test(String(p || ''));
+  }
+  function isAudioPath(p) {
+    return /\.(mp3|m4a|wav|ogg|opus|flac|aac|amr)$/i.test(String(p || ''));
+  }
+  // A workspace file served over the loopback media server: the browser streams
+  // it with Range requests, so a 1 GB video plays and seeks without ever being
+  // copied into a JS string.
+  var mediaUrlCache = Object.create(null);
+  function mediaUrl(path) {
+    if (!path) return '';
+    if (mediaUrlCache[path] !== undefined) return mediaUrlCache[path];
+    var url = '';
+    try {
+      if (bridge && bridge.mediaUrl) url = String(bridge.mediaUrl(path) || '');
+    } catch (e) { url = ''; }
+    if (!url && /^https?:/i.test(path)) url = path;
+    mediaUrlCache[path] = url;
+    return url;
+  }
+  function mediaInfo(path) {
+    try {
+      if (bridge && bridge.mediaInfo) return JSON.parse(bridge.mediaInfo(path) || '{}');
+    } catch (e) {}
+    return {};
+  }
+  function fmtDuration(ms) {
+    var s = Math.max(0, Math.round((Number(ms) || 0) / 1000));
+    var m = Math.floor(s / 60), r = s % 60;
+    return m + ':' + (r < 10 ? '0' : '') + r;
+  }
   function resolveFilePath(p) {
     try {
       if (window.AndroidBridge && window.AndroidBridge.resolveFile) {
@@ -1247,10 +1363,11 @@
   }
   var thumbCache = Object.create(null);
   var thumbCacheN = 0;
-  function loadThumb(path, cb) {
+  function loadThumb(path, cb, force) {
     if (!bridge) return;
     path = resolveFilePath(path);
     if (!path) return;
+    if (force && thumbCache[path]) { delete thumbCache[path]; thumbCacheN = Math.max(0, thumbCacheN - 1); }
     if (thumbCache[path]) { cb(thumbCache[path]); return; }
     try {
       if (bridge.imageThumb) {
@@ -1268,18 +1385,86 @@
       }
     } catch (e) {}
   }
-  // Inline thumbnails for images this turn produced (or read). They stay in
-  // the conversation, so a screenshot is visible without opening the browser.
-  function addChatImage(path, bodyEl) {
-    if (!isImagePath(path)) return;
-    var body = bodyEl || (S.current && S.current.body);
-    if (!body) return;
+  // Inline previews for media this turn produced (or read). They stay in the
+  // conversation, so a screenshot is visible without opening the browser.
+  // Video and audio stream from the loopback server: the file is never read
+  // into JS, so a 1 GB clip plays and seeks like any other <video>.
+  function mediaStrip(body) {
     var strip = body.querySelector('.chat-artifact-imgs');
     if (!strip) {
       strip = document.createElement('div');
       strip.className = 'chat-artifact-imgs';
       body.appendChild(strip);
     }
+    return strip;
+  }
+  function addChatVideo(path, bodyEl) {
+    var body = bodyEl || (S.current && S.current.body);
+    if (!body) return;
+    var strip = mediaStrip(body);
+    var url = mediaUrl(path);
+    if (!url) { addChatFileChip(path, strip); return; }
+    if (strip.querySelector('[data-path="' + path.replace(/"/g, '\\"') + '"]')) return;
+    var info = mediaInfo(path);
+    var wrap = document.createElement('div');
+    wrap.className = 'chat-artifact-video';
+    wrap.setAttribute('data-path', path);
+    var v = document.createElement('video');
+    v.controls = true;
+    v.playsInline = true;
+    v.preload = 'metadata';
+    v.src = url;
+    if (info && info.width > 0 && info.height > 0) {
+      v.style.aspectRatio = info.width + ' / ' + info.height;
+    }
+    wrap.appendChild(v);
+    var cap = document.createElement('div');
+    cap.className = 'chat-video-cap';
+    var nm = path.split('/').pop() || '视频';
+    cap.textContent = nm + (info && info.durationMs ? ' · ' + fmtDuration(info.durationMs) : '');
+    wrap.appendChild(cap);
+    strip.appendChild(wrap);
+  }
+  function addChatAudio(path, bodyEl) {
+    var body = bodyEl || (S.current && S.current.body);
+    if (!body) return;
+    var strip = mediaStrip(body);
+    var url = mediaUrl(path);
+    if (!url) { addChatFileChip(path, strip); return; }
+    if (strip.querySelector('[data-path="' + path.replace(/"/g, '\\"') + '"]')) return;
+    var wrap = document.createElement('div');
+    wrap.className = 'chat-artifact-audio';
+    wrap.setAttribute('data-path', path);
+    var a = document.createElement('audio');
+    a.controls = true;
+    a.preload = 'metadata';
+    a.src = url;
+    wrap.appendChild(a);
+    var cap = document.createElement('div');
+    cap.className = 'chat-video-cap';
+    cap.textContent = path.split('/').pop() || '音频';
+    wrap.appendChild(cap);
+    strip.appendChild(wrap);
+  }
+  function addChatFileChip(path, strip) {
+    if (strip.querySelector('[data-path="' + path.replace(/"/g, '\\"') + '"]')) return;
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'chat-artifact-file';
+    b.setAttribute('data-path', path);
+    b.textContent = '📄 ' + (path.split('/').pop() || path);
+    b.addEventListener('click', function () { openPreview(path, 'chat'); });
+    strip.appendChild(b);
+  }
+  function addChatImage(path, bodyEl) {
+    if (!isImagePath(path)) {
+      if (isVideoPath(path)) addChatVideo(path, bodyEl);
+      else if (isAudioPath(path)) addChatAudio(path, bodyEl);
+      return;
+    }
+    var body = bodyEl || (S.current && S.current.body);
+    if (!body) return;
+    var strip = mediaStrip(body);
     var existingBtn = null;
     Array.prototype.forEach.call(strip.children, function (c) {
       if (c.getAttribute('data-path') === path) existingBtn = c;
@@ -1288,7 +1473,7 @@
       // Same path can be rewritten by a later tool loop; the old data URL
       // would otherwise keep showing the previous revision.
       var ex = existingBtn.querySelector('img');
-      if (ex) loadThumb(path, function (src) { if (src) ex.src = src; });
+      if (ex) loadThumb(path, function (src) { if (src) ex.src = src; }, true);
       return;
     }
     var b = document.createElement('button');
@@ -1320,14 +1505,14 @@
       var p = b.getAttribute('data-path');
       var img = b.querySelector('img');
       if (!p || !img) return;
-      loadThumb(p, function (src) { if (src) img.src = src; });
+      loadThumb(p, function (src) { if (src) img.src = src; }, true);
     });
   }
   function showArtifactsAsImages(el, list) {
     if (!el || !list || !list.length) return;
     var body = el.querySelector('.body');
     if (!body) return;
-    list.forEach(function (p) { if (isImagePath(p)) addChatImage(p, body); });
+    list.forEach(function (p) { if (isImagePath(p) || isVideoPath(p) || isAudioPath(p)) addChatImage(p, body); });
   }
 
   // ---------------- rpc commands ----------------
@@ -1354,14 +1539,29 @@
       S.pending[id] = cb;
       // A slot that dies never answers; without a TTL its closure (and the
       // message it captured) stays in memory for the rest of the session.
-      setTimeout(function () {
+      var ttl = setTimeout(function () {
         if (S.pending[id] !== cb) return;
         delete S.pending[id];
         try { cb({ success: false, error: 'timeout' }); } catch (e) {}
       }, 120000);
+      cb._ttl = ttl;
     }
     rpcSendTo(slot, obj);
     return id;
+  }
+
+  // When a Pi process exits, everything still waiting on it will never answer.
+  // Fail those callbacks now instead of leaving the UI on "正在切换会话…" for
+  // the full two-minute timeout.
+  function failPendingForSlot(slot, reason) {
+    var ids = Object.keys(S.pending || {});
+    ids.forEach(function (id) {
+      var cb = S.pending[id];
+      if (!cb || cb._slot !== slot) return;
+      delete S.pending[id];
+      if (cb._ttl) clearTimeout(cb._ttl);
+      try { cb({ success: false, error: reason || '连接已断开' }); } catch (e) {}
+    });
   }
 
   // Commands default to the slot currently being rendered, which is the
@@ -1405,7 +1605,7 @@
     }
     for (var ri = 0; ri < SLOT_MAX; ri++) {
       if (slots[ri].streaming) {
-        toast('会话 ' + (ri + 1) + ' 还在跑，先停止再重启');
+        toast('还有会话在跑（可能在后台），先停止再重启');
         return;
       }
     }
@@ -1642,11 +1842,46 @@
     el.querySelector('.bubble-text').textContent = text;
     var imgs = el.querySelector('.bubble-imgs');
     (images || []).forEach(function (im) {
-      var img = document.createElement('img');
-      img.className = 'bubble-img';
-      img.src = 'data:' + (im.mimeType || 'image/jpeg') + ';base64,' + im.data;
-      img.alt = im.name || '图片';
-      imgs.appendChild(img);
+      var kind = attachKind(im);
+      if (kind === 'image') {
+        var img = document.createElement('img');
+        img.className = 'bubble-img';
+        img.alt = im.name || '图片';
+        if (im.data) img.src = 'data:' + (im.mimeType || 'image/jpeg') + ';base64,' + im.data;
+        else if (im.path) loadThumb(im.path, function (src) { if (src) img.src = src; });
+        else return;
+        imgs.appendChild(img);
+        return;
+      }
+      if (kind === 'video' && im.path) {
+        var url = mediaUrl(im.path);
+        if (url) {
+          var v = document.createElement('video');
+          v.className = 'bubble-video';
+          v.controls = true;
+          v.playsInline = true;
+          v.preload = 'metadata';
+          v.src = url;
+          imgs.appendChild(v);
+          return;
+        }
+      }
+      if (kind === 'audio' && im.path) {
+        var url2 = mediaUrl(im.path);
+        if (url2) {
+          var a = document.createElement('audio');
+          a.className = 'bubble-audio';
+          a.controls = true;
+          a.preload = 'metadata';
+          a.src = url2;
+          imgs.appendChild(a);
+          return;
+        }
+      }
+      var chip = document.createElement('span');
+      chip.className = 'bubble-file';
+      chip.textContent = '📄 ' + attachLabel(im);
+      imgs.appendChild(chip);
     });
     if (!images || !images.length) imgs.remove();
     addMsgActions(el, 'user', function () { return text; });
@@ -1657,13 +1892,16 @@
     return el;
   }
 
-  function addLoginCard() {
+  function addLoginCard(mode) {
     if (chat.querySelector('.login-card')) return;
+    var auth = mode === 'auth';
     var el = document.createElement('div');
     el.className = 'login-card';
     el.innerHTML =
-      '<div class="lc-title">还没有可用模型</div>' +
-      '<div class="lc-sub">可以直接用账号登录，或粘贴一个 API Key。整个过程都在应用内，不需要输入命令。</div>' +
+      '<div class="lc-title">' + (auth ? '接口认证失效了' : '还没有可用模型') + '</div>' +
+      '<div class="lc-sub">' + (auth
+        ? '当前的 Key 或登录状态被拒绝（401/403）。重新登录，或粘贴一个新的 API Key 即可继续。'
+        : '可以直接用账号登录，或粘贴一个 API Key。整个过程都在应用内，不需要输入命令。') + '</div>' +
       '<div class="card-cta"><button id="loginGo">账号登录</button><button id="loginRefresh">用 API Key</button><button id="loginCustom">自定义接口</button></div>';
     chat.appendChild(el);
     setEmptyVisible(false);
@@ -1788,7 +2026,9 @@
     kind = kind === 'subagent' || kind === 'background' ? kind : 'work';
     var key = kind === 'subagent' ? '_piSubagentGroup' : kind === 'background' ? '_piBgGroup' : '_piToolGroup';
     var g = host[key];
-    if (g && g.parentNode === host) return g;
+    // 只有这一组还排在正文最后（后面没追加过回答文本）时才继续往里塞；
+    // 回答完又调工具时新建一个工具框，按时间顺序往下排。
+    if (g && g.parentNode === host && !g.nextElementSibling) return g;
     var label = kind === 'subagent' ? '子代理' : kind === 'background' ? '后台任务' : '工作记录';
     g = document.createElement('div');
     g.className = 'tool-group' + (kind === 'subagent' ? ' subagent-group' : kind === 'background' ? ' bg-group' : '');
@@ -1802,15 +2042,8 @@
       '</button>' +
       '<div class="tool-group-body"></div>' +
       '<button type="button" class="tg-jump hidden" aria-label="回到工具底部">↓</button>';
-    // Keep a stable reading order: work log, background jobs, sub-agents.
-    var rank = { work: 0, background: 1, subagent: 2 };
-    var before = null;
-    Array.prototype.forEach.call(host.children, function (ch) {
-      if (!ch.classList || !ch.classList.contains('tool-group')) return;
-      var r = rank[ch.dataset.kind || 'work'];
-      if (r !== undefined && r > rank[kind] && !before) before = ch;
-    });
-    host.insertBefore(g, before);
+    // 按出现顺序追加在正文末尾（每次“回答后再调工具”都是独立的新框）
+    host.appendChild(g);
     host[key] = g;
     var tgBody = g.querySelector('.tool-group-body');
     if (tgBody) installScrollFollow(tgBody);
@@ -1876,7 +2109,8 @@
     el.className = 'tool';
     el.innerHTML =
       '<summary><span class="tool-name"></span><span class="tool-arg"></span><span class="tool-state">运行中</span><button type="button" class="tool-copy">复制</button></summary>' +
-      '<div class="tool-body"><div class="label">参数</div><pre class="tool-args"></pre><div class="label">输出</div><pre class="tool-out"></pre></div>';
+      '<div class="tool-body"><div class="label">参数</div><pre class="tool-args"></pre><div class="label">输出</div><pre class="tool-out"></pre></div>' +
+      '<button type="button" class="tool-jump hidden" aria-label="回到输出底部">↓</button>';
     el.querySelector('.tool-name').textContent = toolHumanName(name, args);
     el.querySelector('.tool-name').title = name || 'tool';
     el.querySelector('.tool-arg').textContent = toolSummaryArg(name, args);
@@ -1902,6 +2136,28 @@
       var text = card.fullText || card.outEl.textContent || '';
       try { if (bridge && bridge.copyText) bridge.copyText(text); toast('完整输出已复制'); }
       catch (e) { toast('复制失败'); }
+    });
+    var tbody = el.querySelector('.tool-body');
+    if (tbody) installScrollFollow(tbody);
+    var tjump = el.querySelector('.tool-jump');
+    if (tjump) tjump.addEventListener('click', function (ev) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      var b = el.querySelector('.tool-body');
+      if (!b) return;
+      b._follow = true;
+      b.scrollTop = b.scrollHeight;
+      tjump.classList.add('hidden');
+    });
+    el.addEventListener('toggle', function () {
+      // 展开长输出时人是从开头读起的：先别自动跟底，给个 ↓ 回到底部/最新输出
+      var b = el.querySelector('.tool-body');
+      if (!b || !el.open) return;
+      if (b.scrollHeight - b.clientHeight > 24 && b.scrollTop < 24) {
+        b._follow = false;
+        b._followLastTop = b.scrollTop;
+        if (tjump) tjump.classList.remove('hidden');
+      }
     });
     S.toolCards[id] = card;
     refreshToolGroup(card);
@@ -2007,15 +2263,29 @@
         }
       }
     } catch (e) {}
-    try { renderTaskStrip(); } catch (e) {}
+    // The task panel only changes for sub-agent / background tools; rebuilding
+    // it on every ordinary tool tick was wasted work.
+    if (String(name || '').toLowerCase() === 'subagent' || isBackgroundTool(name, args)) {
+      try { renderTaskStrip(); } catch (e) {}
+    }
     var card = ensureToolCard(id, name, args, null);
+    // A write/edit tool carries the whole file in its args and a bash tool's
+    // output grows without bound; re-serializing and rewriting both on every
+    // streaming tick was the main source of heat during long tool loops.
+    // Serialize args once, and only touch the DOM when the text really changed.
     if (args) {
-      card.argsEl.textContent = pretty(args);
-      card.argEl.textContent = toolSummaryArg(name, args);
+      if (card.argsKey !== args) {
+        card.argsKey = args;
+        card.argsText = pretty(args);
+        card.argText = toolSummaryArg(name, args);
+        card.argsEl.textContent = card.argsText;
+        card.argEl.textContent = card.argText;
+      }
     }
     if (result !== undefined && result !== null) {
       card.fullText = toolResultText(result);
-      card.outEl.textContent = card.fullText.slice(0, 20000);
+      if (isError === true || isError === false) flushToolOutput(card);
+      else scheduleToolOutput(card);
     }
     if (stateText) {
       card.stateEl.textContent = stateText;
@@ -2034,6 +2304,32 @@
     } catch (e) {}
     scrollBottom();
     return card;
+  }
+
+  // Coalesce tool output writes to ~8 fps: a streaming bash command used to
+  // push a full re-layout on every token.
+  function flushToolOutput(card) {
+    if (!card || !card.outEl) return;
+    if (card.outTimer) { clearTimeout(card.outTimer); card.outTimer = 0; }
+    var text = String(card.fullText || '').slice(0, 20000);
+    if (card.outText === text) return;
+    card.outText = text;
+    // 展开的工具详情：跟着新输出停在底部；用户往上翻看时就保持他的位置
+    var box = card.el ? card.el.querySelector('.tool-body') : null;
+    var keep = box && box._follow === false ? box.scrollTop : -1;
+    card.outEl.textContent = text;
+    if (box) {
+      if (keep >= 0) box.scrollTop = keep;
+      else followScrollEl(box);
+    }
+  }
+  function scheduleToolOutput(card) {
+    if (!card || !card.outEl) return;
+    if (card.outTimer) return;
+    card.outTimer = setTimeout(function () {
+      card.outTimer = 0;
+      flushToolOutput(card);
+    }, 120);
   }
 
   function openToolResult(id) {
@@ -2071,6 +2367,12 @@
 
   function renderContentBlocks(blocks, parent, toolResults, thinkCtx) {
     var textEls = {};
+    // 每条 assistant 消息（每轮回答）的工具调用单独成组
+    if (parent) {
+      parent._piToolGroup = null;
+      parent._piSubagentGroup = null;
+      parent._piBgGroup = null;
+    }
     (blocks || []).forEach(function (block, idx) {
       if (!block) return;
       if (block.type === 'text') {
@@ -2369,6 +2671,12 @@
       v.textEls = {};
       v.thinkEls = {};
       v.toolEls = {};
+      // 新一轮回答的工具调用另起一组工具框，不并进上一轮的框里
+      if (v.body) {
+        v.body._piToolGroup = null;
+        v.body._piSubagentGroup = null;
+        v.body._piBgGroup = null;
+      }
       // A new model iteration starts a new round in the same thinking card.
       v.thinkRoundActive = false;
       v.el.classList.add('streaming');
@@ -2739,6 +3047,39 @@
     showSheetLayer($('extuiSheet'), $('extuiScrim'));
   }
 
+  // "等待连接" / "插入中" tags are one-shot state, not decoration: drop them as
+  // soon as the turn they were waiting for starts or ends.
+  function clearPendingTags(slot) {
+    try {
+      var sl = slots[slot];
+      if (!sl) return;
+      if (sl.pendingTag && sl.pendingTag.parentNode) sl.pendingTag.remove();
+      sl.pendingTag = null;
+      sl.pendingBubble = null;
+      if (sl.steerTag && sl.steerTag.parentNode) sl.steerTag.remove();
+      sl.steerTag = null;
+      // Every .queue-tag is a transient state ("等待连接" / "插入中" / "已发送").
+      // None of them should survive the turn they belong to.
+      var stray = document.querySelectorAll('.queue-tag');
+      Array.prototype.forEach.call(stray, function (t) { if (t.parentNode) t.remove(); });
+    } catch (e) {}
+  }
+
+  // A held message that finally went out: say so on the bubble for a moment,
+  // then drop the tag instead of leaving "等待连接" up for the rest of the chat.
+  function markPendingTagSent(slot) {
+    try {
+      var sl = slots[slot];
+      if (!sl) return;
+      var tag = sl.pendingTag;
+      sl.pendingTag = null;
+      sl.pendingBubble = null;
+      if (!tag) return;
+      tag.textContent = '已发送';
+      setTimeout(function () { if (tag.parentNode) tag.remove(); }, 1400);
+    } catch (e) {}
+  }
+
   function handleEvent(ev, slot) {
     slot = slot == null ? renderSlot : clampSlot(slot);
     try { slots[slot].sawActivity = true; } catch (e) {}
@@ -2759,8 +3100,9 @@
           if (!pq) pq = slots[slot].pendingUi = [];
           try { ev._queuedAt = Date.now(); } catch (e) {}
           pq.push(ev);
-          addNotice('会话 ' + (slot + 1) + ' 需要确认：' + (ev.title || ev.method || '工具调用'));
-          toast('会话 ' + (slot + 1) + ' 等待你确认');
+          var bgTitle = slots[slot].title || ('会话 ' + (slot + 1));
+          addNotice('后台会话「' + bgTitle + '」需要确认：' + (ev.title || ev.method || '工具调用'));
+          toast('后台会话「' + bgTitle + '」等待你确认，点开它可以处理');
           break;
         }
         handleExtensionUi(ev, slot);
@@ -2775,6 +3117,8 @@
         asl.subagentTasks = null;
         asl.subagentRunId = null;
         asl.backgroundTasks = null;
+        // The turn is running, so anything that was waiting for it has landed.
+        clearPendingTags(slot);
         renderSlotChips();
         try { syncDrawerRunningMarks(); } catch (e) {}
         try { updateQueueHint(); } catch (e) {}
@@ -2800,6 +3144,7 @@
         fsl.subagentTasks = null;
         fsl.subagentRunId = null;
         fsl.backgroundTasks = null;
+        clearPendingTags(slot);
         // Reply-done notifications are emitted natively in PiService so they
         // still arrive when the WebView is frozen in the background.
         if (slot === activeSlot) {
@@ -2811,6 +3156,12 @@
           try { document.dispatchEvent(new CustomEvent('pi:assistant-done')); } catch (e) {}
         } else {
           fsl.turnState = 'done';
+          // 后台继续跑的会话结束时提醒一声（用户此时在看别的会话）
+          try {
+            var bgName = fsl.title || ('后台会话 ' + (slot + 1));
+            toast('「' + bgName + '」' + (ev.aborted ? '已停止' : '已完成'));
+            addNotification('后台会话' + (ev.aborted ? '已停止' : '已完成') + '：' + bgName, 'info');
+          } catch (e) {}
         }
         renderSlotChips();
         try { syncDrawerRunningMarks(); } catch (e) {}
@@ -2824,11 +3175,9 @@
             if (!q || !q.length) return;
             var item = q.shift();
             try { renderQueuedPrompts(); } catch (e) {}
+            // The bubble appearing at the bottom is the feedback; a "已发送"
+            // tag here would be wiped by the agent_start that follows anyway.
             var qb = addUser(item.text || '请看这些图片', item.images || []);
-            var qtag = document.createElement('span');
-            qtag.className = 'queue-tag';
-            qtag.textContent = '已发送';
-            qb.querySelector('.bubble').appendChild(qtag);
             setSendStop(true, slot);
             if (slot === activeSlot) {
               setStatus('busy', '正在执行排队消息');
@@ -2914,6 +3263,7 @@
     var cb = rec.id && S.pending[rec.id];
     if (cb) {
       delete S.pending[rec.id];
+      if (cb._ttl) clearTimeout(cb._ttl);
       cb(rec);
     }
     if (!rec.success) {
@@ -2927,7 +3277,17 @@
         if (rec.command === 'prompt') {
           if (!S.promptWasStreaming) setSendStop(false, slot == null ? renderSlot : slot);
           var em = String(rec.error || '').toLowerCase();
-          if ((!S.models || !S.models.length) && /key|auth|login|credential|401|unauthor|登录/.test(em)) addLoginCard();
+          // 401/403 means the stored key is bad even when the model list was
+          // fetched successfully earlier; that check used to hide the only way
+          // to re-enter a key. Clear the cache so the card can appear.
+          var authFail = /\b401\b|\b403\b|unauthor|invalid api key|incorrect api key|authentication|api[_ ]?key|登录|凭据/.test(em);
+          var quotaFail = /\b429\b|rate.?limit|quota|insufficient|余额|额度|too many requests/.test(em);
+          if (authFail) {
+            S.models = [];
+            addLoginCard('auth');
+          } else if (quotaFail) {
+            addNotice('接口限流或额度不足，稍后重试，或在设置里换一个模型。');
+          }
           var er = document.createElement('div');
           er.className = 'card-error';
           er.textContent = rec.error || '发送失败';
@@ -3020,6 +3380,7 @@
         S.toolCards = Object.create(null);
         S.stats = null;
         S.sessionFile = null;
+        S.turnEpoch = (S.turnEpoch || 0) + 1;
         if (slot != null && slots[slot]) {
           slots[slot].sessionFile = null;
           slots[slot].fresh = true;
@@ -3049,7 +3410,7 @@
         }
         break;
       case 'abort':
-        toast('已请求停止');
+        if (!S.switching) toast('已请求停止');
         break;
     }
   }
@@ -3240,7 +3601,7 @@
     var busySlot = -1;
     for (var bi = 0; bi < SLOT_MAX; bi++) { if (slots[bi].streaming) { busySlot = bi; break; } }
     if (busySlot >= 0) {
-      toast('会话 ' + (busySlot + 1) + ' 还在跑，先停止再切到终端');
+      toast('还有会话在跑（可能在后台），先停止再切到终端');
       return;
     }
     // Switching to the terminal kills every RPC process on the service side.
@@ -3316,50 +3677,132 @@
     }
     renderModelList();
   }
+  var modelQuery = '';
+  var modelCollapsed = Object.create(null);
+
+  function modelMatches(m, q) {
+    if (!q) return true;
+    var hay = ((m.name || '') + ' ' + (m.id || '') + ' ' + (m.provider || '')).toLowerCase();
+    return hay.indexOf(q) >= 0;
+  }
+
+  function modelMetaText(m) {
+    var parts = [];
+    if (m.contextWindow) parts.push(fmtCtxNum(m.contextWindow) + ' 上下文');
+    if (m.reasoning) parts.push('可思考');
+    if (m.cost && (m.cost.input || m.cost.output)) {
+      parts.push('$' + (m.cost.input || 0) + '/' + (m.cost.output || 0) + ' 每百万');
+    }
+    return parts.join(' · ');
+  }
+
+  function pickModel(m) {
+    sendCmd('set_model', { provider: m.provider, modelId: m.id }, function (r) {
+      if (r && r.success) {
+        setModel(m);
+        try { loadThinkingLevels(); } catch (e) {}
+        closeSheet();
+        toast('已切换到 ' + (m.name || m.id));
+      } else toast('切换失败：' + ((r && r.error) || ''));
+    });
+  }
+
   function renderModelList() {
     var list = $('modelList');
+    if (!list) return;
     list.innerHTML = '';
+    var q = String(modelQuery || '').trim().toLowerCase();
+
     if (!S.models.length) {
-      var d = document.createElement('div');
-      d.className = 'model-empty';
-      d.textContent = '还没有可用模型。先打开终端运行 /login，或在终端里配置 API key。';
-      list.appendChild(d);
+      var empty = document.createElement('div');
+      empty.className = 'ms-empty';
+      empty.innerHTML = '<div class="ms-empty-title">还没有可用模型</div>' +
+        '<div class="ms-empty-sub">先在“接口与型号”里配一个接口，模型会自动出现在这里。</div>';
+      list.appendChild(empty);
       var b = document.createElement('button');
-      b.className = 'drawer-item';
-      b.textContent = '登录模型';
-      b.addEventListener('click', function () { openLogin('oauth'); });
+      b.className = 'primary-btn ms-empty-btn';
+      b.textContent = '去配置接口';
+      b.addEventListener('click', function () { closeSheet(); openLogin('key'); });
       list.appendChild(b);
+      if ($('modelCount')) $('modelCount').textContent = '';
       return;
     }
-    S.models.forEach(function (m) {
-      var row = document.createElement('div');
-      row.className = 'model-row';
-      var b = document.createElement('button');
-      b.className = 'model-item' + (S.model && S.model.id === m.id ? ' active' : '');
-      var ctx = m.contextWindow ? fmtCtxNum(m.contextWindow) + ' ctx' : '';
-      var cost = m.cost ? ' · $' + (m.cost.input || 0) + '/' + (m.cost.output || 0) : '';
-      b.innerHTML = '<span class="mi-name">' + esc(m.name || m.id) + '</span>' +
-        '<span class="mi-meta">' + esc((m.provider || '') + (ctx ? ' · ' + ctx : '') + cost) + '</span>';
-      b.addEventListener('click', function () {
-        sendCmd('set_model', { provider: m.provider, modelId: m.id }, function (r) {
-          if (r.success) { setModel(m); loadThinkingLevels(); closeSheet(); }
-          else toast('切换失败：' + (r.error || ''));
-        });
+
+    var shown = S.models.filter(function (m) { return modelMatches(m, q); });
+    var groups = [];
+    var byKey = Object.create(null);
+    shown.forEach(function (m) {
+      var key = m.provider || '其他';
+      if (!byKey[key]) { byKey[key] = { name: key, items: [] }; groups.push(byKey[key]); }
+      byKey[key].items.push(m);
+    });
+
+    if ($('modelCount')) {
+      $('modelCount').textContent = q
+        ? ('匹配 ' + shown.length + ' / ' + S.models.length + ' 个模型')
+        : (S.models.length + ' 个模型 · ' + groups.length + ' 个接口');
+    }
+
+    if (!shown.length) {
+      var none = document.createElement('div');
+      none.className = 'ms-empty';
+      none.innerHTML = '<div class="ms-empty-title">没有匹配的模型</div><div class="ms-empty-sub">换个关键词试试。</div>';
+      list.appendChild(none);
+      return;
+    }
+
+    var frag = document.createDocumentFragment();
+    groups.forEach(function (g) {
+      var head = document.createElement('div');
+      head.className = 'ms-group-head';
+      head.innerHTML = '<span class="ms-group-name"></span><span class="ms-group-num"></span>';
+      head.querySelector('.ms-group-name').textContent = g.name;
+      head.querySelector('.ms-group-num').textContent = String(g.items.length);
+      frag.appendChild(head);
+
+      g.items.forEach(function (m) {
+        var active = !!(S.model && S.model.id === m.id &&
+          (!S.model.provider || !m.provider || S.model.provider === m.provider));
+        var row = document.createElement('button');
+        row.type = 'button';
+        row.className = 'ms-row' + (active ? ' on' : '');
+        var meta = modelMetaText(m);
+        row.innerHTML = '<span class="ms-radio"></span>' +
+          '<span class="ms-main">' +
+            '<span class="ms-name"></span>' +
+            '<span class="ms-meta"></span>' +
+          '</span>';
+        row.querySelector('.ms-name').textContent = m.name || m.id;
+        var metaEl = row.querySelector('.ms-meta');
+        if (meta) metaEl.textContent = meta; else metaEl.remove();
+        if (isDefaultModel(m)) {
+          var tag = document.createElement('span');
+          tag.className = 'ms-def';
+          tag.textContent = '默认';
+          row.querySelector('.ms-main').appendChild(tag);
+        }
+        row.addEventListener('click', function () { pickModel(m); });
+        frag.appendChild(row);
       });
-      var star = document.createElement('button');
-      star.type = 'button';
-      var isDef = isDefaultModel(m);
-      star.className = 'model-star' + (isDef ? ' on' : '');
-      star.textContent = isDef ? '★' : '☆';
-      star.title = '设为默认模型';
-      star.setAttribute('aria-label', '设为默认模型');
-      star.addEventListener('click', function (ev) {
-        ev.stopPropagation();
-        saveDefaultModel(m);
-      });
-      row.appendChild(b);
-      row.appendChild(star);
-      list.appendChild(row);
+    });
+    list.appendChild(frag);
+  }
+
+  function wireModelSearch() {
+    var inp = $('modelSearch');
+    var clear = $('modelSearchClear');
+    if (!inp) return;
+    inp.addEventListener('input', function () {
+      modelQuery = inp.value || '';
+      if (clear) clear.classList.toggle('hidden', !modelQuery);
+      renderModelList();
+    });
+    if (clear) clear.addEventListener('click', function () {
+      inp.value = '';
+      modelQuery = '';
+      clear.classList.add('hidden');
+      renderModelList();
+      try { inp.focus(); } catch (e) {}
     });
   }
 
@@ -3678,6 +4121,11 @@
     try { if (bridge && bridge.dockVisibleNow) bridge.dockVisibleNow(false); } catch (e) {}
     closeDrawer();
     setTimeout(function () { S.dockHold = false; }, 0);
+    var si = $('modelSearch');
+    if (si) si.value = '';
+    modelQuery = '';
+    var sc = $('modelSearchClear');
+    if (sc) sc.classList.add('hidden');
     renderModelList();
     loadThinkingLevels();
     showSheetLayer($('modelSheet'), $('sheetScrim'));
@@ -3716,7 +4164,7 @@
     var count = $('drawerCount');
     if (count) {
       var rc = 0;
-      for (var ri = 0; ri < visibleSlotCount(); ri++) if (slotBusy(slots[ri])) rc++;
+      for (var ri = 0; ri < SLOT_MAX; ri++) if (slotBusy(slots[ri])) rc++;
       count.textContent = totalMatches ? ((rc ? rc + ' 在跑 · ' : '') + totalMatches) : '';
     }
     if (!arr.length) {
@@ -3739,7 +4187,7 @@
     // fresh slot has no session file yet, its newest row in that slot dir is
     // the one being written.
     var runningPaths = Object.create(null), fallbackSlot = Object.create(null);
-    for (var si = 0; si < visibleSlotCount(); si++) {
+    for (var si = 0; si < SLOT_MAX; si++) {
       var ssl = slots[si];
       if (!slotBusy(ssl)) continue;
       if (ssl.sessionFile) runningPaths[ssl.sessionFile] = 1;
@@ -3773,7 +4221,7 @@
       nm.textContent = sessionDisplayName(it) || '未命名对话';
       var meta = document.createElement('small');
       var kb = Math.max(1, Math.round((it.size || 0) / 1024));
-      meta.textContent = (it.slot > 0 ? '并行 ' + (it.slot + 1) + ' · ' : '') + drawerWhen(it.time) + ' · ' + kb + ' KB';
+      meta.textContent = drawerWhen(it.time) + ' · ' + kb + ' KB';
       txt.appendChild(nm); txt.appendChild(meta);
       var chev = document.createElement('span');
       chev.className = 'dw-item-chev';
@@ -3849,7 +4297,7 @@
   }
 
   function sessionInUse(path) {
-    for (var i = 0; i < visibleSlotCount(); i++) {
+    for (var i = 0; i < SLOT_MAX; i++) {
       if (slots[i] && slotBusy(slots[i]) && slots[i].sessionFile === path) return i;
     }
     return -1;
@@ -3924,7 +4372,7 @@
       piConfirm('删除这个会话？删了就找不回来了。', '删除', true).then(function (ok) {
         if (!ok) return;
         var busySlot = sessionInUse(it.path);
-        if (busySlot >= 0) { toast('会话 ' + (busySlot + 1) + ' 还在运行，先停止再删除'); return; }
+        if (busySlot >= 0) { toast('这条会话还在运行，先停止再删除'); return; }
         var r = {};
         try { r = JSON.parse(bridge.deleteSession(it.path) || '{}'); } catch (e) {}
         if (!r.ok) { toast(r.error || '删除失败'); return; }
@@ -3946,7 +4394,7 @@
     var rows = box.querySelectorAll('.dw-item');
     if (!rows.length) return;
     var runningPaths = Object.create(null), fallbackSlot = Object.create(null);
-    for (var si = 0; si < visibleSlotCount(); si++) {
+    for (var si = 0; si < SLOT_MAX; si++) {
       var ssl = slots[si];
       if (!slotBusy(ssl)) continue;
       if (ssl.sessionFile) runningPaths[ssl.sessionFile] = 1;
@@ -4188,6 +4636,9 @@
       }
     } catch (e) {}
     try { refreshThemePills(); } catch (e) {}
+    // --accent-text depends on the background, so it must be recomputed when
+    // the theme flips, not only when the user picks a new accent.
+    try { applyAccent(localStorage.getItem(ACCENT_KEY) || ''); } catch (e) {}
   }
   function syncPageBg() {
     try {
@@ -4272,14 +4723,51 @@
     // dark ink earlier so pale/pastel accents stay readable on buttons.
     return lum > 0.179 ? '#101215' : '#ffffff';
   }
+  // The accent as a fill and the accent as text need different colors: #0071e3
+  // on a dark card is ~3:1, which is unreadable at 15px. Push the hue toward
+  // white (dark theme) or black (light theme) until it clears 4.5:1.
+  function relLum(hex) {
+    var m = /^([0-9a-f]{6})$/i.exec(String(hex).replace(/^#/, ''));
+    if (!m) return 0;
+    var n = parseInt(m[1], 16);
+    function chan(v) { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }
+    return 0.2126 * chan((n >> 16) & 255) + 0.7152 * chan((n >> 8) & 255) + 0.0722 * chan(n & 255);
+  }
+  function contrastRatio(a, b) {
+    var la = relLum(a), lb = relLum(b);
+    var hi = Math.max(la, lb), lo = Math.min(la, lb);
+    return (hi + 0.05) / (lo + 0.05);
+  }
+  function accentTextColor(color, dark) {
+    var base = String(color || '').replace(/^#/, '').slice(0, 6);
+    if (!/^[0-9a-f]{6}$/i.test(base)) return dark ? '#8ab4ff' : '#1f5fbf';
+    var bg = dark ? '#111214' : '#f2f3f5';
+    var target = dark ? 255 : 0;
+    var r = parseInt(base.slice(0, 2), 16), g = parseInt(base.slice(2, 4), 16), b = parseInt(base.slice(4, 6), 16);
+    var best = '#' + base;
+    for (var i = 0; i <= 20; i++) {
+      var t = i / 20;
+      var rr = Math.round(r + (target - r) * t);
+      var gg = Math.round(g + (target - g) * t);
+      var bb = Math.round(b + (target - b) * t);
+      var hex = '#' + [rr, gg, bb].map(function (v) { return ('0' + v.toString(16)).slice(-2); }).join('');
+      best = hex;
+      if (contrastRatio(hex, bg) >= 4.5) return hex;
+    }
+    return best;
+  }
   function applyAccent(color) {
     color = String(color || '').trim() || '#0071e3';
     // 支持 #RRGGBBAA：ink 只看前 6 位，--accent 保留完整 8 位
     var am = /^#?([0-9a-f]{6})([0-9a-f]{2})?$/i.exec(color);
     if (am) color = '#' + am[1] + (am[2] || '');
     var ink = accentInk(color);
+    var darkTheme = document.body.classList.contains('dark');
+    var accentText = accentTextColor(color, darkTheme);
     document.body.style.setProperty('--accent', color);
     document.body.style.setProperty('--on-accent', ink);
+    document.body.style.setProperty('--accent-text', accentText);
+    try { document.documentElement.style.setProperty('--accent-text', accentText); } catch (e) {}
     try { document.documentElement.style.setProperty('--on-accent', ink); } catch (e) {}
     try {
       var root = document.getElementById('miuixSettingsRoot');
@@ -4622,11 +5110,16 @@
     diagSheet: 'diagScrim', thinkSheet: 'thinkScrim', lineageSheet: 'lineageScrim',
     forkSheet: 'forkScrim', schedSheet: 'schedScrim', bookmarkSheet: 'bookmarkScrim',
     usageSheet: 'usageScrim', projectSheet: 'projectScrim', sessionSheet: 'sheetScrim',
-    modelSheet: 'sheetScrim', drawer: 'scrim'
+    modelSheet: 'sheetScrim', drawer: 'scrim', mcpSheet: 'mcpScrim',
+    mcpEditSheet: 'mcpEditScrim', mcpLogSheet: 'mcpLogScrim',
+    skillSheet: 'skillScrim', skillEditSheet: 'skillEditScrim',
+    updateSheet: 'updateScrim'
   };
   var BACK_LAYERS = ['dlgBox', 'extuiSheet', 'configSheet', 'loginSheet', 'miuixSettingsRoot',
     'settingsSheet', 'plusSheet', 'searchSheet', 'librarySheet', 'extSheet', 'diagSheet',
     'thinkSheet', 'lineageSheet', 'forkSheet', 'schedSheet', 'bookmarkSheet', 'usageSheet',
+    'skillEditSheet', 'skillSheet', 'mcpLogSheet', 'mcpEditSheet', 'mcpSheet',
+    'updateSheet', 'storageSheet', 'helpSheet',
     'projectSheet', 'sessionSheet', 'modelSheet', 'filesPage', 'drawer', 'welcome'];
   function edgeBackLayer() {
     if (!swipeGestureEnabled()) return null;
@@ -4827,6 +5320,7 @@
       if (b) b.classList.toggle('on', mode === p[1]);
     });
     if (off) { try { curveStop(); } catch (e) {} }
+    else { try { if (statusLine && statusLine.classList.contains('busy')) curveStart(); } catch (e) {} }
   }
   function enterSends() {
     try { return localStorage.getItem(ENTER_NEWLINE_KEY) !== '1'; } catch (e) { return true; }
@@ -5284,6 +5778,676 @@
     hideSheetLayer($('extSheet'), $('extScrim'));
   }
 
+  // ---------------- MCP 服务器管理 ----------------
+  // 以前只有一个 mcp.json 裸编辑器。Pi 自己知道每个服务器连没连上、几个工具、
+  // 报什么错（`pi mcp list` 会真去连一遍），所以状态交给原生跑命令，这里只负责
+  // 展示和写配置。写配置一律走 mcpSaveServer / mcpPatchServer，只动一项。
+
+  var MCP_EXPOSURE_HINT = {
+    codemode: 'codemode：工具通过一段脚本调用，不占上下文（默认）。',
+    deferred: 'deferred：模型先用 tool_search 找到工具，再调用。',
+    direct: 'direct：工具直接声明给模型，最直观，但每个工具都占上下文。',
+    hidden: 'hidden：不暴露给模型，只能被脚本里显式调用。'
+  };
+  var mcpState = { servers: null, loading: false, at: 0 };
+  var mcpEdit = { name: '', kind: 'stdio', exposure: 'codemode' };
+
+  function mcpStatusText(state) {
+    if (state === 'connected') return '已连接';
+    if (state === 'failed') return '连接失败';
+    if (state === 'needs-auth') return '需要登录';
+    if (state === 'disabled') return '已停用';
+    if (state === 'connecting') return '正在连接';
+    return state || '未知';
+  }
+  function mcpStatusClass(state) {
+    if (state === 'connected') return 'ok';
+    if (state === 'needs-auth') return 'warn';
+    if (state === 'failed') return 'bad';
+    return 'idle';
+  }
+
+  function renderMcpList() {
+    var box = $('mcpBody');
+    if (!box) return;
+    box.innerHTML = '';
+    if (mcpState.loading) {
+      var ld = document.createElement('div');
+      ld.className = 'mcp-loading';
+      ld.textContent = '正在连接每一台服务器…（连不上的最多等 60 秒）';
+      box.appendChild(ld);
+      return;
+    }
+    var list = mcpState.servers;
+    if (!list || !list.length) {
+      var e = document.createElement('div');
+      e.className = 'mcp-empty';
+      e.innerHTML = '<b>还没有 MCP 服务器</b><span>MCP 让 Pi 用上外部工具：文件系统、数据库、GitHub、搜索、内部系统。点下面的「添加服务器」，填一条命令或一个地址就行。</span>';
+      box.appendChild(e);
+      return;
+    }
+    // 需要处理的排前面，和 Pi 的 /mcp 一致
+    var rank = { 'failed': 0, 'needs-auth': 1, 'connected': 2, 'connecting': 2, 'disabled': 3 };
+    list = list.slice().sort(function (a, b) {
+      var ra = rank[a.state] == null ? 4 : rank[a.state];
+      var rb = rank[b.state] == null ? 4 : rank[b.state];
+      if (ra !== rb) return ra - rb;
+      return String(a.name).localeCompare(String(b.name));
+    });
+    list.forEach(function (s) {
+      var card = document.createElement('div');
+      card.className = 'mcp-card';
+
+      var head = document.createElement('div');
+      head.className = 'mcp-card-head';
+      var dot = document.createElement('span');
+      dot.className = 'mcp-dot ' + mcpStatusClass(s.state);
+      head.appendChild(dot);
+      var name = document.createElement('b');
+      name.textContent = s.name;
+      head.appendChild(name);
+      var st = document.createElement('span');
+      st.className = 'mcp-state ' + mcpStatusClass(s.state);
+      var n = Array.isArray(s.tools) ? s.tools.length : 0;
+      st.textContent = mcpStatusText(s.state) + (s.state === 'connected' ? ' · ' + n + ' 个工具' : '');
+      head.appendChild(st);
+      var sw = document.createElement('button');
+      sw.className = 'mi-switch mcp-sw';
+      setSwitch(sw, s.enabled !== false);
+      sw.addEventListener('click', function () { toggleMcpServer(s); });
+      head.appendChild(sw);
+      card.appendChild(head);
+
+      var sub = document.createElement('div');
+      sub.className = 'mcp-card-sub';
+      sub.textContent = (s.exposure || 'codemode') + ' · ' + (s.transport || '');
+      card.appendChild(sub);
+
+      if (s.error) {
+        var er = document.createElement('div');
+        er.className = 'mcp-card-err';
+        er.textContent = s.error;
+        card.appendChild(er);
+      }
+      if (n && s.state === 'connected') {
+        var chips = document.createElement('div');
+        chips.className = 'mcp-tools';
+        s.tools.slice(0, 24).forEach(function (t) {
+          var c = document.createElement('span');
+          c.className = 'mcp-tool';
+          c.textContent = t;
+          chips.appendChild(c);
+        });
+        if (n > 24) {
+          var more = document.createElement('span');
+          more.className = 'mcp-tool more';
+          more.textContent = '+' + (n - 24);
+          chips.appendChild(more);
+        }
+        card.appendChild(chips);
+      }
+
+      var acts = document.createElement('div');
+      acts.className = 'mcp-card-acts';
+      if (s.state === 'needs-auth') {
+        var lg = document.createElement('button');
+        lg.className = 'set-btn primary';
+        lg.textContent = '登录';
+        lg.addEventListener('click', function () { openMcpLogin(s.name); });
+        acts.appendChild(lg);
+      }
+      var ex = document.createElement('select');
+      ex.className = 'mcp-exposure';
+      ['codemode', 'deferred', 'direct', 'hidden'].forEach(function (k) {
+        var o = document.createElement('option');
+        o.value = k;
+        o.textContent = k;
+        if ((s.exposure || 'codemode') === k) o.selected = true;
+        ex.appendChild(o);
+      });
+      ex.addEventListener('change', function () { patchMcpServer(s.name, { exposure: ex.value }); });
+      acts.appendChild(ex);
+      var ed = document.createElement('button');
+      ed.className = 'set-btn';
+      ed.textContent = '编辑';
+      ed.addEventListener('click', function () { openMcpEditor(s.name); });
+      acts.appendChild(ed);
+      var del = document.createElement('button');
+      del.className = 'set-btn danger';
+      del.textContent = '删除';
+      del.addEventListener('click', function () { deleteMcpServer(s.name); });
+      acts.appendChild(del);
+      card.appendChild(acts);
+
+      box.appendChild(card);
+    });
+    // 重渲染（检查连接、改配置）后把“要重启才生效”的提示补回顶部
+    if (mcpState.restartNeeded) appendMcpRestartNote();
+  }
+
+  function appendMcpRestartNote() {
+    if (!$('mcpBody') || $('mcpRestartNote')) return;
+    var note = document.createElement('div');
+    note.id = 'mcpRestartNote';
+    note.className = 'mcp-note mcp-restart';
+    note.innerHTML = '改动要重启 Pi 才生效。<button class="link-btn" id="mcpRestartBtn">现在重启</button>';
+    $('mcpBody').insertBefore(note, $('mcpBody').firstChild);
+    var b = $('mcpRestartBtn');
+    if (b) b.addEventListener('click', function () { closeMcp(); restartRpc(); });
+  }
+
+  function refreshMcpList() {
+    if (!bridge || !bridge.mcpList) { toast('这个版本不支持 MCP 管理'); return; }
+    mcpState.loading = true;
+    mcpState.servers = mcpState.servers || [];
+    renderMcpList();
+    var started = false;
+    try { started = bridge.mcpList(); } catch (e) { started = false; }
+    if (!started) {
+      mcpState.loading = false;
+      renderMcpList();
+      toast('本地运行时还没准备好');
+      return;
+    }
+    // 命令没有回调时别让界面永远转圈
+    clearTimeout(refreshMcpList._t);
+    refreshMcpList._t = setTimeout(function () {
+      if (!mcpState.loading) return;
+      mcpState.loading = false;
+      mcpState.at = Date.now();
+      renderMcpList();
+      toast('检查超时，可以点「检查连接」重试');
+    }, 110000);
+  }
+  window.piMcpList = function (payload) {
+    clearTimeout(refreshMcpList._t);
+    var d = {};
+    try { d = JSON.parse(payload || '{}'); } catch (e) { d = {}; }
+    mcpState.loading = false;
+    mcpState.at = Date.now();
+    mcpState.servers = Array.isArray(d.servers) ? d.servers : [];
+    if (Array.isArray(d.errors) && d.errors.length) {
+      var msg = d.errors.map(function (x) { return x && x.message ? x.message : String(x); }).join('\n');
+      if (msg) toast(msg.slice(0, 160));
+    }
+    renderMcpList();
+  };
+
+  function patchMcpServer(name, patch) {
+    var r = {};
+    try { r = JSON.parse(bridge.mcpPatchServer(name, JSON.stringify(patch)) || '{}'); } catch (e) { r = {}; }
+    if (!r.ok) { toast(r.error || '保存失败'); return; }
+    refreshMcpList();
+  }
+  function toggleMcpServer(s) {
+    patchMcpServer(s.name, { enabled: s.enabled === false });
+  }
+  function deleteMcpServer(name) {
+    piConfirm('删除 MCP 服务器「' + name + '」？', '删除', true).then(function (ok) {
+      if (!ok) return;
+      var r = {};
+      try { r = JSON.parse(bridge.mcpDeleteServer(name) || '{}'); } catch (e) { r = {}; }
+      if (!r.ok) { toast(r.error || '删除失败'); return; }
+      toast('已删除「' + name + '」');
+      refreshMcpList();
+    });
+  }
+
+  function setMcpKind(kind) {
+    mcpEdit.kind = kind;
+    Array.prototype.forEach.call(document.querySelectorAll('.mcp-tab[data-kind]'), function (b) {
+      b.classList.toggle('on', b.getAttribute('data-kind') === kind);
+    });
+    if ($('mcpStdioPane')) $('mcpStdioPane').classList.toggle('hidden', kind !== 'stdio');
+    if ($('mcpHttpPane')) $('mcpHttpPane').classList.toggle('hidden', kind !== 'http');
+  }
+  function setMcpExposure(exp) {
+    mcpEdit.exposure = exp;
+    Array.prototype.forEach.call(document.querySelectorAll('#mcpExposure .mcp-tab'), function (b) {
+      b.classList.toggle('on', b.getAttribute('data-exp') === exp);
+    });
+    if ($('mcpExpHint')) $('mcpExpHint').textContent = MCP_EXPOSURE_HINT[exp] || '';
+  }
+
+  function openMcpEditor(name) {
+    var s = null;
+    if (name && mcpState.servers) {
+      for (var i = 0; i < mcpState.servers.length; i++) {
+        if (mcpState.servers[i].name === name) { s = mcpState.servers[i]; break; }
+      }
+    }
+    mcpEdit.name = name || '';
+    $('mcpEditTitle').textContent = name ? ('编辑「' + name + '」') : '添加 MCP 服务器';
+    $('mcpName').value = name || '';
+    $('mcpName').disabled = !!name;
+    $('mcpCommand').value = '';
+    $('mcpArgs').value = '';
+    $('mcpUrl').value = '';
+    $('mcpHeaders').value = '';
+    $('mcpDesc').value = '';
+    if ($('mcpEditError')) $('mcpEditError').textContent = '';
+    var kind = 'stdio';
+    if (s && s.transport) kind = /^https?:\/\//.test(s.transport) ? 'http' : 'stdio';
+    setMcpKind(kind);
+    setMcpExposure(s && s.exposure ? s.exposure : 'codemode');
+    if (name) loadMcpEntry(name);
+    showSheetLayer($('mcpEditSheet'), $('mcpEditScrim'));
+  }
+
+  // 从 mcp.json 里取回完整条目（列表接口只给摘要），把表单填上。
+  function loadMcpEntry(name) {
+    var d = {};
+    try { d = JSON.parse(bridge.readPiConfig('mcp.json') || '{}'); } catch (e) { d = {}; }
+    if (!d.ok) return;
+    var root = {};
+    try { root = JSON.parse(d.content || '{}'); } catch (e) { root = {}; }
+    var entry = root && root.mcpServers ? root.mcpServers[name] : null;
+    if (!entry) return;
+    if (entry.url) {
+      setMcpKind('http');
+      $('mcpUrl').value = entry.url || '';
+      var hs = entry.headers || {};
+      $('mcpHeaders').value = Object.keys(hs).map(function (k) { return k + ': ' + hs[k]; }).join('\n');
+    } else {
+      setMcpKind('stdio');
+      $('mcpCommand').value = entry.command || '';
+      $('mcpArgs').value = Array.isArray(entry.args) ? entry.args.join('\n') : '';
+    }
+    $('mcpDesc').value = entry.description || '';
+    if (entry.exposure) setMcpExposure(entry.exposure);
+  }
+
+  function closeMcpEditor() {
+    hideSheetLayer($('mcpEditSheet'), $('mcpEditScrim'));
+  }
+
+  function saveMcpEditor() {
+    var name = ($('mcpName').value || '').trim();
+    if (!/^[A-Za-z0-9_-]{1,64}$/.test(name)) {
+      if ($('mcpEditError')) $('mcpEditError').textContent = '名字只能用字母、数字、_ 和 -';
+      return;
+    }
+    var entry = {};
+    if (mcpEdit.kind === 'http') {
+      var url = ($('mcpUrl').value || '').trim();
+      if (!/^https?:\/\//.test(url)) {
+        if ($('mcpEditError')) $('mcpEditError').textContent = '请填一个 http(s) 地址';
+        return;
+      }
+      entry.url = url;
+      var headers = {};
+      ($('mcpHeaders').value || '').split('\n').forEach(function (ln) {
+        var c = ln.indexOf(':');
+        if (c <= 0) return;
+        var k = ln.slice(0, c).trim(), v = ln.slice(c + 1).trim();
+        if (k && v) headers[k] = v;
+      });
+      if (Object.keys(headers).length) entry.headers = headers;
+    } else {
+      var cmd = ($('mcpCommand').value || '').trim();
+      if (!cmd) {
+        if ($('mcpEditError')) $('mcpEditError').textContent = '请填要运行的命令';
+        return;
+      }
+      if (/\s/.test(cmd)) {
+        // Pi 的 command 是可执行文件本身，参数要放 args；带空格说明用户把它当成了整条命令。
+        if ($('mcpEditError')) $('mcpEditError').textContent = '命令只填可执行文件（如 npx），参数写到下面一栏';
+        return;
+      }
+      entry.command = cmd;
+      var args = ($('mcpArgs').value || '').split('\n').map(function (x) { return x.trim(); }).filter(function (x) { return x.length > 0; });
+      if (args.length) entry.args = args;
+    }
+    var desc = ($('mcpDesc').value || '').trim();
+    if (desc) entry.description = desc;
+    if (mcpEdit.exposure && mcpEdit.exposure !== 'codemode') entry.exposure = mcpEdit.exposure;
+
+    var r = {};
+    try { r = JSON.parse(bridge.mcpSaveServer(name, JSON.stringify(entry)) || '{}'); } catch (e) { r = {}; }
+    if (!r.ok) {
+      if ($('mcpEditError')) $('mcpEditError').textContent = r.error || '保存失败';
+      return;
+    }
+    closeMcpEditor();
+    toast('已保存「' + name + '」，正在检查连接');
+    refreshMcpList();
+    // 正在跑的会话要重启才会加载新服务器
+    markPiRestartNeeded();
+  }
+
+  function markPiRestartNeeded() {
+    mcpState.restartNeeded = true;
+    var old = $('mcpRestartNote');
+    if (old) old.remove();
+    appendMcpRestartNote();
+  }
+
+  function openMcp() {
+    closeDrawer();
+    closePlus();
+    renderMcpList();
+    showSheetLayer($('mcpSheet'), $('mcpScrim'));
+    refreshMcpList();
+  }
+  function closeMcp() {
+    hideSheetLayer($('mcpSheet'), $('mcpScrim'));
+  }
+  function closeMcpAll() {
+    closeMcp();
+    closeMcpEditor();
+    hideSheetLayer($('mcpLogSheet'), $('mcpLogScrim'));
+  }
+
+  // ---- OAuth 登录 ----
+  var mcpLoginState = { name: '', url: '', done: false };
+
+  function openMcpLogin(name) {
+    mcpLoginState = { name: name, url: '', done: false };
+    var r = false;
+    try { r = bridge.mcpLoginStart(name); } catch (e) { r = false; }
+    if (!r) { toast('无法启动登录进程'); return; }
+    addNotice('正在为 MCP 服务器「' + name + '」准备授权…');
+    // 授权页在系统浏览器里打开，回到应用后把地址栏那一整条粘回来
+    piAsk({
+      message: '正在为「' + name + '」准备授权。浏览器打开授权页并同意后，把跳转后地址栏里的整条地址粘到这里。',
+      input: true,
+      value: '',
+      ok: '提交'
+    }).then(function (v) {
+      if (v == null || !String(v).trim()) {
+        try { bridge.mcpLoginCancel(); } catch (e) {}
+        toast('已取消登录');
+        return;
+      }
+      try { bridge.mcpLoginInput(String(v).trim()); } catch (e) {}
+    });
+  }
+  window.piMcpLoginLine = function (name, stream, text) {
+    if (!text) return;
+    var t = String(text).trim();
+    var m = /(https?:\/\/[^\s]+)/.exec(t);
+    if (m && !mcpLoginState.url) {
+      mcpLoginState.url = m[1];
+      try { bridge.openUrl(m[1]); } catch (e) {}
+      addNotice('已在浏览器打开「' + name + '」的授权页，同意后把跳转地址粘回对话框。');
+    }
+  };
+  window.piMcpLoginDone = function (name, code, msg) {
+    mcpLoginState.done = true;
+    if (code === 0) {
+      addNotice('MCP 服务器「' + name + '」登录成功');
+      toast('登录成功');
+      refreshMcpList();
+      markPiRestartNeeded();
+    } else if (msg) {
+      addNotice('「' + name + '」登录失败：' + msg.slice(0, 200));
+      toast('登录失败');
+    }
+  };
+
+  function openMcpLog() {
+    var t = '';
+    try {
+      var r = JSON.parse(bridge.mcpLogTail(120) || '{}');
+      t = r.ok ? (r.text || '') : (r.error || '');
+    } catch (e) { t = ''; }
+    $('mcpLogText').textContent = t || '还没有日志。服务器报错时会写在这里（~/.pi/agent/mcp.log）。';
+    showSheetLayer($('mcpLogSheet'), $('mcpLogScrim'));
+  }
+
+  // ---------------- 技能（SKILL.md）管理 ----------------
+  // Pi 启动时只把每个技能的 name/description 放进系统提示，模型觉得相关才读全文。
+  // 一份技能 = ~/.pi/agent/skills/<名字>/SKILL.md，frontmatter 写 name、description、
+  // disable-model-invocation，后面是正文。保存后要 /reload 才会重新发现——RPC 模式
+  // 没有 reload 命令，所以这里用重启 Pi 进程实现。
+
+  var skillState = { list: null, id: '', name: '', extras: [] };
+
+  function parseSkillMd(content) {
+    var out = { name: '', description: '', hidden: false, body: '', extras: [] };
+    var s = String(content || '').replace(/\r\n/g, '\n').replace(/^\uFEFF/, '');
+    if (s.indexOf('---') === 0) {
+      var nl = s.indexOf('\n');
+      var end = s.indexOf('\n---', 3);
+      if (nl > 0 && end > 0) {
+        var fm = s.slice(nl + 1, end);
+        out.body = s.slice(end + 4).replace(/^\n+/, '');
+        fm.split('\n').forEach(function (ln) {
+          var c = ln.indexOf(':');
+          if (c <= 0) { if (ln.trim()) out.extras.push(ln); return; }
+          var k = ln.slice(0, c).trim().toLowerCase();
+          var v = ln.slice(c + 1).trim();
+          if (v.length > 1 && v.charAt(0) === '"' && v.charAt(v.length - 1) === '"') {
+            v = v.slice(1, -1).replace(/\\"/g, '"').replace(/\\\\/g, '\\');
+          } else if (v.length > 1 && v.charAt(0) === "'" && v.charAt(v.length - 1) === "'") {
+            v = v.slice(1, -1).replace(/''/g, "'");
+          }
+          if (k === 'name') out.name = v;
+          else if (k === 'description') out.description = v;
+          else if (k === 'disable-model-invocation') out.hidden = /^(true|yes)$/i.test(v);
+          else out.extras.push(ln);
+        });
+        return out;
+      }
+    }
+    out.body = s;
+    return out;
+  }
+
+  function skillYamlValue(v) {
+    var s = String(v == null ? '' : v).replace(/\s+/g, ' ').trim();
+    // 统一用双引号，冒号、井号、引号都不会被 YAML 误读
+    return '"' + s.replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '"';
+  }
+
+  function buildSkillMd(name, desc, hidden, body, extras) {
+    var lines = ['---'];
+    lines.push('name: ' + name);
+    lines.push('description: ' + skillYamlValue(desc));
+    if (hidden) lines.push('disable-model-invocation: true');
+    (extras || []).forEach(function (ln) { lines.push(ln); });
+    lines.push('---');
+    lines.push('');
+    lines.push(String(body || '').replace(/\r\n/g, '\n').replace(/\s+$/, ''));
+    lines.push('');
+    return lines.join('\n');
+  }
+
+  function loadSkillList() {
+    var arr = [];
+    try { arr = JSON.parse(bridge.listPiSkills() || '[]'); } catch (e) { arr = []; }
+    skillState.list = Array.isArray(arr) ? arr : [];
+    slashCache.at = 0;
+  }
+
+  function renderSkillList() {
+    var box = $('skillBody');
+    if (!box) return;
+    box.innerHTML = '';
+    var arr = skillState.list || [];
+    if (!arr.length) {
+      var e = document.createElement('div');
+      e.className = 'mcp-empty';
+      e.innerHTML = '<b>还没有技能</b><span>技能是一份带说明的 SKILL.md：Pi 启动时只把名字和描述交给模型，真用到了才读全文，所以写多长都不占上下文。模型会在合适的时候自己读它，也可以随时用 /skill:名字 强制调用。</span>';
+      box.appendChild(e);
+      if (skillState.reloadNeeded) appendSkillReloadNote();
+      return;
+    }
+    arr.forEach(function (s) {
+      var card = document.createElement('div');
+      card.className = 'mcp-card skill-card';
+      var head = document.createElement('div');
+      head.className = 'mcp-card-head';
+      var dot = document.createElement('span');
+      dot.className = 'mcp-dot ' + (s.hidden ? 'warn' : 'ok');
+      var nm = document.createElement('b');
+      nm.textContent = s.name || s.id;
+      head.appendChild(dot);
+      head.appendChild(nm);
+      var st = document.createElement('span');
+      st.className = 'mcp-state' + (s.hidden ? ' warn' : '');
+      st.textContent = s.hidden ? '仅手动调用' : '模型可选';
+      head.appendChild(st);
+      card.appendChild(head);
+
+      var sub = document.createElement('div');
+      sub.className = 'mcp-card-sub';
+      sub.textContent = '~/.pi/agent/skills/' + s.id + ' · ' + (Number(s.files) || 1) + ' 个文件';
+      card.appendChild(sub);
+
+      var desc = document.createElement('div');
+      desc.className = 'skill-desc';
+      desc.textContent = s.description || '（没有描述：Pi 不会加载没有描述的技能）';
+      card.appendChild(desc);
+
+      var acts = document.createElement('div');
+      acts.className = 'mcp-card-acts';
+      var bCall = document.createElement('button');
+      bCall.className = 'set-btn';
+      bCall.textContent = '调用';
+      bCall.addEventListener('click', function () { invokeSkill(s.name || s.id); });
+      var bEdit = document.createElement('button');
+      bEdit.className = 'set-btn';
+      bEdit.textContent = '编辑';
+      bEdit.addEventListener('click', function () { openSkillEditor(s.id); });
+      var bDel = document.createElement('button');
+      bDel.className = 'set-btn';
+      bDel.textContent = '删除';
+      bDel.addEventListener('click', function () { deleteSkill(s); });
+      acts.appendChild(bCall); acts.appendChild(bEdit); acts.appendChild(bDel);
+      card.appendChild(acts);
+      box.appendChild(card);
+    });
+    if (skillState.reloadNeeded) appendSkillReloadNote();
+  }
+
+  function appendSkillReloadNote() {
+    if (!$('skillBody') || $('skillReloadNote')) return;
+    var note = document.createElement('div');
+    note.id = 'skillReloadNote';
+    note.className = 'mcp-note mcp-restart';
+    note.innerHTML = '技能改动要重新加载 Pi 才生效。<button class="link-btn" id="skillReloadBtn">现在重载</button>';
+    $('skillBody').insertBefore(note, $('skillBody').firstChild);
+    var b = $('skillReloadBtn');
+    if (b) b.addEventListener('click', function () { closeSkills(); reloadPiRuntime(); });
+  }
+
+  function markSkillReloadNeeded() {
+    skillState.reloadNeeded = true;
+    var old = $('skillReloadNote');
+    if (old) old.remove();
+    appendSkillReloadNote();
+  }
+
+  function reloadPiRuntime() {
+    skillState.reloadNeeded = false;
+    mcpState.restartNeeded = false;
+    restartRpc();
+    toast('正在重启 Pi 以重载技能、扩展和设置…');
+  }
+
+  function openSkills() {
+    closeDrawer();
+    closePlus();
+    loadSkillList();
+    renderSkillList();
+    showSheetLayer($('skillSheet'), $('skillScrim'));
+  }
+  function closeSkills() {
+    hideSheetLayer($('skillSheet'), $('skillScrim'));
+  }
+  function closeSkillEditor() {
+    hideSheetLayer($('skillEditSheet'), $('skillEditScrim'));
+  }
+
+  function openSkillEditor(id) {
+    skillState.id = id || '';
+    skillState.name = '';
+    skillState.extras = [];
+    var title = $('skillEditTitle');
+    if (id) {
+      var r = {};
+      try { r = JSON.parse(bridge.readPiSkill(id) || '{}'); } catch (e) { r = {}; }
+      if (!r.ok) { toast(r.error || '读取失败'); return; }
+      var p = parseSkillMd(r.content || '');
+      $('skillId').value = id;
+      $('skillId').disabled = true;
+      skillState.name = p.name || id;
+      $('skillDesc').value = p.description || '';
+      $('skillBodyText').value = p.body || '';
+      setSwitch($('skillHidden'), !!p.hidden);
+      skillState.extras = p.extras || [];
+      if (title) title.textContent = '编辑技能';
+    } else {
+      $('skillId').value = '';
+      $('skillId').disabled = false;
+      $('skillDesc').value = '';
+      $('skillBodyText').value = '# 新技能\n\n写清楚步骤、命令和注意事项。技能目录里的脚本用相对路径引用。\n';
+      setSwitch($('skillHidden'), false);
+      if (title) title.textContent = '新建技能';
+    }
+    if ($('skillEditError')) $('skillEditError').textContent = '';
+    showSheetLayer($('skillEditSheet'), $('skillEditScrim'));
+    setTimeout(function () {
+      try { (id ? $('skillDesc') : $('skillId')).focus(); } catch (e) {}
+    }, 60);
+  }
+
+  function saveSkill() {
+    var id = String($('skillId').value || '').trim().toLowerCase();
+    var err = $('skillEditError');
+    if (!/^[a-z0-9-]{1,40}$/.test(id) || id.charAt(0) === '-' || id.charAt(id.length - 1) === '-' || id.indexOf('--') >= 0) {
+      if (err) err.textContent = '名字只能用小写字母、数字和 -，不能以 - 开头/结尾，也不能连续两个 -';
+      return;
+    }
+    var desc = String($('skillDesc').value || '').trim();
+    if (!desc) {
+      if (err) err.textContent = '描述不能为空：模型就是靠这句话决定要不要用这个技能';
+      return;
+    }
+    if (desc.length > 1024) {
+      if (err) err.textContent = '描述太长了（' + desc.length + ' 字），上限 1024 字';
+      return;
+    }
+    var hidden = switchOn($('skillHidden'));
+    // 编辑已有技能时保留它原本 frontmatter 里的 name（可能和目录名不同）
+    var nm = (skillState.id === id && skillState.name) ? skillState.name : id;
+    var content = buildSkillMd(nm, desc, hidden, $('skillBodyText').value, skillState.extras);
+    var r = {};
+    try { r = JSON.parse(bridge.writePiSkill(id, content) || '{}'); } catch (e) { r = {}; }
+    if (!r.ok) {
+      if (err) err.textContent = r.error || '保存失败';
+      return;
+    }
+    closeSkillEditor();
+    loadSkillList();
+    renderSkillList();
+    markSkillReloadNeeded();
+    toast('已保存技能「' + id + '」');
+  }
+
+  function deleteSkill(s) {
+    var label = (s && (s.name || s.id)) || '';
+    piConfirm('删除技能「' + label + '」？整个目录 ~/.pi/agent/skills/' + s.id + '（包括里面的脚本和参考文件）都会被删掉。', '删除', true).then(function (ok) {
+      if (!ok) return;
+      var r = {};
+      try { r = JSON.parse(bridge.deletePiSkill(s.id) || '{}'); } catch (e) { r = {}; }
+      if (!r.ok) { toast(r.error || '删除失败'); return; }
+      loadSkillList();
+      renderSkillList();
+      markSkillReloadNeeded();
+      toast('已删除技能「' + label + '」');
+    });
+  }
+
+  function invokeSkill(name) {
+    closeSkills();
+    input.value = '/skill:' + name + ' ';
+    autoGrow();
+    updateSendBtn();
+    try { input.focus(); } catch (e) {}
+  }
+
   function openLineage() {
     closeDrawer();
     var box = $('lineageList');
@@ -5399,6 +6563,7 @@
       var text = (r.data && r.data.text) || m.text || '';
       S.streaming = false;
       S.current = null;
+      S.turnEpoch = (S.turnEpoch || 0) + 1;
       setSendStop(false);
       setStatus('live', '就绪');
       chat.innerHTML = '';
@@ -5966,7 +7131,7 @@
     }
     try { bridge.copyText(md); toast('已复制，可粘贴分享'); } catch (e) { toast('分享失败'); }
   }
-var slashCache = { at: 0, prompts: [] };
+var slashCache = { at: 0, prompts: [], skills: [] };
   function slashItems() {
     var items = [
       { cmd: '/compact', desc: '压缩上下文', run: function () { runPlusCommand('/compact'); } },
@@ -5980,6 +7145,8 @@ var slashCache = { at: 0, prompts: [] };
       { cmd: '/outline', desc: '当前会话大纲', run: function () { openOutline(); } },
       { cmd: '/notices', desc: '通知中心', run: function () { openNotices(); } },
       { cmd: '/storage', desc: '存储与清理', run: function () { openStorage(); } },
+      { cmd: '/skills', desc: '技能管理', run: function () { openSkills(); } },
+      { cmd: '/reload', desc: '重载技能、扩展和设置', run: function () { reloadPiRuntime(); } },
       { cmd: '/help', desc: '帮助与手势', run: function () { openHelp(); } }
     ];
     if (Date.now() - slashCache.at > 30000 && bridge && bridge.listPiExtensions) {
@@ -5988,10 +7155,20 @@ var slashCache = { at: 0, prompts: [] };
         var d = JSON.parse(bridge.listPiExtensions() || '{}');
         slashCache.prompts = Array.isArray(d.prompts) ? d.prompts : [];
       } catch (e) { slashCache.prompts = []; }
+      try {
+        var sk = JSON.parse((bridge.listPiSkills && bridge.listPiSkills()) || '[]');
+        slashCache.skills = Array.isArray(sk) ? sk : [];
+      } catch (e2) { slashCache.skills = []; }
     }
     slashCache.prompts.forEach(function (name) {
       var cmd = '/' + String(name).replace(/\.md$/i, '');
       items.push({ cmd: cmd, desc: '提示词模板' });
+    });
+    // /skill:名字 是 Pi 自己的技能命令：选中后只把命令填进输入框，后面还可以跟参数
+    (slashCache.skills || []).forEach(function (s) {
+      var nm = s && (s.name || s.id);
+      if (!nm) return;
+      items.push({ cmd: '/skill:' + nm, desc: s.description ? String(s.description).slice(0, 60) : '技能' });
     });
     return items;
   }
@@ -6123,16 +7300,18 @@ var slashCache = { at: 0, prompts: [] };
     // background slot must not make the foreground composer say "insert".
     var a = slots[activeSlot] || {};
     var qn = (a.queuedPrompts || []).length;
-    if (qn) {
-      b.classList.remove('hidden');
-      b.textContent = '已排队 ' + qn + ' 条';
-      return;
-    }
     // Only an actually running turn makes insert/queue meaningful; a stale
-    // turnOpen or 'busy' label must not leave the chip visible at idle.
+    // turnOpen or 'busy' label must not leave the control visible at idle.
     var active = !!a.streaming;
-    b.classList.toggle('hidden', !active);
-    if (active) b.textContent = currentSendMode() === 'followUp' ? '排队下一轮' : '插入当前轮';
+    b.classList.toggle('hidden', !active && !qn);
+    var mode = currentSendMode();
+    Array.prototype.forEach.call(b.querySelectorAll('[data-qm]'), function (btn) {
+      var on = btn.getAttribute('data-qm') === mode;
+      btn.classList.toggle('on', on);
+      btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    var fu = b.querySelector('[data-qm="followUp"] span');
+    if (fu) fu.textContent = qn ? ('排队 ' + qn) : '排队';
   }
 
   function runPlusCommand(cmd) {
@@ -6153,7 +7332,17 @@ var slashCache = { at: 0, prompts: [] };
       return;
     }
     if (cmd === '/mcp') {
-      openConfigEditor('mcp.json', 'MCP 服务器', '格式：{"mcpServers":{"名字":{"command":"命令","args":[],"env":{}}}}。保存后重启 Pi。');
+      openMcp();
+      return;
+    }
+    if (cmd === '/skills') {
+      openSkills();
+      return;
+    }
+    if (cmd === '/reload') {
+      // Pi 交互模式里的 /reload 能热重载技能/扩展/设置，RPC 模式没有这条命令，
+      // 发过去只会被当成普通消息交给模型，所以这里改用重启 Pi 进程实现。
+      reloadPiRuntime();
       return;
     }
     if (cmd === '/agents') {
@@ -6414,7 +7603,8 @@ var slashCache = { at: 0, prompts: [] };
     var ids = ['welcome', 'loginSheet', 'plusSheet', 'searchSheet', 'extuiSheet', 'dlgBox',
       'configSheet', 'modelSheet', 'sessionSheet', 'thinkSheet', 'forkSheet', 'usageSheet',
       'schedSheet', 'lineageSheet', 'extSheet', 'diagSheet', 'filesPage', 'termPage', 'drawer',
-      'librarySheet', 'artifactSheet', 'accentWheelSheet', 'outlineSheet', 'noticeSheet', 'storageSheet', 'helpSheet', 'taskSheet'];
+      'librarySheet', 'artifactSheet', 'accentWheelSheet', 'outlineSheet', 'noticeSheet', 'storageSheet', 'helpSheet',
+      'taskSheet', 'updateSheet'];
     for (var i = 0; i < ids.length; i++) {
       var el = $(ids[i]);
       if (el && !el.classList.contains('hidden')) return true;
@@ -6487,7 +7677,9 @@ var slashCache = { at: 0, prompts: [] };
         diagSheet: 1, diagScrim: 1, thinkSheet: 1, thinkScrim: 1, usageSheet: 1,
         usageScrim: 1, sessionSheet: 1, sessionScrim: 1, artifactSheet: 1,
         artifactScrim: 1, outlineSheet: 1, noticeSheet: 1, storageSheet: 1,
-        settingsSheet: 1 };
+        settingsSheet: 1, mcpSheet: 1, mcpScrim: 1, mcpEditSheet: 1, mcpEditScrim: 1,
+        mcpLogSheet: 1, mcpLogScrim: 1, skillSheet: 1, skillScrim: 1,
+        skillEditSheet: 1, skillEditScrim: 1 };
       var dockTimer = 0;
       new MutationObserver(function (records) {
         for (var i = 0; i < records.length; i++) {
@@ -6546,11 +7738,21 @@ var slashCache = { at: 0, prompts: [] };
     try {
       var t = bridge && bridge.takeSharedText ? String(bridge.takeSharedText() || '') : '';
       if (!t) return false;
-      input.value = (input.value ? input.value + ' ' : '') + t;
+      var isNew = false;
+      try { isNew = bridge.takeSharedIsNew ? !!bridge.takeSharedIsNew() : false; } catch (e) {}
+      // Anything shared from another app is marked, never silently merged into
+      // whatever the user was already writing: text arriving this way may come
+      // from an app they did not intend to hand the agent's input to.
+      var block = '【来自其他应用分享的内容，请确认后再发送】\n' + t;
+      if (isNew && !input.value.trim()) {
+        input.value = block;
+      } else {
+        input.value = (input.value ? input.value + '\n\n' : '') + block;
+      }
       autoGrow();
       updateSendBtn();
       try { input.focus(); } catch (e) {}
-      toast('已填入分享的文字');
+      toast('已填入分享的文字，确认后再发送');
       return true;
     } catch (e) { return false; }
   };
@@ -6560,6 +7762,8 @@ var slashCache = { at: 0, prompts: [] };
     try { syncSlotTitlesFromSessions(true); } catch (e) {}
     try { renderHome(); } catch (e) {}
     try { window.piTakeShare(); } catch (e) {}
+    // 回到前台时如果这一轮还在跑而状态栏的加载动画被停掉了，把它接上
+    try { if (statusLine && statusLine.classList.contains('busy')) curveStart(); } catch (e) {}
     // The visible conversation is single-slot by design; never revive tabs.
     try { if (parallelLimit !== 1) applyParallelLimit(1); } catch (e) {}
   };
@@ -6679,6 +7883,40 @@ var slashCache = { at: 0, prompts: [] };
     }
     return true;
   }
+
+  // ---------------- Pi settings.json：压缩与行为 ----------------
+  // 这些键归 Pi 自己管（~/.pi/agent/settings.json），原生 getAgentSettings /
+  // saveAgentSettings 负责读写并保留其它键。能热生效的（自动压缩开关、两种队列
+  // 模式）顺便发一条 RPC 命令让当前会话马上用上；token 数和默认工具要重启 Pi。
+
+  function saveAgentSettingsPatch(patch) {
+    var r = {};
+    try { r = JSON.parse(bridge.saveAgentSettings(JSON.stringify(patch)) || '{}'); } catch (e) { r = {}; }
+    if (!r.ok) { toast(r.error || '保存设置失败'); return false; }
+    return true;
+  }
+
+  function paintAgentSettings(st) {
+    if (!st) {
+      try { st = JSON.parse(bridge.getAgentSettings() || '{}'); } catch (e) { st = {}; }
+    }
+    if ($('setCompaction')) setSwitch($('setCompaction'), st.compactionEnabled !== false);
+    var rt = $('setReserveTokens');
+    if (rt && document.activeElement !== rt) rt.value = (st.reserveTokens == null ? '' : String(st.reserveTokens));
+    var kt = $('setKeepRecentTokens');
+    if (kt && document.activeElement !== kt) kt.value = (st.keepRecentTokens == null ? '' : String(st.keepRecentTokens));
+    var steer = st.steeringMode === 'all' ? 'all' : 'one-at-a-time';
+    var follow = st.followUpMode === 'all' ? 'all' : 'one-at-a-time';
+    Array.prototype.forEach.call(document.querySelectorAll('#settingsSheet [data-steer]'), function (b) {
+      b.classList.toggle('on', b.getAttribute('data-steer') === steer);
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('#settingsSheet [data-follow]'), function (b) {
+      b.classList.toggle('on', b.getAttribute('data-follow') === follow);
+    });
+    var dt = $('setDefaultTools');
+    if (dt && document.activeElement !== dt) dt.value = (st.defaultTools || []).join(', ');
+  }
+
   function refreshOldSettings() {
     try {
       refreshThemePills();
@@ -6725,6 +7963,8 @@ var slashCache = { at: 0, prompts: [] };
           b.textContent = lv[1];
           b.addEventListener('click', function () {
             savePiPref('think_default', lv[0]);
+            // 同时写进 Pi 自己的 settings.json（defaultThinkingLevel），终端里直接跑 pi 也一致
+            saveAgentSettingsPatch({ defaultThinkingLevel: lv[0] || null });
             refreshOldSettings();
             toast('默认思考强度：' + lv[1]);
           });
@@ -6768,14 +8008,7 @@ var slashCache = { at: 0, prompts: [] };
         } catch (e) {}
         setSwitch(ei, eon);
       }
-      var sl = $('setCtxThreshold');
-      if (sl && !ctxDragging && document.activeElement !== sl) {
-        var v = 90;
-        try { v = parseInt(localStorage.getItem('pi.ctxCompact') || '90', 10) || 90; } catch (e) {}
-        sl.value = String(v);
-        var lab = $('setCtxVal');
-        if (lab) lab.textContent = v + '%';
-      }
+      paintAgentSettings(null);
       var lvl = 'allow';
       try {
         var s = bridge && bridge.getPiSettings ? JSON.parse(bridge.getPiSettings() || '{}') : {};
@@ -6952,7 +8185,7 @@ var slashCache = { at: 0, prompts: [] };
   // turn when it is not running a sub-agent batch.
   function collectTaskItems() {
     var out = [];
-    for (var i = 0; i < visibleSlotCount(); i++) {
+    for (var i = 0; i < SLOT_MAX; i++) {
       var sl = slots[i];
       // Only real background work belongs here: sub-agent jobs and tools the
       // runtime marks as background. A chat turn that is merely streaming is
@@ -7207,6 +8440,270 @@ var slashCache = { at: 0, prompts: [] };
     showSheetLayer($('helpSheet'), $('helpScrim'));
   }
   function closeHelp() { hideSheetLayer($('helpSheet'), $('helpScrim')); }
+
+  // ---------------- 更新 ----------------
+  // 版本号全部来自 bridge.appInfo()（versionName/versionCode 与内置 usr 里的
+  // Pi 运行时 package.json），页面里不写死任何版本，Pi 升级后这里自动跟着变。
+  var UPDATE_AUTO_KEY = 'pi.update.autoCheck';
+  var UPDATE_RELEASES = 'https://github.com/sovoyf999/pi-desktop/releases';
+  var updState = { info: null, result: null, checking: false, downloading: false, autoTimer: 0, checkTimer: 0, downloadTimer: 0 };
+
+  function updateAutoOn() {
+    try { return localStorage.getItem(UPDATE_AUTO_KEY) !== '0'; } catch (e) { return true; }
+  }
+  function setUpdateAutoPref(on) {
+    try { localStorage.setItem(UPDATE_AUTO_KEY, on ? '1' : '0'); } catch (e) {}
+  }
+  function updSetMsg(text, kind) {
+    var el = $('updMsg');
+    if (!el) return;
+    el.textContent = text || '';
+    el.className = 'upd-msg' + (kind ? ' ' + kind : '');
+  }
+  function updSetProgress(text) {
+    var el = $('updProgress');
+    if (el) el.textContent = text || '';
+  }
+  function updShowActions(on) {
+    var row = $('updActionsRow');
+    if (row) row.classList.toggle('hidden', !on);
+    if (!on) updSetProgress('');
+  }
+  function updDate(iso) {
+    if (!iso) return '';
+    var d = new Date(iso);
+    if (isNaN(d.getTime())) return '';
+    function p(n) { return n < 10 ? '0' + n : String(n); }
+    return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate());
+  }
+
+  function renderUpdateInfo() {
+    var info = null;
+    try { info = JSON.parse(bridge.appInfo ? bridge.appInfo() : '{}'); } catch (e) { info = null; }
+    if (!info || typeof info !== 'object') info = {};
+    updState.info = info;
+    var av = $('updAppVer');
+    if (av) {
+      av.textContent = info.versionName
+        ? info.versionName + (info.versionCode ? '（' + info.versionCode + '）' : '')
+        : '版本未知';
+    }
+    var as = $('updAppState');
+    if (as) { as.textContent = '已安装'; as.className = 'upd-state ok'; }
+    var rv = $('updRuntimeVer');
+    if (rv) {
+      if (info.piVersion) rv.textContent = 'Pi ' + info.piVersion;
+      else if (info.piVersionState === 'unreadable') rv.textContent = '版本文件读不出来';
+      else rv.textContent = '未检测到';
+    }
+    var rs = $('updRuntimeState');
+    if (rs) rs.textContent = '随应用打包';
+    var sw = $('updAutoCheck');
+    if (sw) setSwitch(sw, updateAutoOn());
+    var hint = $('setUpdateHint');
+    if (hint) {
+      hint.textContent = (info.versionName ? '版本 ' + info.versionName : '版本与运行时')
+        + (info.piVersion ? ' · Pi ' + info.piVersion : '')
+        + ' · 更新日志与下载';
+    }
+    return info;
+  }
+
+  function openUpdate() {
+    showSheetLayer($('updateSheet'), $('updateScrim'));
+    renderUpdateInfo();
+    if (updState.result) applyUpdateResult(updState.result, true);
+  }
+  function closeUpdate() { hideSheetLayer($('updateSheet'), $('updateScrim')); }
+
+  function applyUpdateResult(r, quiet) {
+    var tag = String((r && r.tag) || '').replace(/^v/i, '');
+    var notesBox = $('updNotesBox');
+    if (notesBox) {
+      notesBox.innerHTML = '';
+      if (r && r.notes) {
+        notesBox.innerHTML = md(r.notes);
+        Array.prototype.forEach.call(notesBox.querySelectorAll('a'), function (a) {
+          a.setAttribute('rel', 'noopener');
+        });
+      } else {
+        notesBox.textContent = '这个版本没有填写更新说明。';
+      }
+    }
+    if (!r || !r.ok) {
+      updShowActions(false);
+      updSetMsg('检查失败：' + ((r && r.detail) || '网络不通，稍后再试'), 'err');
+      if (!quiet) toast('检查更新失败');
+      return;
+    }
+    var when = updDate(r.publishedAt);
+    if (r.newer) {
+      updSetMsg('发现新版本 v' + tag + (when ? '（' + when + ' 发布）' : ''), 'new');
+      var btn = $('updDownload');
+      if (btn) {
+        btn.textContent = tag ? '下载 v' + tag : '下载并安装';
+        btn.disabled = false;
+      }
+      updShowActions(!!r.apkUrl);
+      if (!r.apkUrl) updSetMsg('发现新版本 v' + tag + '，但这个 Release 没有附带 APK，去 Release 页看看。', 'new');
+    } else if (r.comparable === false) {
+      // Release 的 tag 不是版本号（nightly / release-notes 之类），不能断言谁新
+      updShowActions(false);
+      updSetMsg('Release 的 tag 是「' + (r.tag || '空') + '」，不是版本号，无法比较；去 Release 页看看。', 'new');
+    } else if (tag && cmpVersion(tag, r.current) < 0) {
+      // Release 页落后于本机（侧载版本更高）时，说清楚，别让用户以为查错了
+      updShowActions(false);
+      updSetMsg('本机 ' + (r.current || '') + ' 比 Release 页的 v' + tag + ' 更新（本地侧载版本）', 'ok');
+    } else {
+      updShowActions(false);
+      updSetMsg('已是最新版本' + (tag ? '（最新 v' + tag + (when ? '，' + when : '') + '）' : ''), 'ok');
+    }
+  }
+
+  // 只比较 x.y.z 的数字段，忽略前缀 v 与 -beta 之类的后缀。
+  function cmpVersion(a, b) {
+    function parts(v) {
+      var out = [0, 0, 0];
+      String(v || '').replace(/^[vV]/, '').split(/[.\-+]/).slice(0, 3).forEach(function (seg, i) {
+        out[i] = parseInt(String(seg).replace(/[^0-9].*$/, ''), 10) || 0;
+      });
+      return out;
+    }
+    var x = parts(a), y = parts(b);
+    for (var i = 0; i < 3; i++) { if (x[i] !== y[i]) return x[i] < y[i] ? -1 : 1; }
+    return 0;
+  }
+
+  // 原生侧优先走异步桥（网络请求在后台线程），没有异步桥时才退回同步调用。
+  function checkForUpdate(silent) {
+    if (updState.checking) {
+      // 已经在查了：给手动点击一个反馈，别让按钮看起来没反应
+      if (!silent) updSetMsg('正在查询 GitHub Release…', 'pending');
+      return;
+    }
+    if (!bridge || (!bridge.checkUpdateAsync && !bridge.checkUpdate)) {
+      updSetMsg('更新接口未连接', 'err');
+      return;
+    }
+    updState.checking = true;
+    updState.silent = !!silent;
+    var btn = $('updCheck');
+    if (btn) { btn.disabled = true; btn.textContent = '检查中…'; }
+    if (!silent) updSetMsg('正在查询 GitHub Release…', 'pending');
+    // 回调可能永远不来（WebView 重建、原生侧被系统杀掉），别让按钮永久卡在「检查中…」
+    clearTimeout(updState.checkTimer);
+    updState.checkTimer = setTimeout(function () {
+      if (!updState.checking) return;
+      applyUpdateResultRaw({ ok: false, detail: '超时没有响应，检查网络后重试' }, !!updState.silent);
+    }, 30000);
+    try {
+      if (bridge.checkUpdateAsync) { bridge.checkUpdateAsync(); return; }
+    } catch (e) { /* 退回同步调用 */ }
+    setTimeout(function () {
+      var r = null;
+      try { r = JSON.parse(bridge.checkUpdate() || '{}'); } catch (e) { r = { ok: false, detail: (e && e.message) || '返回格式错误' }; }
+      applyUpdateResultRaw(r, silent);
+    }, 30);
+  }
+
+  function applyUpdateResultRaw(r, silent) {
+    var btn = $('updCheck');
+    clearTimeout(updState.checkTimer);
+    updState.checkTimer = 0;
+    updState.checking = false;
+    if (btn) { btn.disabled = false; btn.textContent = '检查更新'; }
+    if (!r || typeof r !== 'object') r = { ok: false, detail: '返回格式错误' };
+    updState.result = r;
+    if (silent && (!r.ok || !r.newer)) return;
+    applyUpdateResult(r, silent);
+    if (silent && r.ok && r.newer) {
+      addNotification('发现新版本 v' + String(r.tag || '').replace(/^v/i, '') + '，设置 → 检查更新');
+    }
+  }
+  window.piUpdateResult = function (r) {
+    // silent 只在本次检查内有效，用完就复位，别让下一次调用继承上一次的模式
+    var silent = !!updState.silent;
+    updState.silent = false;
+    applyUpdateResultRaw(r, silent);
+  };
+
+  function startUpdateDownload() {
+    var r = updState.result;
+    if (!r || !r.apkUrl) { toast('没有可下载的安装包'); return; }
+    if (updState.downloading) return;
+    if (!bridge || !bridge.downloadUpdate) { toast('下载接口未连接'); return; }
+    updState.downloading = true;
+    var btn = $('updDownload');
+    if (btn) { btn.disabled = true; btn.textContent = '下载中…'; }
+    updSetMsg('正在下载安装包，请保持网络连接…', 'pending');
+    updSetProgress('');
+    // 大包下载慢，但也不能永远没回音：10 分钟还没回调就明确报超时
+    clearTimeout(updState.downloadTimer);
+    updState.downloadTimer = setTimeout(function () {
+      if (!updState.downloading) return;
+      applyUpdateDownloadRaw({ ok: false, error: '下载超时，请检查网络后重试' });
+    }, 600000);
+    try {
+      if (bridge.downloadUpdateAsync) { bridge.downloadUpdateAsync(r.apkUrl, r.apkName || ''); return; }
+    } catch (e) { /* 退回同步调用 */ }
+    setTimeout(function () {
+      var d = null;
+      try { d = JSON.parse(bridge.downloadUpdate(r.apkUrl, r.apkName || '') || '{}'); } catch (e) { d = { ok: false, error: (e && e.message) || '返回格式错误' }; }
+      applyUpdateDownloadRaw(d);
+    }, 30);
+  }
+
+  function applyUpdateDownloadRaw(d) {
+    clearTimeout(updState.downloadTimer);
+    updState.downloadTimer = 0;
+    updState.downloading = false;
+    var btn = $('updDownload');
+    if (btn) { btn.disabled = false; btn.textContent = '下载并安装'; }
+    if (!d || !d.ok) {
+      // 原生侧的错误串自己带「下载失败：」前缀，别叠加两遍
+      var why = (d && d.error) || '未知错误';
+      updSetMsg(/^下载失败/.test(why) ? why : '下载失败：' + why, 'err');
+      return;
+    }
+    updSetProgress('已下载 ' + fmtSize(d.bytes) + ' · ' + d.path);
+    updSetMsg('下载完成，正在打开系统安装器…', 'ok');
+    var inst = {};
+    // 优先用绝对路径：工作区根目录可能和当前子项目不同，相对路径会解析不到。
+    var apkPath = d.abs || d.path;
+    try { inst = JSON.parse(bridge.installApk ? bridge.installApk(apkPath) : '{"ok":false,"error":"安装接口未连接"}'); } catch (e) { inst = { ok: false, error: (e && e.message) || '打开安装器失败' }; }
+    if (!inst || !inst.ok) updSetMsg('已下载，但打开安装器失败：' + ((inst && inst.error) || '未知错误') + '。可在文件页打开 ' + d.path, 'err');
+  }
+  window.piUpdateDownload = function (d) { applyUpdateDownloadRaw(d); };
+
+  function downloadUpdateApk() {
+    var r = updState.result;
+    if (!r || !r.apkUrl) { toast('没有可下载的安装包'); return; }
+    var size = r.apkSize ? '，约 ' + fmtSize(r.apkSize) : '';
+    piConfirm('下载并安装 v' + String(r.tag || '').replace(/^v/i, '') + size + '？安装包会保存到工作区 downloads/，系统会让你确认安装。', '下载', false)
+      .then(function (ok) { if (ok) startUpdateDownload(); });
+  }
+
+  function toggleUpdateNotes() {
+    var box = $('updNotesBox');
+    if (!box) return;
+    var show = box.classList.contains('hidden');
+    box.classList.toggle('hidden', !show);
+    var b = $('updNotes');
+    if (b) b.textContent = show ? '收起日志' : '更新日志';
+    if (show && !box.innerHTML.trim()) {
+      box.textContent = '还没检查过更新，先点「检查更新」。';
+    }
+  }
+
+  function scheduleAutoUpdateCheck() {
+    if (!updateAutoOn()) return;
+    clearTimeout(updState.autoTimer);
+    updState.autoTimer = setTimeout(function () { checkForUpdate(true); }, 2500);
+  }
+  window.piOpenUpdate = openUpdate;
+  window.piCheckUpdate = checkForUpdate;
+  window.piStartUpdateDownload = startUpdateDownload;
+  window.piRenderUpdateInfo = renderUpdateInfo;
   function loadStorage() {
     var d = null;
     try { d = JSON.parse(bridge.storageStats() || '{}'); } catch (e) { d = null; }
@@ -7343,7 +8840,7 @@ var slashCache = { at: 0, prompts: [] };
           piConfirm('删除这个会话？删了就找不回来了。', '删除', true).then(function (ok) {
             if (!ok) return;
             var busySlot = sessionInUse(it.path);
-            if (busySlot >= 0) { toast('会话 ' + (busySlot + 1) + ' 还在运行，先停止再删除'); return; }
+            if (busySlot >= 0) { toast('这条会话还在运行，先停止再删除'); return; }
             var r = {};
             try { r = JSON.parse(bridge.deleteSession(it.path) || '{}'); } catch (e) {}
             if (!r.ok) { toast(r.error || '删除失败'); return; }
@@ -7386,14 +8883,26 @@ var slashCache = { at: 0, prompts: [] };
     try { localStorage.removeItem(draftKey()); } catch (e) {}
   }
 
+  // 已经在某个槽里打开着的会话（可能正在后台跑，也可能刚跑完）
+  function findSlotForSession(path) {
+    for (var i = 0; i < SLOT_MAX; i++) {
+      if (i === activeSlot) continue;
+      var sl = slots[i];
+      if (sl && sl.sessionFile === path && (sl.started || sl.rpcRunning)) return i;
+    }
+    return -1;
+  }
+
   function switchSession(path, done) {
     if (!path) return;
-    if (S.streaming) { toast('这一轮还在跑，先停止再切换会话'); return; }
-    if (S.switching && S.switching !== path) { toast('正在切换会话，请稍候'); return; }
+    if (S.switching) {
+      if (S.switching !== path) toast('正在切换会话，请稍候');
+      return;
+    }
     if (!S.rpcRunning) {
       // Cold start / reconnect: wait for the slot instead of sending into a
       // disconnected process and leaving "正在切换会话…" stuck.
-      if (S.pendingSwitchPath) return;
+      if (S.pendingSwitchPath) { S.pendingSwitchPath = path; return; }   // 换目标：连接好后切最新点的那个
       S.pendingSwitchPath = path;
       toast('正在连接 Pi，连接后切换会话');
       setStatus('busy', '正在连接 Pi…');
@@ -7403,8 +8912,9 @@ var slashCache = { at: 0, prompts: [] };
         tries++;
         if (S.rpcRunning) {
           clearInterval(timer);
+          var want = S.pendingSwitchPath || path;
           S.pendingSwitchPath = null;
-          switchSession(path, done);
+          switchSession(want, done);
         } else if (tries > 60) {
           clearInterval(timer);
           S.pendingSwitchPath = null;
@@ -7412,6 +8922,43 @@ var slashCache = { at: 0, prompts: [] };
           toast('连接 Pi 超时，请稍后再试');
         }
       }, 250);
+      return;
+    }
+    // 1) 别的槽已经开着这个会话（多半是后台还在继续跑的那一条）：直接切过去看它，
+    //    不打断任何东西；切回来时原来的界面和流式输出都还在。
+    var openSlot = findSlotForSession(path);
+    if (openSlot >= 0) {
+      try { if (input && input.value) saveDraft(); clearTimeout(draftTimer); } catch (e) {}
+      closeSessions();
+      switchSlot(openSlot);
+      if (done) setTimeout(done, 300);
+      return;
+    }
+    // 2) 当前会话还在跑：不能在这个槽里 switch_session（Pi 的 switch_session 会先
+    //    中止当前轮）。换一个空闲槽来显示要看的会话，当前槽留在后台继续跑。
+    if (slotBusy(slots[activeSlot]) || S.streaming) {
+      var target = -1;
+      // 优先回 0 号槽（主会话目录），其次任一空闲槽
+      if (activeSlot !== 0 && !slotBusy(slots[0])) target = 0;
+      if (target < 0) {
+        for (var ci = 1; ci < SLOT_MAX; ci++) {
+          if (ci !== activeSlot && !slotBusy(slots[ci])) { target = ci; break; }
+        }
+      }
+      if (target < 0) { toast('其他会话都在跑，先停一个再切换'); return; }
+      try { if (input && input.value) saveDraft(); clearTimeout(draftTimer); } catch (e) {}
+      closeSessions();
+      switchSlot(target);
+      toast('原会话留在后台继续跑');
+      switchSession(path, done);
+      return;
+    }
+    // 3) 前台停在别的槽而 0 号槽空闲：回 0 号槽再切，新会话仍落在主会话目录
+    if (activeSlot !== 0 && !slotBusy(slots[0])) {
+      try { if (input && input.value) saveDraft(); clearTimeout(draftTimer); } catch (e) {}
+      closeSessions();
+      switchSlot(0);
+      switchSession(path, done);
       return;
     }
     try { if (input && input.value) saveDraft(); clearTimeout(draftTimer); } catch (e) {}
@@ -7426,8 +8973,20 @@ var slashCache = { at: 0, prompts: [] };
         S.toolCards = Object.create(null);
         S.sessionFile = path;
         S.stats = null;
+        // 上一会话还在途的定时器（等待模型响应 / 无响应提示）随这个序号一起作废
+        S.turnEpoch = (S.turnEpoch || 0) + 1;
+        S.turnOpen = false;
+        S.turnHadAssistant = false;
         var ss = slots[activeSlot];
-        if (ss) { ss.sessionFile = path; ss.lastActive = Date.now(); }
+        if (ss) {
+          ss.sessionFile = path; ss.lastActive = Date.now();
+          ss.turnState = 'idle'; ss.currentTool = ''; ss.subagentTasks = null;
+          ss.subagentRunId = null; ss.backgroundTasks = null;
+          ss.sawActivity = false; ss.sawAssistant = false; ss.turnStartedAt = 0;
+        }
+        setSendStop(false);
+        try { renderTaskStrip(); } catch (e) {}
+        try { syncDrawerRunningMarks(); } catch (e) {}
         invalidateHome();
         input.value = '';
         loadDraft();
@@ -7606,6 +9165,59 @@ var slashCache = { at: 0, prompts: [] };
     return EDITABLE_EXT.indexOf(ext) >= 0;
   }
 
+  function openImagePreview(path, origin) {
+    var url = mediaUrl(path);
+    S.previewOrigin = origin || (S.mode === 'chat' ? 'chat' : 'files');
+    S.previewPath = path;
+    S.previewData = null;
+    S.previewEditing = false;
+    $('previewTitle').textContent = String(path).split('/').pop();
+    $('previewEdit').classList.add('hidden');
+    var body = $('previewBody');
+    body.innerHTML = '';
+    var img = document.createElement('img');
+    img.className = 'preview-image';
+    img.alt = String(path).split('/').pop();
+    if (url) img.src = url;
+    else loadThumb(path, function (src) { if (src) img.src = src; });
+    body.appendChild(img);
+    $('filePreview').classList.remove('hidden');
+    body.scrollTop = 0;
+  }
+
+  function openMediaPreview(path, origin) {
+    var url = mediaUrl(path);
+    if (!url) { toast('这个文件打不开（不在工作区里）'); return; }
+    var info = mediaInfo(path) || {};
+    S.previewOrigin = origin || (S.mode === 'chat' ? 'chat' : 'files');
+    S.previewPath = path;
+    S.previewData = null;
+    S.previewEditing = false;
+    $('previewTitle').textContent = String(path).split('/').pop();
+    $('previewEdit').classList.add('hidden');
+    var body = $('previewBody');
+    body.innerHTML = '';
+    var video = isVideoPath(path);
+    var el = document.createElement(video ? 'video' : 'audio');
+    el.controls = true;
+    el.playsInline = true;
+    el.preload = 'metadata';
+    el.className = video ? 'preview-video' : 'preview-audio';
+    el.src = url;
+    body.appendChild(el);
+    var meta = document.createElement('div');
+    meta.className = 'preview-note';
+    var bits = [];
+    if (info.durationMs) bits.push('时长 ' + fmtDuration(info.durationMs));
+    if (info.width) bits.push(info.width + '×' + info.height);
+    if (info.size) bits.push(fmtSize(info.size));
+    bits.push(String(path).split('/').pop());
+    meta.textContent = bits.join(' · ');
+    body.appendChild(meta);
+    $('filePreview').classList.remove('hidden');
+    body.scrollTop = 0;
+  }
+
   function openPdfPreview(path, origin) {
     if (!bridge || !bridge.pdfInfo || !bridge.pdfPage) { toast('PDF 接口未连接'); return; }
     var info = {};
@@ -7740,6 +9352,8 @@ var slashCache = { at: 0, prompts: [] };
     if (!bridge || !bridge.readFile) { toast('文件接口未连接'); return; }
     path = resolveFilePath(path);
     var lower = String(path).toLowerCase();
+    if (isVideoPath(path) || isAudioPath(path)) { openMediaPreview(path, origin); return; }
+    if (isImagePath(path) && !/\.svg$/i.test(path)) { openImagePreview(path, origin); return; }
     if (/\.pdf$/.test(lower)) { openPdfPreview(path, origin); return; }
     if (/\.zip$/.test(lower)) { openArchivePreview(path, origin); return; }
     if (/\.apk$/.test(lower)) { openApkPreview(path, origin); return; }
@@ -7766,7 +9380,10 @@ var slashCache = { at: 0, prompts: [] };
     }
     if (d.type === 'image') {
       var img = document.createElement('img');
-      img.src = 'data:' + d.mime + ';base64,' + d.data;
+      // Stream from disk when possible: a 40 MB panorama should not become a
+      // 54 MB base64 string just to be shown.
+      var murl = mediaUrl(path);
+      img.src = murl || ('data:' + d.mime + ';base64,' + d.data);
       img.alt = d.name || '';
       body.appendChild(img);
     } else {
@@ -7800,7 +9417,11 @@ var slashCache = { at: 0, prompts: [] };
             view.className = 'preview-rich';
             var iframe = document.createElement('iframe');
             iframe.className = 'preview-html';
-            iframe.setAttribute('sandbox', 'allow-scripts allow-forms allow-modals allow-popups');
+            // No allow-scripts: AndroidBridge is injected by addJavascriptInterface,
+            // which reaches every frame of this WebView regardless of the sandbox.
+            // A model-written page (possibly prompt-injected) could otherwise read
+            // credentials and call file APIs from a preview the user just tapped.
+            iframe.setAttribute('sandbox', 'allow-forms allow-modals allow-popups');
             iframe.srcdoc = d.content || '';
             view.appendChild(iframe);
             toggle.textContent = '源码';
@@ -7883,18 +9504,113 @@ var slashCache = { at: 0, prompts: [] };
       .replace(/\r/g, '');
   }
 
+  var pvState = { sel: '', authMap: {}, loaded: false, loadError: '' };
+  var pvAuthMap = {};
+  var customProviderCache = [];
+
+  function pvLoad() {
+    // 读配置失败必须显式记下来：把它当成「没有接口」会让用户以为配置丢了，
+    // 然后在这上面再存一次，那一次写入才是真的把文件覆盖掉。
+    var auth = [];
+    pvState.loadError = '';
+    try {
+      if (bridge && bridge.listAuthProviders) auth = JSON.parse(bridge.listAuthProviders() || '[]') || [];
+    } catch (e) { auth = []; }
+    if (auth && !Array.isArray(auth) && auth.ok === false) {
+      pvState.loadError = auth.error || '读取登录状态失败';
+      auth = [];
+    }
+    pvAuthMap = {};
+    if (Array.isArray(auth)) {
+      auth.forEach(function (a) { if (a && a.id) pvAuthMap[a.id] = a.type || 'api_key'; });
+    }
+    try {
+      if (bridge && bridge.listCustomProviders) {
+        customProviderCache = JSON.parse(bridge.listCustomProviders() || '[]') || [];
+      } else customProviderCache = [];
+    } catch (e) { customProviderCache = []; }
+    if (customProviderCache && !Array.isArray(customProviderCache) && customProviderCache.ok === false) {
+      pvState.loadError = customProviderCache.error || pvState.loadError || '读取接口配置失败';
+      customProviderCache = [];
+    }
+    if (!Array.isArray(customProviderCache)) customProviderCache = [];
+    pvState.authMap = pvAuthMap;
+    pvState.loaded = true;
+  }
+
+  function pvUsingId() {
+    if (S.pendingProvider) return S.pendingProvider;
+    return (S.model && S.model.provider) ? String(S.model.provider) : '';
+  }
+  function pvIsUsing(id) {
+    return !!id && pvUsingId() === id;
+  }
+  function pvFindCustom(id) {
+    for (var i = 0; i < customProviderCache.length; i++) {
+      if (customProviderCache[i] && customProviderCache[i].id === id) return customProviderCache[i];
+    }
+    return null;
+  }
+  function pvFindOauth(id) {
+    for (var i = 0; i < OAUTH_PROVIDERS.length; i++) {
+      if (OAUTH_PROVIDERS[i].id === id) return OAUTH_PROVIDERS[i];
+    }
+    return null;
+  }
+  function pvHasOauth(id) { return !!pvFindOauth(id); }
+  function pvKeyName(id) {
+    for (var i = 0; i < KEY_PROVIDERS.length; i++) {
+      if (KEY_PROVIDERS[i][0] === id) return KEY_PROVIDERS[i][1];
+    }
+    return id;
+  }
+  function pvHasKey(id) {
+    for (var i = 0; i < KEY_PROVIDERS.length; i++) {
+      if (KEY_PROVIDERS[i][0] === id) return true;
+    }
+    return false;
+  }
+  function pvUsingLabel(id) {
+    if (!id) return '—';
+    var c = pvFindCustom(id);
+    if (c) return c.name || c.id;
+    var o = pvFindOauth(id);
+    if (o) return o.name;
+    if (pvHasKey(id)) return pvKeyName(id);
+    return id;
+  }
+  function pvDefaultSelection(use) {
+    if (use) {
+      if (pvFindCustom(use)) return 'custom:' + use;
+      if (pvHasOauth(use)) return 'oauth:' + use;
+      if (pvHasKey(use)) return 'key:' + use;
+    }
+    return 'oauth:' + OAUTH_PROVIDERS[0].id;
+  }
+  function pvOptionExists(sel, v) {
+    for (var i = 0; i < sel.options.length; i++) {
+      if (sel.options[i].value === v) return true;
+    }
+    return false;
+  }
+
   function openLogin(tab) {
     closeDrawer();
     closeSheet();
-    renderOAuthProviders();
-    renderKeyProviders();
+    pvLoad();
+    var use = pvUsingId();
+    var want = '';
+    if (tab === 'oauth') want = (use && pvHasOauth(use)) ? 'oauth:' + use : 'oauth:' + OAUTH_PROVIDERS[0].id;
+    else if (tab === 'key') want = (use && pvHasKey(use)) ? 'key:' + use : 'key:' + KEY_PROVIDERS[0][0];
+    else if (tab === 'custom') want = (use && pvFindCustom(use)) ? 'custom:' + use : (customProviderCache.length ? 'custom:' + customProviderCache[0].id : 'new');
+    else want = pvDefaultSelection(use);
+    pvState.sel = want;
     showSheetLayer($('loginSheet'), $('loginScrim'));
-    setLoginTab(tab || 'oauth');
+    pvRenderSelect();
+    pvRenderEditor();
     if (S.authActive) {
       $('oauthFlow').classList.remove('hidden');
       updateAuthView();
-    } else {
-      $('oauthFlow').classList.add('hidden');
     }
   }
 
@@ -7903,81 +9619,279 @@ var slashCache = { at: 0, prompts: [] };
     if (welcomeVisible()) refreshWelcomeStatus();
   }
 
-  function setLoginTab(tab) {
-    var isOauth = tab === 'oauth' || !tab;
-    var isKey = tab === 'key';
-    var isCustom = tab === 'custom';
-    $('tabOauth').classList.toggle('active', isOauth);
-    $('tabKey').classList.toggle('active', isKey);
-    $('tabCustom').classList.toggle('active', isCustom);
-    $('oauthPane').classList.toggle('hidden', !isOauth);
-    $('keyPane').classList.toggle('hidden', !isKey);
-    $('customPane').classList.toggle('hidden', !isCustom);
-    if (isCustom) renderCustomProviders($('customExisting').value);
-  }
-
-  function renderOAuthProviders() {
-    var box = $('oauthProviders');
-    if (box.childNodes.length) return;
-    OAUTH_PROVIDERS.forEach(function (p) {
-      var b = document.createElement('button');
-      b.className = 'provider-btn';
-      b.innerHTML = '<span class="p-name"></span><span class="p-note"></span>';
-      b.querySelector('.p-name').textContent = p.name;
-      b.querySelector('.p-note').textContent = p.note;
-      b.addEventListener('click', function () { startOAuthFlow(p.id, p.name); });
-      box.appendChild(b);
-    });
-  }
-
-  var customProviderCache = [];
-  function renderCustomProviders(selectId) {
-    var sel = $('customExisting');
+  function pvRenderSelect() {
+    var sel = $('pvSelect');
     if (!sel) return;
-    customProviderCache = [];
-    try {
-      if (bridge && bridge.listCustomProviders) {
-        customProviderCache = JSON.parse(bridge.listCustomProviders() || '[]') || [];
-      }
-    } catch (e) { customProviderCache = []; }
     sel.innerHTML = '';
-    var opt0 = document.createElement('option');
-    opt0.value = '';
-    opt0.textContent = customProviderCache.length ? '＋ 新建接口' : '还没有保存的接口';
-    sel.appendChild(opt0);
-    customProviderCache.forEach(function (p) {
-      var o = document.createElement('option');
-      o.value = p.id;
-      var n = (p.models || []).length;
-      o.textContent = (p.name || p.id) + ' · ' + n + ' 个模型';
-      sel.appendChild(o);
+    var usingId = pvUsingId();
+    function addGroup(label, items) {
+      if (!items.length) return;
+      var g = document.createElement('optgroup');
+      g.label = label;
+      items.forEach(function (it) {
+        var o = document.createElement('option');
+        o.value = it.value;
+        o.textContent = it.text;
+        g.appendChild(o);
+      });
+      sel.appendChild(g);
+    }
+    var oauthItems = OAUTH_PROVIDERS.map(function (p) {
+      var t = p.name;
+      if (pvAuthMap[p.id]) t += ' · 已登录';
+      if (usingId === p.id) t += ' · 正在使用';
+      return { value: 'oauth:' + p.id, text: t };
     });
-    if (selectId) sel.value = selectId;
+    var keyItems = KEY_PROVIDERS.map(function (p) {
+      var t = p[1];
+      if (pvAuthMap[p[0]]) t += (pvAuthMap[p[0]] === 'api_key' ? ' · 已配 Key' : ' · 已登录');
+      if (usingId === p[0]) t += ' · 正在使用';
+      return { value: 'key:' + p[0], text: t };
+    });
+    var customItems = customProviderCache.map(function (p) {
+      if (!p || !p.id) return null;
+      var t = (p.name || p.id) + ' · ' + ((p.models || []).length) + ' 个模型';
+      if (usingId === p.id) t += ' · 正在使用';
+      return { value: 'custom:' + p.id, text: t };
+    }).filter(function (x) { return !!x; });
+    addGroup('账号登录', oauthItems);
+    addGroup('第三方 API Key', keyItems);
+    addGroup('自定义接口', customItems);
+    addGroup('新建', [{ value: 'new', text: '＋ 新建自定义接口' }]);
+    if (!pvState.sel || !pvOptionExists(sel, pvState.sel)) pvState.sel = pvDefaultSelection(usingId);
+    if (!pvOptionExists(sel, pvState.sel)) pvState.sel = sel.options.length ? sel.options[0].value : 'new';
+    sel.value = pvState.sel;
     if (sel._dd) sel._dd.sync();
+    var cnt = Object.keys(pvAuthMap).length + customProviderCache.length;
+    if ($('pvCount')) $('pvCount').textContent = String(cnt);
+    if ($('pvUsing')) $('pvUsing').textContent = pvUsingLabel(usingId);
   }
 
-  function fillCustomProvider(id) {
-    var p = null;
-    for (var i = 0; i < customProviderCache.length; i++) {
-      if (customProviderCache[i].id === id) { p = customProviderCache[i]; break; }
-    }
-    if (!p) {
-      $('customId').value = ''; $('customName').value = ''; $('customUrl').value = '';
-      $('customApi').value = 'openai-completions'; $('customKey').value = '';
-      $('customKey').placeholder = '可选';
-      $('customModels').value = ''; $('customCtx').value = '';
-      $('customError').textContent = '';
+  function pvShowMsg(text, kind) {
+    var el = $('pvMsg');
+    if (!el) { if (text) toast(text); return; }
+    el.textContent = text || '';
+    el.className = 'auth-status' + (text ? '' : ' hidden') + (kind ? ' ' + kind : '');
+    if (text) { try { el.scrollIntoView({ block: 'nearest' }); } catch (e) {} }
+  }
+
+  function pvParseModels(text) {
+    var out = [];
+    var seen = {};
+    String(text || '').split(/[\n,]+/).forEach(function (line) {
+      line = line.trim();
+      if (!line) return;
+      var id = line;
+      var cw = 0;
+      var m = /^(.*\S)\s+([0-9]+(?:\.[0-9]+)?\s*[kmw]?)$/i.exec(line);
+      if (m) {
+        var n = parseTokenNum(m[2]);
+        if (n >= 100) { id = m[1].trim(); cw = Math.min(n, 10000000); }
+      }
+      if (!id || seen[id]) return;
+      seen[id] = 1;
+      out.push({ id: id, contextWindow: cw });
+    });
+    return out;
+  }
+
+  function pvRenderEditor() {
+    var box = $('pvEditor');
+    if (!box) return;
+    Array.prototype.forEach.call(box.querySelectorAll('select'), function (s2) {
+      if (s2._dd && s2._dd.destroy) s2._dd.destroy();
+    });
+    var flow = $('oauthFlow');
+    if (S.authActive) {
+      box.innerHTML = '';
+      if (flow) flow.classList.remove('hidden');
       return;
     }
-    $('customId').value = p.id || '';
-    $('customName').value = p.name || '';
-    $('customUrl').value = p.baseUrl || '';
-    $('customApi').value = p.api || 'openai-completions';
-    $('customKey').value = '';
-    $('customKey').placeholder = p.hasKey ? '已保存，留空保持不变' : '可选';
-    $('customModels').value = (p.models || []).join(', ');
-    $('customCtx').value = fmtCtxNum(p.contextWindow);
-    $('customError').textContent = '';
+    if (flow) flow.classList.add('hidden');
+    var sel = pvState.sel || '';
+    if (sel.indexOf('custom:') === 0) pvRenderCustom(pvFindCustom(sel.slice(7)), false);
+    else if (sel === 'new') pvRenderCustom(null, true);
+    else if (sel.indexOf('key:') === 0) pvRenderKey(sel.slice(4));
+    else if (sel.indexOf('oauth:') === 0) pvRenderOauth(sel.slice(6));
+    else pvRenderCustom(null, true);
+    var body = $('pvBody');
+    if (body) body.scrollTop = 0;
+    pvShowLoadError();
+  }
+
+  /**
+   * 配置读不出来时把原因摆在表单里，并禁用保存/删除：
+   * 这时候按保存会把读不到的接口整份覆盖掉，等于把用户的数据删了。
+   */
+  function pvShowLoadError() {
+    if (!pvState.loadError) return;
+    if ($('pvCount')) $('pvCount').textContent = '读取失败';
+    pvShowMsg(pvState.loadError + '。先备份 home/.pi/agent 下的配置再改，现在保存会覆盖读不到的内容。', 'err');
+    ['pvSave', 'pvDel', 'pvClear'].forEach(function (id) {
+      var b = $(id);
+      if (b) { b.disabled = true; b.title = '配置读取失败，先修好文件'; }
+    });
+  }
+
+  function pvRenderCustom(p, isNew) {
+    var box = $('pvEditor');
+    box.innerHTML =
+      '<div class="pv-head-row">' +
+        '<div class="pv-head-name" id="pvHeadName"></div>' +
+        '<span class="pv-badge hidden" id="pvUsingBadge">正在使用</span>' +
+      '</div>' +
+      '<div class="pv-form">' +
+        '<label class="field-label">标识（英文，用于配置）</label>' +
+        '<input id="pvId" class="login-input" placeholder="my-endpoint" autocapitalize="off" spellcheck="false">' +
+        '<label class="field-label">显示名称（可选）</label>' +
+        '<input id="pvName" class="login-input" placeholder="我的接口">' +
+        '<label class="field-label">接口地址</label>' +
+        '<input id="pvUrl" class="login-input" placeholder="https://example.com/v1" autocapitalize="off" spellcheck="false">' +
+        '<label class="field-label">协议</label>' +
+        '<select id="pvApi" class="login-input">' +
+          '<option value="openai-completions">OpenAI 兼容（chat/completions）</option>' +
+          '<option value="openai-responses">OpenAI Responses</option>' +
+          '<option value="anthropic-messages">Anthropic 兼容（messages）</option>' +
+        '</select>' +
+        '<label class="field-label">认证方式</label>' +
+        '<select id="pvAuthMode" class="login-input">' +
+          '<option value="1">Authorization: Bearer（常用）</option>' +
+          '<option value="0">x-api-key（Anthropic 原生）</option>' +
+        '</select>' +
+        '<label class="field-label">API Key（已保存时留空不改）</label>' +
+        '<input id="pvKey" class="login-input" type="password" placeholder="粘贴 API Key" autocomplete="off" spellcheck="false">' +
+        '<div class="pv-label-row">' +
+          '<span class="field-label">模型（每行一个，可带窗口）</span>' +
+          '<button id="pvFetch" class="link-btn pv-fetch" type="button">自动获取</button>' +
+        '</div>' +
+        '<textarea id="pvModels" class="login-input" rows="4" placeholder="deepseek-chat 128k&#10;gpt-4o" autocapitalize="off" spellcheck="false"></textarea>' +
+        '<div class="pv-model-count" id="pvModelCount"></div>' +
+        '<label class="field-label">默认上下文窗口（可选，支持 128k / 1m）</label>' +
+        '<input id="pvCtx" class="login-input" type="text" placeholder="128k / 1m / 1024000" autocapitalize="off" spellcheck="false">' +
+        '<label class="pv-check"><input type="checkbox" id="pvImages"><span>图片随消息一起发送（兼容多模态接口）</span></label>' +
+        '<details class="pv-sample"><summary>示例模板</summary>' +
+          '<div class="pv-sample-body">' +
+            '<div>OpenAI 兼容：地址 https://api.deepseek.com/v1，模型 deepseek-chat 128k</div>' +
+            '<div>Anthropic 原生：地址 https://api.anthropic.com，协议选 Anthropic，认证选 x-api-key，模型 claude-sonnet-4-5 200k</div>' +
+            '<div>本地 Ollama：地址 http://127.0.0.1:11434/v1，模型 qwen3:8b 32k，Key 可留空</div>' +
+          '</div>' +
+        '</details>' +
+        '<div id="pvMsg" class="auth-status hidden"></div>' +
+        '<div class="pv-actions">' +
+          '<button id="pvTest" class="ghost-btn" type="button">测试连接</button>' +
+          '<button id="pvClear" class="ghost-btn" type="button">清除 Key</button>' +
+          '<button id="pvDel" class="ghost-btn danger" type="button">删除</button>' +
+          '<button id="pvSave" class="primary-btn" type="button">保存并连接</button>' +
+        '</div>' +
+      '</div>';
+
+    $('pvHeadName').textContent = p ? (p.name || p.id) : '新建接口';
+    var badge = $('pvUsingBadge');
+    if (p && pvIsUsing(p.id)) badge.classList.remove('hidden');
+    else if (p && p.hasKey) { badge.textContent = '已配 Key'; badge.classList.remove('hidden'); }
+    else badge.classList.add('hidden');
+
+    if (p) {
+      $('pvId').value = p.id || '';
+      $('pvId').disabled = true;
+      $('pvId').title = '已保存的接口标识不可修改';
+      $('pvName').value = p.name || '';
+      $('pvUrl').value = p.baseUrl || '';
+      $('pvApi').value = p.api || 'openai-completions';
+      $('pvAuthMode').value = p.authHeader === false ? '0' : '1';
+      $('pvKey').placeholder = p.hasKey ? '已保存，留空保持不变' : '可选（本地接口可留空）';
+      var lines = [];
+      var ml = (p.modelList && p.modelList.length) ? p.modelList : (p.models || []).map(function (id) { return { id: id }; });
+      ml.forEach(function (m) {
+        if (!m || !m.id) return;
+        var mw = (m.contextWindow && m.contextWindow !== p.contextWindow) ? ' ' + fmtCtxNum(m.contextWindow) : '';
+        lines.push(m.id + mw);
+      });
+      $('pvModels').value = lines.join('\n');
+      $('pvCtx').value = p.contextWindow ? fmtCtxNum(p.contextWindow) : '';
+      $('pvImages').checked = !!p.supportsImages;
+    } else {
+      $('pvApi').value = 'openai-completions';
+      $('pvAuthMode').value = '1';
+      $('pvClear').classList.add('hidden');
+      $('pvDel').classList.add('hidden');
+    }
+    makeDropdown($('pvApi'));
+    makeDropdown($('pvAuthMode'));
+    $('pvSave').addEventListener('click', function () { pvSaveCustom(p); });
+    $('pvTest').addEventListener('click', pvTestCustom);
+    $('pvFetch').addEventListener('click', pvFetchModels);
+    $('pvModels').addEventListener('input', pvUpdateModelCount);
+    pvUpdateModelCount();
+    $('pvClear').addEventListener('click', function () {
+      if (!p) return;
+      pvClearCustomKey(p.id, p.name || p.id);
+    });
+    $('pvDel').addEventListener('click', function () {
+      if (!p) return;
+      pvDeleteCustom(p.id, p.name || p.id);
+    });
+  }
+
+  function pvRenderKey(id) {
+    var name = pvKeyName(id);
+    var has = pvAuthMap[id] === 'api_key';
+    var using = pvIsUsing(id);
+    var badgeTxt = using ? '正在使用' : (has ? '已配 Key' : '');
+    $('pvEditor').innerHTML =
+      '<div class="pv-head-row">' +
+        '<div class="pv-head-name" id="pvHeadName"></div>' +
+        '<span class="pv-badge' + (badgeTxt ? '' : ' hidden') + '" id="pvUsingBadge"></span>' +
+      '</div>' +
+      '<div class="login-hint">API Key 只保存在本机 <span class="mono">~/.pi/agent/auth.json</span>，不会上传。</div>' +
+      '<label class="field-label">API Key</label>' +
+      '<input id="pvKeyInput" class="login-input" type="password" placeholder="粘贴 API Key" autocomplete="off" spellcheck="false">' +
+      '<div id="pvMsg" class="auth-status hidden"></div>' +
+      '<div class="pv-actions">' +
+        '<button id="pvKeyClear" class="ghost-btn' + (has ? '' : ' hidden') + '" type="button">清除 Key</button>' +
+        '<button id="pvKeySave" class="primary-btn" type="button">保存并连接</button>' +
+      '</div>';
+    $('pvHeadName').textContent = name;
+    if (badgeTxt) $('pvUsingBadge').textContent = badgeTxt;
+    $('pvKeySave').addEventListener('click', function () { pvSaveKey(id, name); });
+    $('pvKeyClear').addEventListener('click', function () { pvClearAuth(id, name); });
+    $('pvKeyInput').addEventListener('keydown', function (ev) {
+      if (ev.key === 'Enter') { ev.preventDefault(); pvSaveKey(id, name); }
+    });
+  }
+
+  function pvRenderOauth(id) {
+    var p = pvFindOauth(id);
+    var name = p ? p.name : id;
+    var note = p ? p.note : '';
+    var has = !!pvAuthMap[id] && pvAuthMap[id] !== 'api_key';
+    var using = pvIsUsing(id);
+    var badgeTxt = using ? '正在使用' : (has ? '已登录' : '');
+    $('pvEditor').innerHTML =
+      '<div class="pv-head-row">' +
+        '<div class="pv-head-name" id="pvHeadName"></div>' +
+        '<span class="pv-badge' + (badgeTxt ? '' : ' hidden') + '" id="pvUsingBadge"></span>' +
+      '</div>' +
+      '<div class="login-hint" id="pvOauthHint"></div>' +
+      '<div id="pvMsg" class="auth-status hidden"></div>' +
+      '<div class="pv-actions">' +
+        '<button id="pvOauthClear" class="ghost-btn' + (has ? '' : ' hidden') + '" type="button">清除登录</button>' +
+        '<button id="pvOauthStart" class="primary-btn" type="button">开始登录</button>' +
+      '</div>';
+    $('pvHeadName').textContent = name;
+    if (badgeTxt) $('pvUsingBadge').textContent = badgeTxt;
+    $('pvOauthHint').textContent = (note ? note + '。' : '') + (has
+      ? '已保存登录凭证，可以重新登录或清除。'
+      : '用订阅账号登录。整个过程在应用内完成，不用输命令，也不会切走后台。');
+    $('pvOauthStart').addEventListener('click', function () { startOAuthFlow(id, name); });
+    $('pvOauthClear').addEventListener('click', function () { pvClearAuth(id, name); });
+  }
+
+  function pvReload(keepSel) {
+    pvLoad();
+    if (keepSel !== true) pvState.sel = '';
+    pvRenderSelect();
+    pvRenderEditor();
   }
 
   // ---- custom dropdowns (system <select> popups look alien here) ----
@@ -7993,52 +9907,260 @@ var slashCache = { at: 0, prompts: [] };
     document.body.appendChild(menu);
     function label() {
       var o = sel.options[sel.selectedIndex];
-      btn.textContent = o ? o.textContent : '\u2014';
+      btn.textContent = o ? o.textContent : '—';
     }
     function close() { menu.classList.add('hidden'); btn.classList.remove('open'); }
+    function makeItem(o, idx) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'dd-item' + (idx === sel.selectedIndex ? ' on' : '');
+      b.textContent = o.textContent;
+      b.addEventListener('click', function () {
+        sel.selectedIndex = idx;
+        label();
+        close();
+        try { sel.dispatchEvent(new Event('change', { bubbles: true })); } catch (e) {}
+      });
+      return b;
+    }
     function openMenu() {
       menu.innerHTML = '';
-      Array.prototype.forEach.call(sel.options, function (o, i) {
-        var b = document.createElement('button');
-        b.type = 'button';
-        b.className = 'dd-item' + (i === sel.selectedIndex ? ' on' : '');
-        b.textContent = o.textContent;
-        b.addEventListener('click', function () {
-          sel.selectedIndex = i;
-          label();
-          close();
-          try { sel.dispatchEvent(new Event('change', { bubbles: true })); } catch (e) {}
-        });
-        menu.appendChild(b);
+      var idx = -1;
+      Array.prototype.forEach.call(sel.childNodes, function (node) {
+        if (node.nodeType !== 1) return;
+        if (node.tagName === 'OPTGROUP') {
+          var head = document.createElement('div');
+          head.className = 'dd-group';
+          head.textContent = node.label || '';
+          menu.appendChild(head);
+          Array.prototype.forEach.call(node.children, function (o) {
+            if (o.tagName !== 'OPTION') return;
+            idx++;
+            menu.appendChild(makeItem(o, idx));
+          });
+        } else if (node.tagName === 'OPTION') {
+          idx++;
+          menu.appendChild(makeItem(node, idx));
+        }
       });
       var r = btn.getBoundingClientRect();
-      menu.style.left = Math.round(r.left) + 'px';
-      menu.style.width = Math.round(r.width) + 'px';
-      menu.style.top = Math.round(r.bottom + 6) + 'px';
+      var vw = window.innerWidth || document.documentElement.clientWidth || 360;
+      var vh = window.innerHeight || document.documentElement.clientHeight || 640;
+      var mw = Math.min(Math.round(r.width), Math.max(120, vw - 16));
+      var left = Math.max(8, Math.min(Math.round(r.left), vw - mw - 8));
+      menu.style.left = left + 'px';
+      menu.style.width = mw + 'px';
+      menu.style.maxHeight = '300px';
+      menu.style.top = '0px';
       menu.classList.remove('hidden');
+      var mh = Math.min(menu.scrollHeight || 300, 300);
+      var top = Math.round(r.bottom + 6);
+      if (top + mh > vh - 10) {
+        top = Math.max(8, vh - mh - 10);
+        menu.style.maxHeight = Math.max(120, Math.min(300, vh - top - 10)) + 'px';
+      }
+      menu.style.top = top + 'px';
       btn.classList.add('open');
+    }
+    function onDocClick(e) {
+      if (e.target !== btn && !menu.contains(e.target)) close();
     }
     btn.addEventListener('click', function (e) {
       e.stopPropagation();
       if (menu.classList.contains('hidden')) openMenu(); else close();
     });
-    document.addEventListener('click', function (e) {
-      if (e.target !== btn && !menu.contains(e.target)) close();
-    });
+    document.addEventListener('click', onDocClick);
     label();
-    var api = { sync: label };
+    var api = {
+      sync: label,
+      btn: btn,
+      menu: menu,
+      destroy: function () {
+        try { document.removeEventListener('click', onDocClick); } catch (e) {}
+        if (menu.parentNode) menu.parentNode.removeChild(menu);
+        if (btn.parentNode) btn.parentNode.removeChild(btn);
+        sel.style.display = '';
+        sel._dd = null;
+      }
+    };
     sel._dd = api;
     return api;
   }
 
-  function renderKeyProviders() {
-    var sel = $('keyProvider');
-    if (sel.options.length) return;
-    KEY_PROVIDERS.forEach(function (p) {
-      var o = document.createElement('option');
-      o.value = p[0];
-      o.textContent = p[1];
-      sel.appendChild(o);
+  function pvUpdateModelCount() {
+    var el = $('pvModelCount');
+    if (!el) return;
+    var n = pvParseModels(($('pvModels') || {}).value).length;
+    el.textContent = n ? ('共 ' + n + ' 个模型') : '';
+    el.classList.toggle('hidden', !n);
+  }
+
+  /** 一键拉取接口的模型清单，填进模型框（已有内容会被替换，窗口能猜到的会带上）。 */
+  function pvFetchModels() {
+    var urlEl = $('pvUrl'), apiEl = $('pvApi'), authEl = $('pvAuthMode');
+    var url = String((urlEl && urlEl.value) || '').trim();
+    if (!url) { pvShowMsg('先填接口地址，再自动获取', 'err'); return; }
+    if (!/^https?:\/\//i.test(url)) { pvShowMsg('接口地址要以 http:// 或 https:// 开头', 'err'); return; }
+    if (!bridge || !bridge.fetchProviderModels) { pvShowMsg('运行时未连接', 'err'); return; }
+    var key = String(($('pvKey') || {}).value || '').trim();
+    var api = apiEl ? apiEl.value : 'openai-completions';
+    var authHeader = !authEl || authEl.value !== '0';
+    var existing = pvState.sel.indexOf('custom:') === 0 ? pvFindCustom(pvState.sel.slice(7)) : null;
+    var btn = $('pvFetch');
+    if (btn) { btn.disabled = true; btn.textContent = '获取中…'; }
+    pvShowMsg('正在从 ' + url + ' 拉取模型清单…', 'pending');
+    setTimeout(function () {
+      var r = null;
+      try {
+        r = JSON.parse(bridge.fetchProviderModels(JSON.stringify({
+          url: url, key: key, authHeader: authHeader, api: api, id: existing ? existing.id : ''
+        })) || '{}');
+      } catch (e) { r = null; }
+      if (btn) { btn.disabled = false; btn.textContent = '自动获取'; }
+      if (!r) { pvShowMsg('获取失败：返回格式错误', 'err'); return; }
+      if (!r.ok || !(r.models || []).length) {
+        pvShowMsg('没拿到模型列表' + (r.status ? '（HTTP ' + r.status + '）' : '') +
+          (r.detail ? '：' + r.detail : '') + '。可以手动填写模型 ID。', 'err');
+        return;
+      }
+      var lines = r.models.map(function (m) {
+        return m.contextWindow ? (m.id + ' ' + fmtCtxNum(m.contextWindow)) : m.id;
+      });
+      var box = $('pvModels');
+      if (box) box.value = lines.join('\n');
+      pvUpdateModelCount();
+      pvShowMsg('已获取 ' + r.models.length + ' 个模型，检查一下再保存。', 'ok');
+    }, 30);
+  }
+
+  function pvSaveKey(id, name) {
+    if (S.streaming) { toast('先停止当前这一轮'); return; }
+    var inp = $('pvKeyInput');
+    var key = inp ? String(inp.value || '').trim() : '';
+    if (!key) { pvShowMsg('API Key 不能为空', 'err'); return; }
+    if (!bridge || !bridge.saveApiKey) { pvShowMsg('运行时未连接', 'err'); return; }
+    var r;
+    try { r = bridge.saveApiKey(id, key); } catch (e) { r = 'error: ' + (e && e.message ? e.message : e); }
+    if (r === 'ok') {
+      if (inp) inp.value = '';
+      closeLogin();
+      toast('已保存，正在连接…');
+      S.pendingProvider = id;
+      S.model = null;
+      setStatus('busy', '正在连接…');
+      restartRpc();
+      setTimeout(reload, 1200);
+    } else {
+      pvShowMsg(String(r || '保存失败').replace(/^error:\s*/, ''), 'err');
+    }
+  }
+
+  function pvSaveCustom(existing) {
+    if (S.streaming) { toast('先停止当前这一轮'); return; }
+    var idEl = $('pvId'), nameEl = $('pvName'), urlEl = $('pvUrl'), apiEl = $('pvApi'), authEl = $('pvAuthMode');
+    var keyEl = $('pvKey'), modelsEl = $('pvModels'), ctxEl = $('pvCtx'), imgEl = $('pvImages');
+    if (!idEl || !nameEl || !urlEl || !apiEl || !authEl) return;
+    var id = existing ? existing.id : String(idEl.value || '').trim().toLowerCase();
+    var name = String(nameEl.value || '').trim();
+    var url = String(urlEl.value || '').trim();
+    var api = apiEl.value;
+    var authHeader = !authEl || authEl.value !== '0';
+    var key = String((keyEl && keyEl.value) || '').trim();
+    var modelsTxt = String((modelsEl && modelsEl.value) || '').trim();
+    var ctxRaw = String((ctxEl && ctxEl.value) || '').trim();
+    var ctx = parseTokenNum(ctxRaw);
+    if (!id) { pvShowMsg('标识不能为空', 'err'); return; }
+    if (!/^[a-z0-9][a-z0-9-]{0,40}$/.test(id)) { pvShowMsg('标识只能用 a-z、0-9 和 -，且以字母或数字开头', 'err'); return; }
+    if (!url) { pvShowMsg('接口地址不能为空', 'err'); return; }
+    if (!/^https?:\/\//i.test(url)) { pvShowMsg('接口地址要以 http:// 或 https:// 开头', 'err'); return; }
+    if (!modelsTxt) { pvShowMsg('至少填一个模型 ID', 'err'); return; }
+    if (ctxRaw && !(ctx > 0)) { pvShowMsg('上下文窗口格式应为 128k / 1m / 1024000', 'err'); return; }
+    if (ctx > 10000000) ctx = 10000000;
+    var models = pvParseModels(modelsTxt);
+    if (!models.length) { pvShowMsg('至少填一个模型 ID', 'err'); return; }
+    if (!bridge || !bridge.saveCustomProviderEx) { pvShowMsg('运行时未连接', 'err'); return; }
+    var payload = {
+      id: id, name: name, baseUrl: url, api: api, authHeader: authHeader, key: key,
+      contextWindow: ctx | 0, supportsImages: !!(imgEl && imgEl.checked), models: models
+    };
+    var r;
+    try { r = bridge.saveCustomProviderEx(JSON.stringify(payload)); } catch (e) { r = 'error: ' + (e && e.message ? e.message : e); }
+    if (r === 'ok') {
+      closeLogin();
+      toast('接口已保存，正在连接…');
+      S.pendingProvider = id;
+      S.model = null;
+      setStatus('busy', '正在连接…');
+      restartRpc();
+      setTimeout(reload, 1800);
+    } else {
+      pvShowMsg(String(r || '保存失败').replace(/^error:\s*/, ''), 'err');
+    }
+  }
+
+  function pvTestCustom() {
+    var url = String(($('pvUrl') || {}).value || '').trim();
+    var key = String(($('pvKey') || {}).value || '').trim();
+    var api = $('pvApi') ? $('pvApi').value : 'openai-completions';
+    var authHeader = !$('pvAuthMode') || $('pvAuthMode').value !== '0';
+    var existing = pvState.sel.indexOf('custom:') === 0 ? pvFindCustom(pvState.sel.slice(7)) : null;
+    if (!url) { pvShowMsg('先填接口地址', 'err'); return; }
+    if (!/^https?:\/\//i.test(url)) { pvShowMsg('接口地址要以 http:// 或 https:// 开头', 'err'); return; }
+    if (!bridge || !bridge.testProviderJson) { pvShowMsg('运行时未连接', 'err'); return; }
+    pvShowMsg('正在测试 ' + url + ' …', 'pending');
+    setTimeout(function () {
+      var r = null;
+      try {
+        r = JSON.parse(bridge.testProviderJson(JSON.stringify({
+          url: url, key: key, authHeader: authHeader, api: api, id: existing ? existing.id : ''
+        })) || '{}');
+      } catch (e) { r = null; }
+      if (!r) { pvShowMsg('测试失败：返回格式错误', 'err'); return; }
+      if (r.ok) pvShowMsg('连接成功（HTTP ' + r.status + '）' + (r.detail ? ' · ' + r.detail : ''), 'ok');
+      else pvShowMsg('连接失败' + (r.status ? '（HTTP ' + r.status + '）' : '') + (r.detail ? '：' + r.detail : ''), 'err');
+    }, 30);
+  }
+
+  function pvClearAuth(id, name) {
+    piConfirm('清除「' + (name || id) + '」保存的登录 / Key？', '清除', true).then(function (ok) {
+      if (!ok) return;
+      var r = 'error: 运行时未连接';
+      try {
+        if (bridge && bridge.clearAuthProvider) r = bridge.clearAuthProvider(id);
+      } catch (e) { r = 'error: ' + (e && e.message ? e.message : e); }
+      if (r === 'ok') { toast('已清除'); pvReload(true); }
+      else pvShowMsg(String(r || '清除失败').replace(/^error:\s*/, ''), 'err');
+    });
+  }
+
+  function pvClearCustomKey(id, name) {
+    piConfirm('清除「' + (name || id) + '」保存的 API Key？', '清除', true).then(function (ok) {
+      if (!ok) return;
+      var r = 'error: 运行时未连接';
+      try {
+        if (bridge && bridge.clearCustomProviderKey) r = bridge.clearCustomProviderKey(id);
+      } catch (e) { r = 'error: ' + (e && e.message ? e.message : e); }
+      if (r === 'ok') { toast('已清除 Key'); pvReload(true); }
+      else pvShowMsg(String(r || '清除失败').replace(/^error:\s*/, ''), 'err');
+    });
+  }
+
+  function pvDeleteCustom(id, name) {
+    piConfirm('删除接口「' + (name || id) + '」？模型列表里它的模型也会一起消失。', '删除', true).then(function (ok) {
+      if (!ok) return;
+      var r = 'error: 运行时未连接';
+      try {
+        if (bridge && bridge.deleteCustomProvider) r = bridge.deleteCustomProvider(id);
+      } catch (e) { r = 'error: ' + (e && e.message ? e.message : e); }
+      if (r === 'ok') {
+        toast('接口已删除');
+        pvState.sel = '';
+        pvLoad();
+        pvRenderSelect();
+        pvRenderEditor();
+      } else {
+        pvShowMsg(String(r || '删除失败').replace(/^error:\s*/, ''), 'err');
+      }
     });
   }
 
@@ -8058,7 +10180,7 @@ var slashCache = { at: 0, prompts: [] };
 
   function startOAuthFlow(id, name) {
     for (var oi = 0; oi < SLOT_MAX; oi++) {
-      if (slots[oi].streaming) { toast('会话 ' + (oi + 1) + ' 还在跑，先停止再登录'); return; }
+      if (slots[oi].streaming) { toast('还有会话在跑，先停止再登录'); return; }
     }
     resetAuthFlow();
     S.authActive = true;
@@ -8140,64 +10262,10 @@ var slashCache = { at: 0, prompts: [] };
     if (bridge) bridge.authCancel();
     resetAuthFlow();
     $('oauthFlow').classList.add('hidden');
-    closeLogin();
     setTimeout(startRpc, 400);
-  }
-
-  function saveKey() {
-    if (S.streaming) { toast('先停止当前这一轮'); return; }
-    var provider = $('keyProvider').value;
-    var key = $('keyInput').value.trim();
-    $('keyError').textContent = '';
-    if (!key) { $('keyError').textContent = 'API Key 不能为空'; return; }
-    if (!bridge || !bridge.saveApiKey) { $('keyError').textContent = '运行时未连接'; return; }
-    var r = bridge.saveApiKey(provider, key);
-    if (r === 'ok') {
-      $('keyInput').value = '';
-      closeLogin();
-      toast('已保存，正在连接…');
-      S.pendingProvider = provider;
-      S.model = null;
-      setStatus('busy', '正在连接…');
-      restartRpc();
-      setTimeout(reload, 1200);
-    } else {
-      $('keyError').textContent = String(r || '保存失败');
-    }
-  }
-
-  function saveCustom() {
-    if (S.streaming) { toast('先停止当前这一轮'); return; }
-    var id = $('customId').value.trim().toLowerCase();
-    var name = $('customName').value.trim();
-    var url = $('customUrl').value.trim();
-    var api = $('customApi').value;
-    var key = $('customKey').value.trim();
-    var modelsCsv = $('customModels').value.trim();
-    var ctxRaw = ($('customCtx').value || '').trim();
-    var ctx = parseTokenNum(ctxRaw);
-    $('customError').textContent = '';
-    if (!id) { $('customError').textContent = '标识不能为空'; return; }
-    if (!url) { $('customError').textContent = '接口地址不能为空'; return; }
-    if (!modelsCsv) { $('customError').textContent = '至少填一个模型 ID'; return; }
-    if (ctxRaw && !(ctx > 0)) {
-      $('customError').textContent = '上下文窗口格式应为 128k / 1m / 1024000';
-      return;
-    }
-    if (ctx > 10000000) ctx = 10000000;
-    if (!bridge || !bridge.saveCustomProvider) { $('customError').textContent = '运行时未连接'; return; }
-    var r = bridge.saveCustomProvider(id, name, url, api, key, modelsCsv, ctx | 0);
-    if (r === 'ok') {
-      closeLogin();
-      toast('接口已保存，正在连接…');
-      S.pendingProvider = id;
-      S.model = null;
-      setStatus('busy', '正在连接…');
-      restartRpc();
-      setTimeout(reload, 1800);
-    } else {
-      $('customError').textContent = String(r || '保存失败');
-    }
+    pvLoad();
+    pvRenderSelect();
+    pvRenderEditor();
   }
 
   function piAuthLine(text) {
@@ -8294,25 +10362,56 @@ var slashCache = { at: 0, prompts: [] };
     else { stopVoiceUi(); toast('语音接口未连接'); }
   }
 
+  // An attachment is either {path, ...} (copied to the workspace by the native
+  // picker, streamed when needed — no size limit) or {data, mimeType} (a small
+  // image read by the WebView file input, used only as a fallback).
+  function attachKind(a) {
+    if (!a) return 'file';
+    if (a.kind) return a.kind;
+    var mime = String(a.mimeType || a.mime || '');
+    var p = String(a.path || a.name || '');
+    if (/^image\//.test(mime) || (!mime && isImagePath(p))) return 'image';
+    if (/^video\//.test(mime) || (!mime && isVideoPath(p))) return 'video';
+    if (/^audio\//.test(mime) || (!mime && isAudioPath(p))) return 'audio';
+    return 'file';
+  }
+  function attachLabel(a) {
+    var kind = attachKind(a);
+    if (a.name) return a.name;
+    if (a.path) return String(a.path).split('/').pop();
+    if (kind === 'image') return '图片';
+    return '文件';
+  }
   function renderAttachChips() {
     var box = $('attachChips');
     box.innerHTML = '';
     if (!S.images || !S.images.length) { box.classList.add('hidden'); syncChatPadding(); return; }
     box.classList.remove('hidden');
-    S.images.forEach(function (img, i) {
+    S.images.forEach(function (a, i) {
+      var kind = attachKind(a);
       var c = document.createElement('span');
-      c.className = 'attach-chip attach-img-chip';
-      var im = document.createElement('img');
-      im.className = 'attach-thumb';
-      im.alt = img.name || '';
-      im.src = 'data:' + (img.mimeType || 'image/jpeg') + ';base64,' + (img.data || '');
+      c.className = 'attach-chip attach-img-chip attach-' + kind;
+      var thumb = null;
+      if (kind === 'image') {
+        thumb = document.createElement('img');
+        thumb.className = 'attach-thumb';
+        thumb.alt = attachLabel(a);
+        if (a.data) thumb.src = 'data:' + (a.mimeType || 'image/jpeg') + ';base64,' + a.data;
+        else if (a.path) loadThumb(a.path, function (src) { if (src) thumb.src = src; });
+      } else {
+        thumb = document.createElement('span');
+        thumb.className = 'attach-thumb attach-glyph';
+        thumb.textContent = kind === 'video' ? '▶' : (kind === 'audio' ? '♪' : '📄');
+      }
       var nm = document.createElement('span');
       nm.className = 'attach-name';
-      nm.textContent = img.name || ('图片 ' + (i + 1));
+      var lbl = attachLabel(a);
+      if (a.size) lbl += ' · ' + fmtSize(a.size);
+      nm.textContent = lbl;
       var x = document.createElement('button');
       x.textContent = '×';
       x.addEventListener('click', function () { S.images.splice(i, 1); renderAttachChips(); });
-      c.appendChild(im);
+      c.appendChild(thumb);
       c.appendChild(nm);
       c.appendChild(x);
       box.appendChild(c);
@@ -8323,41 +10422,84 @@ var slashCache = { at: 0, prompts: [] };
   function addAttachFiles(files) {
     if (!S.images) S.images = [];
     Array.prototype.slice.call(files || []).forEach(function (f) {
-      if (/^image\//.test(f.type || '')) {
-        if (f.size > 8 * 1024 * 1024) { toast('图片太大（超过 8 MB）'); return; }
-        var rd = new FileReader();
-        rd.onload = function () {
-          var s = String(rd.result || '');
-          var comma = s.indexOf(',');
-          if (comma > 0) S.images.push({ data: s.slice(comma + 1), mimeType: f.type, name: f.name || '', size: f.size || 0 });
-          renderAttachChips();
-        };
-        rd.onerror = function () {
-          toast('读取图片失败：' + ((rd.error && rd.error.name) || '未知错误'));
-        };
-        rd.readAsDataURL(f);
+      // The WebView fallback has no streaming import, so only small images are
+      // taken here; everything else goes through the native picker.
+      if (!/^image\//.test(f.type || '') || f.size > 8 * 1024 * 1024) {
+        toast('这个入口只收 8 MB 以内的图片，其他文件请用「更多 → 附件」');
         return;
       }
-      if (f.size > 25 * 1024 * 1024) { toast('文件太大（超过 25 MB）'); return; }
-      var rd2 = new FileReader();
-      rd2.onerror = function () {
-        toast('读取文件失败：' + ((rd2.error && rd2.error.name) || '未知错误'));
-      };
-      rd2.onload = function () {
-        var s = String(rd2.result || '');
+      var rd = new FileReader();
+      rd.onload = function () {
+        var s = String(rd.result || '');
         var comma = s.indexOf(',');
-        if (comma <= 0) { toast('读取失败'); return; }
-        var r = {};
-        try { r = JSON.parse(bridge.importFile(f.name || 'file', s.slice(comma + 1)) || '{}'); } catch (e) {}
-        if (!r.ok) { toast(r.error || '导入失败'); return; }
-        input.value = (input.value ? input.value + ' ' : '') + '@' + r.path + ' ';
-        autoGrow();
-        updateSendBtn();
-        input.focus();
-        toast('已附加 ' + (f.name || '文件'));
+        if (comma > 0) S.images.push({ kind: 'image', data: s.slice(comma + 1), mimeType: f.type, name: f.name || '', size: f.size || 0 });
+        renderAttachChips();
       };
-      rd2.readAsDataURL(f);
+      rd.onerror = function () {
+        toast('读取图片失败：' + ((rd.error && rd.error.name) || '未知错误'));
+      };
+      rd.readAsDataURL(f);
     });
+  }
+
+  // Turn composer attachments into what the model can actually receive:
+  // bounded JPEGs for images, evenly spaced stills for a video, and a text note
+  // naming the workspace path so the agent can run ffprobe/ffmpeg itself.
+  function packAttachments(imgs) {
+    var out = { images: [], notes: [] };
+    (imgs || []).forEach(function (a) {
+      var kind = attachKind(a);
+      var label = attachLabel(a);
+      if (kind === 'image') {
+        if (a.data) {
+          out.images.push({ type: 'image', data: a.data, mimeType: a.mimeType || 'image/jpeg' });
+          return;
+        }
+        if (a.path) {
+          var r = {};
+          try { r = JSON.parse(bridge.prepareImage ? bridge.prepareImage(a.path, 1568) : '{}'); } catch (e) { r = {}; }
+          if (r && r.ok && r.data) {
+            out.images.push({ type: 'image', data: r.data, mimeType: 'image/jpeg' });
+            return;
+          }
+          out.notes.push('[图片] ' + a.path);
+          return;
+        }
+        return;
+      }
+      if (kind === 'video' && a.path) {
+        var info = mediaInfo(a.path);
+        var frames = {};
+        try { frames = JSON.parse(bridge.videoFrames ? bridge.videoFrames(a.path, 6, 1024) : '{}'); } catch (e) { frames = {}; }
+        var list = (frames && frames.frames) || [];
+        var desc = '[视频] ' + a.path;
+        if (info && info.durationMs) desc += ' · 时长 ' + fmtDuration(info.durationMs);
+        if (info && info.width) desc += ' · ' + info.width + '×' + info.height;
+        desc += '（文件在工作区，可用 ffprobe / ffmpeg 进一步处理）';
+        out.notes.push(desc);
+        list.forEach(function (fr, i) {
+          if (!fr || !fr.path) return;
+          var r2 = {};
+          try { r2 = JSON.parse(bridge.prepareImage ? bridge.prepareImage(fr.path, 1024) : '{}'); } catch (e) { r2 = {}; }
+          if (r2 && r2.ok && r2.data) {
+            out.images.push({ type: 'image', data: r2.data, mimeType: 'image/jpeg' });
+            out.notes.push('第 ' + (i + 1) + ' 帧，约 ' + fmtDuration(fr.atMs));
+          }
+        });
+        if (list.length) out.notes.push('以上是视频的关键帧。');
+        return;
+      }
+      if (a.path) {
+        out.notes.push('[' + (kind === 'audio' ? '音频' : '附件') + '] ' + a.path);
+        return;
+      }
+      if (a.name) out.notes.push('[附件] ' + a.name);
+    });
+    return out;
+  }
+  function withNotes(text, notes) {
+    if (!notes || !notes.length) return text;
+    return (text ? text + '\n\n' : '') + notes.join('\n');
   }
 
   function submit() {
@@ -8365,20 +10507,48 @@ var slashCache = { at: 0, prompts: [] };
     var text = input.value.trim();
     var imgs = (S.images || []).slice();
     if (!text && !imgs.length) return;
+    // 手敲出来的应用命令也留在本地处理：RPC 模式不认 /reload、/compact 这类
+    // 文本命令，直接发过去只会被当普通消息交给模型。/skill:名字 不在此列，照旧给 Pi 展开。
+    if (!imgs.length && /^\/(reload|skills|mcp|compact|context|cost|usage|new|model|settings|files|outline|notices|storage|help|agents)$/i.test(text)) {
+      input.value = '';
+      autoGrow();
+      updateSendBtn();
+      clearDraft();
+      runPlusCommand(text.toLowerCase());
+      return;
+    }
     if (typeof navigator !== 'undefined' && navigator.onLine === false) {
       addNotice('当前没有网络，这条消息没有发送。连上网络后再试。');
       toast('当前没有网络');
       return;
     }
     if (!checkBudget()) return;
+    if (!imgs.length) { sendWith(text, [], { images: [], notes: [] }); return; }
+    // Decoding a photo or pulling video frames takes a moment; paint the status
+    // first so the tap does not feel dead.
+    setStatus('busy', '正在处理附件…');
+    setTimeout(function () {
+      var packed = { images: [], notes: [] };
+      try { packed = packAttachments(imgs); } catch (e) { packed = { images: [], notes: [] }; }
+      sendWith(text, imgs, packed);
+    }, 30);
+  }
+
+  function sendWith(text, imgs, packed) {
+    packed = packed || { images: [], notes: [] };
+    var rawText = text;
+    text = withNotes(text, packed.notes);
+    var modelImages = packed.images;
     if (!S.rpcRunning) {
       var ps = slots[activeSlot];
+      var pendingBubble = addUser(rawText, imgs);
       ps.pendingSend = {
         text: text || '请看这些图片',
-        images: imgs.map(function (x) { return { type: 'image', data: x.data, mimeType: x.mimeType }; }),
-        composerImgs: imgs
+        rawText: rawText,
+        images: modelImages,
+        composerImgs: imgs,
+        bubble: pendingBubble
       };
-      var pendingBubble = addUser(text, imgs);
       var ptag = document.createElement('span');
       ptag.className = 'queue-tag';
       ptag.textContent = '等待连接 · 启动后自动发送';
@@ -8398,14 +10568,19 @@ var slashCache = { at: 0, prompts: [] };
         var pend = ps.pendingSend;
         if (!pend) return;
         ps.pendingSend = null;
-        if (ps.pendingBubble && ps.pendingBubble.remove) ps.pendingBubble.remove();
-        input.value = pend.text || '';
+        ps.pendingBubble = null;
+        ps.pendingTag = null;
+        if (pend.bubble && pend.bubble.remove) pend.bubble.remove();
+        // Never drop what the user typed: text, attachments and the draft all
+        // come back so a retry costs one tap.
+        input.value = pend.rawText != null ? pend.rawText : (pend.text || '');
         S.images = pend.composerImgs || [];
         renderAttachChips(); autoGrow(); updateSendBtn();
+        saveDraft();
         clearBootNotice();
         setStatus('err', '连接超时');
         toast('Pi 启动超时，消息已放回输入框');
-        addNotice('Pi 启动超时，待发消息已放回输入框，可重试。');
+        addNotice('Pi 启动超时，待发消息和附件已放回输入框，可重试。');
       }, 20000);
       ensureSlotStarted(activeSlot);
       return;
@@ -8417,13 +10592,16 @@ var slashCache = { at: 0, prompts: [] };
     // A queued follow-up only appears in the pending strip; its bubble is
     // inserted when it is actually sent, after the current answer ends.
     if (!queuedFollow) {
-      var uel = addUser(text, imgs);
+      var uel = addUser(rawText, imgs);
       if (wasStreaming) {
         uel.classList.add('queued-steer');
         var tag = document.createElement('span');
         tag.className = 'queue-tag';
         tag.textContent = '插入中 · 当前工具后生效';
         uel.querySelector('.bubble').appendChild(tag);
+        // Remember it: the tag used to stay on the bubble forever, still
+        // claiming the message was waiting long after it had been delivered.
+        slots[activeSlot].steerTag = tag;
       }
     }
     input.value = '';
@@ -8434,7 +10612,7 @@ var slashCache = { at: 0, prompts: [] };
       if (!qs.queuedPrompts) qs.queuedPrompts = [];
       qs.queuedPrompts.push({
         text: text || '请看这些图片',
-        images: imgs.map(function (x) { return { type: 'image', data: x.data, mimeType: x.mimeType }; })
+        images: modelImages
       });
       setStatus('busy', '已排队 ' + qs.queuedPrompts.length + ' 条');
       try { updateQueueHint(); } catch (e) {}
@@ -8450,12 +10628,11 @@ var slashCache = { at: 0, prompts: [] };
     setSendStop(true);
     var extra = { message: text || '请看这些图片' };
     if (wasStreaming) extra.streamingBehavior = 'steer';
-    if (imgs.length) {
-      extra.images = imgs.map(function (x) { return { type: 'image', data: x.data, mimeType: x.mimeType }; });
-    }
+    if (modelImages.length) extra.images = modelImages;
     if (wasStreaming) toast('已插入当前轮');
     var promptSlot = renderSlot;
     var sentAt = Date.now();
+    var turnEpoch = S.turnEpoch || 0;
     try {
       var sp = slots[promptSlot];
       sp.sawActivity = false;
@@ -8482,6 +10659,7 @@ var slashCache = { at: 0, prompts: [] };
       // The user may have switched slots while this prompt was quiet; never
       // write a timeout error into whichever slot happens to be visible now.
       if (promptSlot !== activeSlot) return;
+      if ((S.turnEpoch || 0) !== turnEpoch) return;   // 已经换过会话，旧提示作废
       var sl = slots[promptSlot];
       if (sl && sl.promptFailedAt && Date.now() - sl.promptFailedAt < 15000) return;
       var quiet = !sl || (!sl.sawActivity && !sl.streaming && !sl.current);
@@ -8492,7 +10670,7 @@ var slashCache = { at: 0, prompts: [] };
       }
     }, 10000);
     setTimeout(function () {
-      if (promptSlot === activeSlot && S.streaming) setStatus('busy', '等待模型响应…');
+      if (promptSlot === activeSlot && S.streaming && (S.turnEpoch || 0) === turnEpoch) setStatus('busy', '等待模型响应…');
     }, 1200);
     setTimeout(function () { scrollBottom(true); }, 90);
     clearDraft();
@@ -8517,6 +10695,20 @@ var slashCache = { at: 0, prompts: [] };
     closeDrawer();
     var limit = Math.min(Math.max(1, parallelLimit || 1), SLOT_MAX);
     if (S.streaming && !force) {
+      // 运行中新建：原会话留在后台继续跑，换个空闲槽来开新会话
+      var ns = -1;
+      if (activeSlot !== 0 && !slotBusy(slots[0])) ns = 0;
+      if (ns < 0) {
+        for (var ni = 1; ni < SLOT_MAX; ni++) {
+          if (ni !== activeSlot && !slotBusy(slots[ni])) { ns = ni; break; }
+        }
+      }
+      if (ns >= 0) {
+        switchSlot(ns);
+        toast('原会话留在后台继续跑');
+        newSession(false);
+        return;
+      }
       piConfirm('当前任务还在运行，新建对话会先停止它。继续？', '新建对话', true).then(function (ok) {
         if (ok) newSession(true);
       });
@@ -8628,6 +10820,7 @@ var slashCache = { at: 0, prompts: [] };
     $('scrim').addEventListener('click', closeDrawer);
     $('sheetScrim').addEventListener('click', closeSheet);
     $('sheetClose').addEventListener('click', closeSheet);
+    wireModelSearch();
     modelBtn.addEventListener('click', openSheet);
     $('newBtn').addEventListener('click', function () { newSession(); });
     $('filesBtn').addEventListener('click', openFiles);
@@ -8638,29 +10831,11 @@ var slashCache = { at: 0, prompts: [] };
     $('sessionClose').addEventListener('click', closeSessions);
     $('loginScrim').addEventListener('click', closeLogin);
     $('loginClose').addEventListener('click', closeLogin);
-    $('tabOauth').addEventListener('click', function () { setLoginTab('oauth'); });
-    $('tabKey').addEventListener('click', function () { setLoginTab('key'); renderKeyProviders(); });
-    $('tabCustom').addEventListener('click', function () { setLoginTab('custom'); });
-    try {
-      makeDropdown($('keyProvider'));
-      makeDropdown($('customApi'));
-      makeDropdown($('customExisting'));
-    } catch (e) {}
-    var customExistingSel = $('customExisting');
-    if (customExistingSel) customExistingSel.addEventListener('change', function () { fillCustomProvider(customExistingSel.value); });
-    var customDeleteBtn = $('customDelete');
-    if (customDeleteBtn) customDeleteBtn.addEventListener('click', function () {
-      var id = $('customExisting').value;
-      if (!id) { $('customError').textContent = '先选一个已保存的接口'; return; }
-      if (!bridge || !bridge.deleteCustomProvider) return;
-      var r = bridge.deleteCustomProvider(id);
-      if (r === 'ok') {
-        toast('接口已删除');
-        renderCustomProviders('');
-        fillCustomProvider('');
-      } else {
-        $('customError').textContent = String(r || '删除失败');
-      }
+    try { makeDropdown($('pvSelect')); } catch (e) {}
+    var pvSelEl = $('pvSelect');
+    if (pvSelEl) pvSelEl.addEventListener('change', function () {
+      pvState.sel = pvSelEl.value;
+      pvRenderEditor();
     });
     $('oauthOpen').addEventListener('click', function () {
       if (S.authUrl && bridge && bridge.openOAuth) bridge.openOAuth(S.authUrl);
@@ -8672,17 +10847,18 @@ var slashCache = { at: 0, prompts: [] };
     });
     $('authSubmit').addEventListener('click', submitAuthCode);
     $('authCancel').addEventListener('click', cancelAuth);
-    $('keySave').addEventListener('click', saveKey);
-    $('customSave').addEventListener('click', saveCustom);
 
     $('voiceBtn').addEventListener('click', toggleVoice);
     var jumpBtn = $('jumpBottom');
     if (jumpBtn) jumpBtn.addEventListener('click', jumpToBottom);
     var qm = $('queueMode');
-    if (qm) qm.addEventListener('click', function () {
-      applySendMode(currentSendMode() === 'followUp' ? 'steer' : 'followUp');
+    if (qm) qm.addEventListener('click', function (ev) {
+      var btn = ev.target && ev.target.closest ? ev.target.closest('[data-qm]') : null;
+      if (!btn) return;
+      var mode = btn.getAttribute('data-qm') === 'followUp' ? 'followUp' : 'steer';
+      applySendMode(mode);
       updateQueueHint();
-      toast(currentSendMode() === 'followUp' ? '发送后排队，本轮结束再执行' : '发送会插入当前轮');
+      toast(mode === 'followUp' ? '排队下一轮：本轮结束后再发送' : '插入当前轮：立刻插入正在跑的这一轮');
     });
     var hr = $('homeResume');
     if (hr) hr.addEventListener('click', function () {
@@ -8838,7 +11014,36 @@ var slashCache = { at: 0, prompts: [] };
     $('drawerExt').addEventListener('click', openExtensions);
     $('extScrim').addEventListener('click', closeExtensions);
     $('extClose').addEventListener('click', closeExtensions);
-    $('extMcp').addEventListener('click', function () { closeExtensions(); openConfigEditor('mcp.json', 'MCP 服务器', '格式：{"mcpServers":{"名字":{"command":"命令","args":[],"env":{}}}}。保存后重启 Pi。'); });
+    $('extMcp').addEventListener('click', function () { closeExtensions(); openMcp(); });
+    $('extSkills').addEventListener('click', function () { closeExtensions(); openSkills(); });
+    $('mcpClose').addEventListener('click', closeMcp);
+    $('mcpScrim').addEventListener('click', closeMcp);
+    $('mcpRefresh').addEventListener('click', refreshMcpList);
+    $('mcpAdd').addEventListener('click', function () { openMcpEditor(''); });
+    $('mcpRaw').addEventListener('click', function () {
+      closeMcp();
+      openConfigEditor('mcp.json', 'mcp.json', '格式：{"mcpServers":{"名字":{"command":"命令","args":[],"env":{}}}}。这里改的是原始文件，保存后重启 Pi。');
+    });
+    $('mcpLogBtn').addEventListener('click', openMcpLog);
+    $('mcpEditClose').addEventListener('click', closeMcpEditor);
+    $('mcpEditScrim').addEventListener('click', closeMcpEditor);
+    $('mcpEditSave').addEventListener('click', saveMcpEditor);
+    Array.prototype.forEach.call(document.querySelectorAll('.mcp-tab[data-kind]'), function (b) {
+      b.addEventListener('click', function () { setMcpKind(b.getAttribute('data-kind')); });
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('#mcpExposure .mcp-tab'), function (b) {
+      b.addEventListener('click', function () { setMcpExposure(b.getAttribute('data-exp')); });
+    });
+    $('mcpLogClose').addEventListener('click', function () { hideSheetLayer($('mcpLogSheet'), $('mcpLogScrim')); });
+    $('mcpLogScrim').addEventListener('click', function () { hideSheetLayer($('mcpLogSheet'), $('mcpLogScrim')); });
+    $('mcpLogRefresh').addEventListener('click', openMcpLog);
+    $('skillClose').addEventListener('click', closeSkills);
+    $('skillScrim').addEventListener('click', closeSkills);
+    $('skillNew').addEventListener('click', function () { openSkillEditor(''); });
+    $('skillEditClose').addEventListener('click', closeSkillEditor);
+    $('skillEditScrim').addEventListener('click', closeSkillEditor);
+    $('skillEditSave').addEventListener('click', saveSkill);
+    $('skillHidden').addEventListener('click', function () { setSwitch($('skillHidden'), !switchOn($('skillHidden'))); });
     $('extInstall').addEventListener('click', function () { closeExtensions(); showTerminal('shell'); });
     $('drawerLineage').addEventListener('click', openLineage);
     $('plusFork').addEventListener('click', openFork);
@@ -8923,6 +11128,22 @@ var slashCache = { at: 0, prompts: [] };
     if (helpRow) helpRow.addEventListener('click', openHelp);
     $('helpClose').addEventListener('click', closeHelp);
     $('helpScrim').addEventListener('click', closeHelp);
+    var updRow = $('openUpdateRow');
+    if (updRow) updRow.addEventListener('click', openUpdate);
+    if ($('updateClose')) $('updateClose').addEventListener('click', closeUpdate);
+    if ($('updateScrim')) $('updateScrim').addEventListener('click', closeUpdate);
+    if ($('updCheck')) $('updCheck').addEventListener('click', function () { checkForUpdate(false); });
+    if ($('updNotes')) $('updNotes').addEventListener('click', toggleUpdateNotes);
+    if ($('updOpenRelease')) $('updOpenRelease').addEventListener('click', function () {
+      try { bridge.openUrl(UPDATE_RELEASES); } catch (e) { toast('无法打开浏览器'); }
+    });
+    if ($('updDownload')) $('updDownload').addEventListener('click', downloadUpdateApk);
+    if ($('updAutoCheck')) $('updAutoCheck').addEventListener('click', function () {
+      var on = !switchOn($('updAutoCheck'));
+      setSwitch($('updAutoCheck'), on);
+      setUpdateAutoPref(on);
+      if (on) scheduleAutoUpdateCheck(); else clearTimeout(updState.autoTimer);
+    });
     updateNoticeBadge();
     $('extuiAllow').addEventListener('click', function () { respondExt({ confirmed: true }); });
     $('extuiDeny').addEventListener('click', function () {
@@ -9008,30 +11229,64 @@ var slashCache = { at: 0, prompts: [] };
       try { if (bridge && bridge.setPiPref) bridge.setPiPref('ext_isolation', on ? '1' : '0'); } catch (e) {}
       toast('扩展隔离已' + (on ? '开启' : '关闭') + '，重启 Pi 生效');
     });
-    var ctxSlider = $('setCtxThreshold');
-    if (ctxSlider) {
-      var ctxPaint = 0;
-      ctxSlider.addEventListener('pointerdown', function () { ctxDragging = true; });
-      ctxSlider.addEventListener('touchstart', function () { ctxDragging = true; }, { passive: true });
-      ctxSlider.addEventListener('input', function () {
-        ctxDragging = true;
-        var v = parseInt(this.value, 10) || 90;
-        // Coalesce the label paint; rebuilding it per pixel made the row jump.
-        if (!ctxPaint) ctxPaint = requestAnimationFrame(function () {
-          ctxPaint = 0;
-          if ($('setCtxVal')) $('setCtxVal').textContent = (parseInt(ctxSlider.value, 10) || 90) + '%';
-        });
-      });
-      var ctxEnd = function () {
-        ctxDragging = false;
-        var v = parseInt(ctxSlider.value, 10) || 90;
-        if ($('setCtxVal')) $('setCtxVal').textContent = v + '%';
-        try { localStorage.setItem('pi.ctxCompact', String(v)); } catch (e) {}
-      };
-      ['pointerup', 'touchend', 'touchcancel', 'change', 'blur'].forEach(function (ev) {
-        ctxSlider.addEventListener(ev, ctxEnd);
+    if ($('setCompaction')) $('setCompaction').addEventListener('click', function () {
+      var on = !switchOn(this);
+      setSwitch(this, on);
+      if (!saveAgentSettingsPatch({ compactionEnabled: on })) return;
+      // 运行中的会话可以立刻生效，不必重启
+      sendCmd('set_auto_compaction', { enabled: on });
+      toast(on ? '已开启自动压缩' : '已关闭自动压缩');
+    });
+    function bindTokenSetting(id, key, def) {
+      var el = $(id);
+      if (!el) return;
+      el.addEventListener('change', function () {
+        var raw = String(el.value || '').replace(/[,\s_]/g, '');
+        if (!raw) {
+          var clr = {}; clr[key] = null;
+          if (saveAgentSettingsPatch(clr)) toast('已恢复默认 ' + def + '，重启 Pi 后生效');
+          paintAgentSettings(null);
+          return;
+        }
+        var n = Math.floor(Number(raw));
+        if (!isFinite(n) || n < 0 || n > 1000000) {
+          toast('请输入 0 到 1000000 之间的整数');
+          paintAgentSettings(null);
+          return;
+        }
+        var patch = {}; patch[key] = n;
+        if (saveAgentSettingsPatch(patch)) toast('已保存为 ' + n + '，重启 Pi 后生效');
+        paintAgentSettings(null);
       });
     }
+    bindTokenSetting('setReserveTokens', 'reserveTokens', 16384);
+    bindTokenSetting('setKeepRecentTokens', 'keepRecentTokens', 20000);
+    Array.prototype.forEach.call(document.querySelectorAll('#settingsSheet [data-steer]'), function (b) {
+      b.addEventListener('click', function () {
+        var m = b.getAttribute('data-steer');
+        if (!saveAgentSettingsPatch({ steeringMode: m })) return;
+        sendCmd('set_steering_mode', { mode: m });
+        paintAgentSettings(null);
+        toast(m === 'all' ? '运行中插入的消息会一次全部投递' : '运行中插入的消息会逐条投递');
+      });
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('#settingsSheet [data-follow]'), function (b) {
+      b.addEventListener('click', function () {
+        var m = b.getAttribute('data-follow');
+        if (!saveAgentSettingsPatch({ followUpMode: m })) return;
+        sendCmd('set_follow_up_mode', { mode: m });
+        paintAgentSettings(null);
+        toast(m === 'all' ? '排队的消息会在收尾时一次全部投递' : '排队的消息会每轮投递一条');
+      });
+    });
+    if ($('setDefaultTools')) $('setDefaultTools').addEventListener('change', function () {
+      var raw = String(this.value || '').trim();
+      var arr = raw ? raw.split(/[,\s，]+/).map(function (x) { return x.trim(); }).filter(function (x) { return x.length > 0; }) : [];
+      if (saveAgentSettingsPatch({ defaultTools: arr })) {
+        toast(arr.length ? '默认工具已保存，重启 Pi 后生效' : '已恢复默认工具，重启 Pi 后生效');
+        paintAgentSettings(null);
+      }
+    });
     if ($('setPermLevels')) $('setPermLevels').addEventListener('click', function (ev) {
       var b = ev.target && ev.target.closest ? ev.target.closest('[data-perm]') : null;
       if (!b) return;
@@ -9152,37 +11407,33 @@ var slashCache = { at: 0, prompts: [] };
       S.speakingBtn = null;
     } catch (e) {}
   };
-  window.piImage = function (b64, mime, name) {    if (!b64) return;
+  window.piImage = function (b64, mime, name) {
+    if (!b64) return;
     if (!S.images) S.images = [];
-    S.images.push({ data: b64, mimeType: mime || 'image/jpeg', name: name || 'photo.jpg' });
+    S.images.push({ kind: 'image', data: b64, mimeType: mime || 'image/jpeg', name: name || 'photo.jpg' });
     renderAttachChips();
   };
 
-  // Native picker result: [{name,mime,size,data(base64)}].
+  // Native picker result: [{name,mime,size,path}] — files already on disk, so
+  // there is no size ceiling and nothing is copied into JS.
   window.piPickedFiles = function (b64) {
     var arr = [];
     try { arr = JSON.parse(b64decodeUtf8(b64)); } catch (e) { arr = []; }
     if (!Array.isArray(arr) || !arr.length) return;
     if (!S.images) S.images = [];
+    var added = 0;
     arr.forEach(function (f) {
-      if (!f || !f.data) return;
-      if (/^image\//.test(String(f.mime || ''))) {
-        S.images.push({ data: f.data, mimeType: f.mime, name: f.name || '', size: f.size || 0 });
-        return;
-      }
-      var r = {};
-      try { r = JSON.parse(bridge.importFile(f.name || 'file', f.data) || '{}'); } catch (e) {}
-      if (r.ok) {
-        input.value = (input.value ? input.value + ' ' : '') + '@' + r.path + ' ';
-        autoGrow();
-        updateSendBtn();
-      } else {
-        toast(r.error || '导入失败');
-      }
+      if (!f || !f.path) return;
+      var mime = String(f.mime || '');
+      var kind = /^video\//.test(mime) || isVideoPath(f.name)
+        ? 'video'
+        : (/^audio\//.test(mime) || isAudioPath(f.name) ? 'audio' : (/^image\//.test(mime) || isImagePath(f.name) ? 'image' : 'file'));
+      S.images.push({ kind: kind, path: f.path, mimeType: mime, name: f.name || '', size: f.size || 0 });
+      added++;
     });
     renderAttachChips();
     updateSendBtn();
-    toast('已加入 ' + arr.length + ' 个附件');
+    if (added) toast('已加入 ' + added + ' 个附件');
   };
 
   window.piFocus = function () {
@@ -9240,6 +11491,7 @@ var slashCache = { at: 0, prompts: [] };
             if (slot !== activeSlot || !S.rpcRunning) return;
             setSendStop(true, slot);
             setStatus('busy', '已发送');
+            markPendingTagSent(slot);
             sendCmdTo(slot, 'prompt', { message: pend.text, images: pend.images }, function (r) {
               if (r && !r.success) {
                 setSendStop(false, slot);
@@ -9254,6 +11506,7 @@ var slashCache = { at: 0, prompts: [] };
           setTimeout(function () { try { sendCmdTo(slot, 'new_session', {}, null); } catch (e) {} }, 700);
         }
       } else if (state === 'exited') {
+        failPendingForSlot(slot, 'Pi 进程已退出');
         S.rpcRunning = false;
         slots[slot].rpcRunning = false;
         slots[slot].started = false;
@@ -9277,6 +11530,7 @@ var slashCache = { at: 0, prompts: [] };
         chat.appendChild(er);
         scrollBottom(true);
       } else if (state === 'error') {
+        failPendingForSlot(slot, 'Pi 进程启动失败');
         S.rpcRunning = false;
         slots[slot].rpcRunning = false;
         slots[slot].started = false;
@@ -9323,6 +11577,7 @@ var slashCache = { at: 0, prompts: [] };
   window.piRpcState = function (state, detail) { window.piSlotState(0, state, detail); };
   window.piRpcLog = function (line) { window.piSlotLog(0, line); };
 
+  window.piOpenLogin = openLogin;
   window.piAuthLine = piAuthLine;
   window.piAuthState = piAuthState;
 
@@ -9370,6 +11625,7 @@ var slashCache = { at: 0, prompts: [] };
     if (open('loginSheet')) { if (S.authActive) cancelAuth(); else closeLogin(); return true; }
     // Sheets opened on top of settings must close first, or Back would close
     // the settings page underneath and strand the sheet over the chat.
+    if (open('updateSheet')) { closeUpdate(); return true; }
     if (open('storageSheet')) { closeStorage(); return true; }
     if (open('helpSheet')) { closeHelp(); return true; }
     if (open('miuixSettingsRoot')) { closeSettings(); return true; }
@@ -9378,6 +11634,11 @@ var slashCache = { at: 0, prompts: [] };
     if (open('searchSheet')) { closeSearch(); return true; }
     if (open('librarySheet')) { closeLibrary(); return true; }
     if (open('extSheet')) { closeExtensions(); return true; }
+    if (open('skillEditSheet')) { closeSkillEditor(); return true; }
+    if (open('skillSheet')) { closeSkills(); return true; }
+    if (open('mcpLogSheet')) { hideSheetLayer($('mcpLogSheet'), $('mcpLogScrim')); return true; }
+    if (open('mcpEditSheet')) { closeMcpEditor(); return true; }
+    if (open('mcpSheet')) { closeMcp(); return true; }
     if (open('diagSheet')) { closeDiagnostics(); return true; }
     if (open('thinkSheet')) { closeThinkSheet(); return true; }
     if (open('lineageSheet')) { closeLineage(); return true; }
@@ -9446,6 +11707,8 @@ var slashCache = { at: 0, prompts: [] };
 
   // ---------------- boot ----------------
   wire();
+  try { renderUpdateInfo(); } catch (e) {}
+  try { scheduleAutoUpdateCheck(); } catch (e) {}
   installNativeDockWatch();
   if (bridge) {
     var ws = '';
@@ -9459,7 +11722,7 @@ var slashCache = { at: 0, prompts: [] };
       var ver = bridge.versionName ? bridge.versionName() : '';
       if (ver) {
         var dv = $('drawerVersion'); if (dv) dv.textContent = '本地运行 · v' + ver;
-        var sv = $('settingsVersion'); if (sv) sv.textContent = 'Pi Desktop ' + ver + ' · Pi 1.9.1';
+        var sv = $('settingsVersion'); if (sv) sv.textContent = 'Pi Desktop ' + ver;
         var av = $('aboutVersion'); if (av) av.textContent = ver + ' · 本地执行 · 不上传文件';
       }
     } catch (e) {}
@@ -9483,7 +11746,11 @@ var slashCache = { at: 0, prompts: [] };
     document.addEventListener('visibilitychange', function () {
       try { document.body.classList.toggle('app-hidden', document.hidden); } catch (e) {}
       if (document.hidden) { try { curveStop(); } catch (e) {} }
-      else { try { syncNativeDock(); } catch (e) {} }
+      else {
+        try { syncNativeDock(); } catch (e) {}
+        // 切到后台时停掉了加载动画，回来时如果还在跑就接着转
+        try { if (statusLine && statusLine.classList.contains('busy')) curveStart(); } catch (e) {}
+      }
     });
     watchSystemTheme();
     applyGlass(currentGlass(), currentGlassPct());
