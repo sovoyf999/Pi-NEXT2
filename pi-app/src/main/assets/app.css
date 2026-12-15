@@ -1173,6 +1173,11 @@ body.dark .msg.bot.ask-card { background: var(--bg3); }
   font-size: 11px; font-weight: 500; color: var(--fg3);
   border: 1px solid var(--line); border-radius: 6px; padding: 1px 6px;
 }
+/* 多选时的实时计数：不选就不占位，选了才出现。 */
+.ask-count {
+  font-size: 11px; font-weight: 600; color: var(--accent);
+}
+.ask-count.hidden { display: none; }
 .ask-opt {
   display: flex; align-items: flex-start; gap: 11px; width: 100%; text-align: left;
   padding: 11px 13px; border: 1px solid var(--line); border-radius: 12px;
@@ -1682,12 +1687,20 @@ body.dark .fork-item { background: rgba(36,37,42,.68); border-color: rgba(255,25
 #statusLine.busy #curveLoader.on ~ #statusDot { display: none; }
 #statusText {
   flex: 1 1 auto;
-  min-width: 5em;
+  /* 之前是 5em，「等待模型响应 · 12 秒」这类文案会被 chip 挤到只剩三四个字。
+     给一个够放「等待模型响应」的下限；真挤不下时由下面那条规则让 chip 收。 */
+  min-width: 8.5em;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-#thinkChip, #accessChip { flex: 0 0 auto; }
+/* 状态行宽度不够时，优先保证状态文字可读：chip 按比例收缩，但不低于自身文字。 */
+#statusLine > #thinkChip,
+#statusLine > #accessChip { flex: 0 1 auto; }
+/* 极窄屏（<360px）上 chip 只显示开关状态，把空间让给状态文字。 */
+@media (max-width: 359px) {
+  #statusText { min-width: 0; }
+}
 #queueMode { flex: 0 0 auto; }
 .status-spacer { display: none; }
 #queueMode.hidden { display: none !important; }

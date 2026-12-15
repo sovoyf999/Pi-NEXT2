@@ -79,7 +79,10 @@ export function normalizeQuestions(params) {
           ? o.description.trim().slice(0, 200) : "",
       });
     }
-    out.push({ question: text, options, multiple: q.multiple === true });
+    // 模型有时会写成 multiSelect / multi 之类的别名；这里一并认，避免它
+    // 明明想多选、结果被当成单选（用户看到的就是「不能多选」）。
+    const multi = q.multiple === true || q.multiSelect === true || q.multi === true;
+    out.push({ question: text, options, multiple: multi });
   }
   return out;
 }
@@ -121,14 +124,16 @@ export default function (pi) {
     name: "ask_user",
     label: "Ask user",
     description:
-      "Ask the user one or more questions and wait for their answer. Renders as a card in the chat " +
-      "with selectable options and a free-text field. Use it when requirements are ambiguous, " +
-      "a choice changes what you build, or a parameter cannot be guessed safely.",
-    promptSnippet: "Ask the user a question when you need their decision",
+      "Ask the user one or more questions and wait for their answer. Renders as a card in the chat "
+      + "with tappable options (radio for single choice, checkbox for multi-select), a per-option "
+      + "description line, and a free-text field. Supports single-select AND multi-select: set "
+      + "`multiple: true` to let the user pick several options at once. Use it when requirements are "
+      + "ambiguous, a choice changes what you build, or a parameter cannot be guessed safely.",
+    promptSnippet: "Ask the user a question (supports single and multi-select)",
     promptGuidelines: [
       "Use ask_user when a requirement is ambiguous or a choice would change what gets built; do not guess silently.",
       "Give 2-8 concrete options with a short description each when the answer set is known; omit options to ask for free text.",
-      "Set multiple: true when the user may pick more than one option.",
+      "MULTI-SELECT IS SUPPORTED: pass multiple: true when the user may pick more than one option — the card renders checkboxes instead of radio buttons and returns every selected label. Do not tell the user multi-select is unavailable.",
       "Use questions: [...] to ask up to four related questions in one card instead of calling ask_user several times.",
       "ask_user blocks until the user answers or it times out; do not call it more than once per turn.",
       "Write the question, options and descriptions in the user's language; default to Chinese.",
@@ -143,14 +148,23 @@ export default function (pi) {
       }
       // 整份问题塞进 title，前端凭前缀识别。JSON 里不含换行，标题行不会被截断。
       const title = ASK_TAG + JSON.stringify({ questions });
+      const asked = Date.now();
       try {
         const raw = await ctx.ui.input(title, "", { timeout: TIMEOUT_MS });
-        if (raw === undefined || raw === null || String(raw).trim() === "") {
+        const noAnswer = raw === undefined || raw === null || String(raw).trim() === "";
+        if (noAnswer) {
+          // 取消和超时在 RPC 层都变成 undefined，但等待时长能区分：
+          // 撑满超时的多半是超时，很快返回的多半是用户按了「不回答」。
+          const waited = Date.now() - asked;
+          const timedOut = waited >= TIMEOUT_MS - 5000;
           return {
             content: [{
               type: "text",
-              text: "用户没有回答（取消了或超时）。按你的判断继续，但要把这个假设写明。",
+              text: timedOut
+                ? "用户没有回答：等待超时（" + Math.round(waited / 1000) + " 秒无操作）。按你的判断继续，但要把这个假设写明。"
+                : "用户点了「不回答」，主动跳过了这个问题。按你的判断继续，但要把这个假设写明。",
             }],
+            details: { noAnswer: true, timedOut, waitedMs: waited },
           };
         }
         const text = String(raw);
@@ -165,8 +179,9 @@ export default function (pi) {
           return {
             content: [{
               type: "text",
-              text: "用户没有选择任何选项（提交了空答案）。按你的判断继续，但要把这个假设写明。",
+              text: "用户提交了空答案（没有选任何选项，也没写字）。按你的判断继续，但要把这个假设写明。",
             }],
+            details: { noAnswer: true, empty: true },
           };
         }
         return { content: [{ type: "text", text: answer.slice(0, 4000) }] };

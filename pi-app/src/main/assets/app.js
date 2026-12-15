@@ -3094,6 +3094,12 @@
         });
       }
     } catch (e) {}
+    // 回答完就往下跳：卡片收尾时按钮行没了、多出「已回答」一行，高度会变；
+    // 用户此刻刚点完，视线本来就该跟着回答继续往下走。
+    followBottom = true;
+    scrollHeightSeen = 0;
+    setTimeout(function () { scrollBottom(true); }, 30);
+    setTimeout(function () { scrollBottom(true); }, 260);
     setTimeout(function () { drainExtQueue(card.slot); }, 160);
   }
 
@@ -3127,6 +3133,12 @@
         tag.className = 'ask-multi';
         tag.textContent = '可多选';
         title.appendChild(tag);
+        // 已选几项写在这里，多选时点了几下一目了然。
+        var cnt = document.createElement('span');
+        cnt.className = 'ask-count';
+        title.appendChild(cnt);
+        card.counts = card.counts || [];
+        card.counts[qi] = cnt;
       }
       block.appendChild(title);
 
@@ -3249,6 +3261,13 @@
         var label = opts[j].querySelector('.ask-opt-label');
         var on = label && st.selected.indexOf(label.textContent) >= 0;
         opts[j].classList.toggle('on', !!on);
+      }
+      // 多选计数：没选时不显示，选了才写「已选 N 项」。
+      var cnt = card.counts && card.counts[i];
+      if (cnt) {
+        var n = (st.selected || []).length;
+        cnt.textContent = n ? '已选 ' + n + ' 项' : '';
+        cnt.classList.toggle('hidden', !n);
       }
     }
   }
@@ -11276,8 +11295,9 @@ var slashCache = { at: 0, prompts: [], skills: [] };
       // 有 currentTool 就报工具名，否则才是真的在等模型吐字。
       var sl0 = slots[promptSlot];
       var tool = sl0 && sl0.currentTool ? String(sl0.currentTool).trim() : '';
-      var what = tool ? ('正在' + tool) : '等待模型响应';
-      setStatus('busy', what + ' · ' + secs + ' 秒');
+      // 秒数放前面：状态行在窄屏上会被 chip 挤，末尾最先被省略，
+      // 把「· N 秒」放尾巴上等于永远看不见。
+      setStatus('busy', secs + 's · ' + (tool ? '正在' + tool : '等待模型响应'));
     }, 1000);
     setTimeout(function () { scrollBottom(true); }, 90);
     clearDraft();

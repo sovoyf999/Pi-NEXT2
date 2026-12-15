@@ -168,6 +168,25 @@ need(/addEventListener\('focus', function \(\) \{\s*scrollAskInputIntoView\(inpu
 need(/tsl\.currentTool = cleanToolSummary\(human/.test(app),
   `${APP}: 状态行仍在显示原始工具名（ask_user 会显示成「正在ask_u…」）`);
 
+// 10. 多选：模型的工具描述必须写明支持多选，否则它会告诉用户「不支持」。
+//     实机上就发生过：schema 里明明有 multiple，模型只读 options 就下了结论。
+need(/multi-select/i.test(ask) && /multiple:\s*true/i.test(ask),
+  `${ASK}: 工具描述/指引没有明确写出多选（multiple: true），模型会说「不支持多选」`);
+// 别名兼容：模型偶尔写成 multiSelect / multi。
+need(/multiSelect/.test(ask) && /q\.multi === true/.test(ask),
+  `${ASK}: normalizeQuestions 没有兼容 multiSelect / multi 别名`);
+// 前端必须真的按 multiple 分叉：方框 vs 圆点、可累加 vs 单选。
+need(/st\.selected\.push\(o\.label\)/.test(app),
+  `${APP}: 多选点击没有累加（只会留一项，等于单选）`);
+need(/ask-opt' \+ \(q\.multiple \? ' multi' : ''\)/.test(app),
+  `${APP}: 多选没有加 .multi 类（方框样式出不来）`);
+need(/已选 ' \+ n \+ ' 项/.test(app),
+  `${APP}: 多选没有「已选 N 项」计数，用户点了几项看不出来`);
+
+// 11. 回答完之后要往下跳：卡片收尾后高度会变，不滚就会停在半截。
+need(/followBottom = true;\s*\n\s*scrollHeightSeen = 0;\s*\n\s*setTimeout\(function \(\) \{ scrollBottom\(true\); \}, 30\)/.test(app),
+  `${APP}: settleAskCard 没有在回答后滚到底（用户得自己往下滑）`);
+
 if (problems.length) {
   console.error("PI RUNTIME UPDATE: FAIL");
   for (const p of problems) console.error("  x " + p);
