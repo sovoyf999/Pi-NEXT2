@@ -630,7 +630,15 @@
         <div class="mi-row">
           <span class="mi-ico">⌘</span>
           <span class="mi-row-main"><b>Pi 运行时</b><small id="updRuntimeVer">—</small></span>
-          <span class="upd-state" id="updRuntimeState">随应用打包</span>
+          <span class="upd-state" id="updRuntimeState">—</span>
+        </div>
+        <div class="mi-row mi-actions-row" id="updRuntimeRow">
+          <button class="mi-pill" id="updPiCheck">检查 Pi 新版本</button>
+          <button class="mi-pill" id="updPiUpdate">更新 Pi</button>
+          <button class="mi-pill hidden" id="updPiRollback">回退</button>
+        </div>
+        <div class="mi-row upd-msg-row hidden" id="updPiMsgRow">
+          <span class="upd-msg" id="updPiMsg"></span>
         </div>
         <div class="mi-row mi-actions-row">
           <button class="mi-pill" id="updCheck">检查更新</button>

@@ -218,7 +218,7 @@ Pi Desktop 反过来——运行时、文件、会话、密钥全部在设备本
 pi-app/src/main
 ├─ java/dev/pidesktop/
 │  ├─ MainActivity.java      全屏 WebView + AndroidBridge
-│  ├─ WebBridge.java         桥接契约（140 个 @JavascriptInterface 方法），逐个委托给 MainActivity
+│  ├─ WebBridge.java         桥接契约（145 个 @JavascriptInterface 方法），逐个委托给 MainActivity
 │  ├─ PiService.java         前台服务，最多 5 个独立 RPC 会话槽 + PTY
 │  ├─ MediaServer.kt       回环 HTTP，按 Range 提供工作区媒体
 │  ├─ RuntimeInstaller.kt  assets/usr.zip → files/usr（STAMP 门控）
@@ -232,7 +232,7 @@ pi-app/src/main
 │  └─ Pty.java               JNI 声明
 ├─ jni/pty.c                 forkpty + execve + TIOCSWINSZ + SIGWINCH
 └─ assets/
-   ├─ index.html app.js app.css      聊天界面（约 12.0k 行 JS / 6.1k 行 CSS）
+   ├─ index.html app.js app.css      聊天界面（约 12.1k 行 JS / 6.1k 行 CSS）
    ├─ miuix-settings.js/.css          设置页
    ├─ extras.js glass-editor.js accent-wheel.js
    ├─ pi-permission.js                工具确认扩展（Pi 侧）
@@ -300,8 +300,8 @@ keytool -genkeypair -keystore pi-app/keystore/debug.keystore -alias androiddebug
 ## 验证
 
 ```sh
-# 语法：与 CI 同一份清单（8 个界面脚本 + 权限扩展）
-for f in app extras miuix-settings glass-editor accent-wheel pi-permission pi-subagent pi-memory; do
+# 语法：与 CI 同一份清单（9 个界面脚本 + 权限扩展）
+for f in app extras miuix-settings glass-editor accent-wheel pi-permission pi-subagent pi-memory pi-ask; do
   node --check "pi-app/src/main/assets/$f.js"
 done
 node --check permission-extension.js
@@ -309,6 +309,8 @@ node --check permission-extension.js
 # 门禁
 node tools/verify-permission-unit.mjs     # 12 例
 node tools/verify-subagent-unit.mjs       # 8 例
+node tools/verify-ask-unit.mjs            # 9 例（ask_user 提问工具）
+node tools/verify-pi-runtime.mjs          # Pi 运行时独立更新：页面/前端/桥/原生四环
 node tools/verify-governance.mjs          # 静态治理门禁
 node tools/check-anti-tamper.mjs          # 防篡改 / 核心冻结
 node tools/verify-pr-governance.mjs       # PR 生命周期（需 PR 上下文，本地跳过远端部分）
@@ -317,12 +319,14 @@ node tools/verify-css-vars.mjs           # CSS 计算样式快照：主题/变�
 node tools/verify-protocol.mjs           # TS 协议层 bundle：IIFE / 无 eval / 无 import-export
 node tools/verify-lint.mjs               # ESLint 四条基础规则 + tsc --checkJs
 
-# 门禁自测：证明上面九个在失效时真的会红，而不是永远打印 OK
+# 门禁自测：证明上面十一个在失效时真的会红，而不是永远打印 OK
 node tools/verify-governance.test.mjs
 node tools/check-anti-tamper.test.mjs
 node tools/verify-pr-governance.test.mjs
 node tools/verify-permission-unit.test.mjs
 node tools/verify-subagent-unit.test.mjs
+node tools/verify-ask-unit.test.mjs
+node tools/verify-pi-runtime.test.mjs
 node tools/verify-webview-ui.test.mjs
 node tools/verify-css-vars.test.mjs
 node tools/verify-protocol.test.mjs

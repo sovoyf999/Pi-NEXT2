@@ -1,0 +1,109 @@
+// Pi 运行时独立更新的契约门禁。
+//
+// 这条功能横跨四处：页面按钮（index.html）、前端逻辑（app.js）、桥（WebBridge）、
+// 原生实现（PiUpdater.kt）。任何一处漏掉，用户看到的就是「点了没反应」或
+// 「按钮永远转圈」—— 不崩溃、不报错，最难查。所以逐环机械点名：
+//
+//   1. 页面必须有四颗按钮和一个进度行
+//   2. app.js 必须为每颗按钮挂 click，并且调用到对应的 bridge 方法
+//   3. WebBridge 必须把这些方法挂成 @JavascriptInterface（否则页面上是 undefined）
+//   4. PiUpdater 必须真的用运行时自带的 npm，且带 --install-strategy=nested /
+//      --ignore-scripts（hoist 会让目录不可整体替换；install 脚本是任意代码执行）
+//   5. 换目录必须是「先校验再 rename」，并且失败要能恢复旧版本
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const problems = [];
+
+function read(rel) {
+  try { return fs.readFileSync(path.join(root, rel), "utf8"); } catch { return ""; }
+}
+function need(cond, msg) { if (!cond) problems.push(msg); }
+
+const HTML = "pi-app/src/main/assets/index.html";
+const APP = "pi-app/src/main/assets/app.js";
+const BRIDGE = "pi-app/src/main/java/dev/pidesktop/WebBridge.java";
+const UPDATER = "pi-app/src/main/java/dev/pidesktop/PiUpdater.kt";
+
+const html = read(HTML);
+const app = read(APP);
+const bridge = read(BRIDGE);
+const updater = read(UPDATER);
+
+need(html !== "", `缺少 ${HTML}`);
+need(app !== "", `缺少 ${APP}`);
+need(bridge !== "", `缺少 ${BRIDGE}`);
+need(updater !== "", `缺少 ${UPDATER}（Pi 运行时独立更新的原生实现）`);
+
+// 1. 页面元素
+for (const id of ["updRuntimeVer", "updRuntimeState", "updPiCheck", "updPiUpdate",
+  "updPiRollback", "updPiMsg", "updPiMsgRow"]) {
+  need(new RegExp(`id="${id}"`).test(html), `${HTML}: 缺少 #${id}`);
+}
+// 「随应用打包」不能再写死在 HTML 里 —— 那正是这次要改掉的那句话。
+need(!/>随应用打包</.test(html),
+  `${HTML}: 「随应用打包」是写死的状态文案，应由 refreshPiRuntime() 按实际版本渲染`);
+
+// 2. 按钮接线
+// 注意别让 [\s\S] 跨行：三颗按钮的接线是相邻行，跨行匹配会让「拆掉一颗」仍然命中
+// 下一颗的 addEventListener，于是门禁永远绿。
+for (const [btn, fn] of [["updPiCheck", "checkPiRuntime"],
+  ["updPiUpdate", "startPiRuntimeUpdate"], ["updPiRollback", "rollbackPiRuntime"]]) {
+  need(new RegExp(`\\$\\('${btn}'\\)[^\\n]{0,60}addEventListener\\('click'`).test(app),
+    `${APP}: #${btn} 没有挂 click（点了没反应）`);
+  need(new RegExp(`function ${fn}\\s*\\(`).test(app), `${APP}: 缺少 ${fn}()`);
+}
+
+// 3. bridge 方法：页面调用的每一个都必须是 @JavascriptInterface
+const CALLED = ["piRuntimeInfo", "piRuntimeCheckAsync", "piRuntimeUpdateAsync", "piRuntimeRollbackAsync"];
+for (const m of CALLED) {
+  need(new RegExp(`bridge\\.${m}\\s*\\(`).test(app), `${APP}: 没有调用 bridge.${m}()`);
+  need(new RegExp(`@JavascriptInterface\\s*\\n\\s*public\\s+[\\w<>\\[\\]]+\\s+${m}\\s*\\(`).test(bridge),
+    `${BRIDGE}: ${m}() 没有挂 @JavascriptInterface（页面上会是 undefined）`);
+}
+// 回调必须由原生侧推到 window 上，否则按钮永远停在「更新中…」
+for (const cb of ["piRuntimeCheckResult", "piRuntimeProgress", "piRuntimeUpdateResult"]) {
+  need(new RegExp(`window\\.${cb}\\s*=`).test(app), `${APP}: 缺少 window.${cb} 回调`);
+  need(new RegExp(`"window\\.${cb} && window\\.${cb}\\(`).test(bridge),
+    `${BRIDGE}: 没有把结果推回 window.${cb}`);
+}
+
+// 4. 安装策略
+// 断言带引号的字面量：KDoc 注释里也写着这几个参数名，只匹配裸字符串会被注释骗过。
+need(/"--install-strategy=nested"/.test(updater),
+  `${UPDATER}: 必须用 --install-strategy=nested —— 默认 hoist 会把依赖摊到顶层，目录无法整体替换`);
+need(/"--ignore-scripts"/.test(updater),
+  `${UPDATER}: 必须带 --ignore-scripts —— npm 安装脚本是任意代码执行，而我们只需要 dist`);
+need(/"--prefix"/.test(updater), `${UPDATER}: 安装必须落在暂存目录（--prefix），不能直接写进 usr`);
+need(/npm-cli\.js/.test(updater), `${UPDATER}: 应使用运行时自带的 npm（usr/lib/node_modules/npm）`);
+
+// 5. 换目录的顺序：先校验版本与 cli.js，再 rename；rename 失败要恢复
+const installBody = (updater.match(/fun install\([\s\S]*?\n        \}/) || [""])[0];
+need(installBody !== "", `${UPDATER}: 找不到 install()`);
+if (installBody) {
+  const iVersion = installBody.indexOf("versionOf(staged)");
+  const iCli = installBody.indexOf("dist/bundle/cli.js");
+  // 任何一次把 staged 换进正式目录的动作都算：target 只是变量名，改名就绕过了。
+  const iRename = installBody.indexOf("staged.renameTo(");
+  need(iVersion > 0 && iCli > 0, `${UPDATER}: 安装后必须校验版本号与 cli.js 存在`);
+  need(iRename > iVersion && iRename > iCli,
+    `${UPDATER}: 必须先校验再 rename 换目录（现在的顺序会在坏包上直接换掉可用的版本）`);
+  need(/prev\.renameTo\(target\)/.test(installBody),
+    `${UPDATER}: rename 失败时必须把备份 rename 回去`);
+  need(/usr-update/.test(updater), `${UPDATER}: 暂存目录应放在 usr 之外（usr-update），不要污染运行时`);
+}
+need(/rollback/.test(updater), `${UPDATER}: 缺少回退实现`);
+need(/pi-coding-agent\.prev/.test(updater), `${UPDATER}: 回退依赖 pi-coding-agent.prev 备份位`);
+
+// 6. 版本号必须先过白名单再拼进命令：它是从网络来的字符串，直接拼就是命令注入。
+need(/VERSION_RE/.test(updater) && /matches\(version\)/.test(updater),
+  `${UPDATER}: 版本号必须先用白名单正则校验（会被拼进 npm 参数）`);
+
+if (problems.length) {
+  console.error("PI RUNTIME UPDATE: FAIL");
+  for (const p of problems) console.error("  x " + p);
+  process.exit(1);
+}
+console.log("PI RUNTIME UPDATE: PASS（页面/前端/桥/原生四环齐全，安装策略与回退路径正确）");

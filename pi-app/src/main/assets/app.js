@@ -1958,6 +1958,7 @@
 
   function toolLabel(name) {
     var n = String(name || '').toLowerCase();
+    if (/ask_user|askuser/.test(n)) return '向用户提问';
     if (/bash|shell|exec|command/.test(n)) return '运行命令';
     if (/read/.test(n)) return '读取文件';
     if (/write/.test(n)) return '写入文件';
@@ -1993,6 +1994,10 @@
   }
   function toolHumanName(name, args) {
     var label = toolLabel(name);
+    if (label === '向用户提问') {
+      var q = String((args && (args.question || args.message)) || '').replace(/\s+/g, ' ').trim();
+      return q ? label + ' · ' + (q.length > 24 ? q.slice(0, 24) + '…' : q) : label;
+    }
     if (label === '运行命令') return '运行命令 · ' + commandIntent(args && args.command);
     if (label === '读取文件' || label === '写入文件' || label === '修改文件') {
       var p = (args && (args.path || args.file_path || args.file || args.target)) || '';
@@ -8485,6 +8490,10 @@ var slashCache = { at: 0, prompts: [], skills: [] };
   var UPDATE_AUTO_KEY = 'pi.update.autoCheck';
   var UPDATE_RELEASES = 'https://github.com/sovoyf999/pi-desktop/releases';
   var updState = { info: null, result: null, checking: false, downloading: false, autoTimer: 0, checkTimer: 0, downloadTimer: 0 };
+  // Pi 运行时独立更新：和 APK 完全分开，走运行时自带的 npm。
+  var piUpdState = { installed: '', previous: '', canRollback: false, latest: '', busy: false, checked: false };
+  // 运行时包里的 Pi 版本。单独更新之后，这个值只代表「随 APK 打包的那份」。
+  var PI_BUNDLED = '';
 
   function updateAutoOn() {
     try { return localStorage.getItem(UPDATE_AUTO_KEY) !== '0'; } catch (e) { return true; }
@@ -8534,8 +8543,10 @@ var slashCache = { at: 0, prompts: [], skills: [] };
       else if (info.piVersionState === 'unreadable') rv.textContent = '版本文件读不出来';
       else rv.textContent = '未检测到';
     }
+    if (info.piVersion) PI_BUNDLED = String(info.piVersion);
     var rs = $('updRuntimeState');
     if (rs) rs.textContent = '随应用打包';
+    refreshPiRuntime();
     var sw = $('updAutoCheck');
     if (sw) setSwitch(sw, updateAutoOn());
     var hint = $('setUpdateHint');
@@ -8557,8 +8568,158 @@ var slashCache = { at: 0, prompts: [], skills: [] };
     var dbtn = $('updDownload');
     if (dbtn && !updState.downloading) { dbtn.disabled = false; dbtn.textContent = '下载并安装'; }
     if (updState.result) applyUpdateResult(updState.result, true);
+    // Pi 运行时那几颗按钮同理：装在后台跑着的时候别把「更新中…」复位掉。
+    if (!piUpdState.busy) {
+      var pcb = $('updPiCheck');
+      if (pcb) pcb.textContent = '检查 Pi 新版本';
+      piUpdBusy(false);
+      renderPiRuntime();
+    }
   }
   function closeUpdate() { hideSheetLayer($('updateSheet'), $('updateScrim')); }
+
+  // ---------------- Pi 运行时独立更新 ----------------
+  // Pi 本体迭代快，不该为了它整包换 APK。这里用运行时自带的 npm 直接装新版本
+  // （原生侧 PiUpdater：暂存 → 校验 → 换目录 → 可回退），APK 里的 usr.zip 只是
+  // 出厂那一份。装完自动重启 Pi 会话，让新版本立刻生效。
+  function piUpdMsg(text, kind) {
+    var row = $('updPiMsgRow');
+    var el = $('updPiMsg');
+    if (row) row.classList.toggle('hidden', !text);
+    if (!el) return;
+    el.textContent = text || '';
+    el.className = 'upd-msg' + (kind ? ' ' + kind : '');
+  }
+  function piUpdBusy(on, label) {
+    piUpdState.busy = !!on;
+    ['updPiCheck', 'updPiUpdate', 'updPiRollback'].forEach(function (id) {
+      var b = $(id);
+      if (b) b.disabled = !!on;
+    });
+    var u = $('updPiUpdate');
+    if (u && label) u.textContent = label;
+    else if (u && !on) u.textContent = '更新 Pi';
+  }
+
+  /** 把原生侧的安装状态画到「Pi 运行时」那一行上。 */
+  function renderPiRuntime() {
+    var rv = $('updRuntimeVer');
+    var rs = $('updRuntimeState');
+    var rb = $('updPiRollback');
+    var ub = $('updPiUpdate');
+    if (rb) rb.classList.toggle('hidden', !piUpdState.canRollback);
+    var cur = piUpdState.installed || '';
+    if (rv) {
+      if (!cur) rv.textContent = '未检测到';
+      else if (PI_BUNDLED && cur !== PI_BUNDLED) rv.textContent = 'Pi ' + cur + '（已单独更新）';
+      else rv.textContent = 'Pi ' + cur;
+    }
+    if (rs) {
+      if (piUpdState.busy) { rs.textContent = '更新中'; rs.className = 'upd-state'; }
+      else if (piUpdState.latest && cur && cmpVersion(piUpdState.latest, cur) > 0) {
+        rs.textContent = '有新版本';
+        rs.className = 'upd-state new';
+      } else if (piUpdState.checked) {
+        rs.textContent = '已是最新';
+        rs.className = 'upd-state ok';
+      } else {
+        rs.textContent = PI_BUNDLED && cur !== PI_BUNDLED ? '可回退到 ' + PI_BUNDLED : '随应用打包';
+        rs.className = 'upd-state';
+      }
+    }
+    if (ub) {
+      var hasNew = !!(piUpdState.latest && cur && cmpVersion(piUpdState.latest, cur) > 0);
+      ub.classList.toggle('hidden', !hasNew || piUpdState.busy);
+    }
+  }
+
+  function refreshPiRuntime() {
+    var r = {};
+    try { r = JSON.parse(bridge.piRuntimeInfo ? bridge.piRuntimeInfo() : '{}'); } catch (e) { r = {}; }
+    if (r && r.ok) {
+      piUpdState.installed = String(r.installed || '');
+      piUpdState.previous = String(r.previous || '');
+      piUpdState.canRollback = !!r.canRollback;
+    }
+    renderPiRuntime();
+  }
+
+  function checkPiRuntime() {
+    if (!bridge.piRuntimeCheckAsync) { piUpdMsg('这个版本的 APK 还不支持单独更新 Pi', 'err'); return; }
+    var btn = $('updPiCheck');
+    if (btn) { btn.disabled = true; btn.textContent = '检查中…'; }
+    piUpdMsg('正在查 npm 上的最新版本…', '');
+    bridge.piRuntimeCheckAsync();
+  }
+
+  window.piRuntimeCheckResult = function (r) {
+    var btn = $('updPiCheck');
+    if (btn) { btn.disabled = false; btn.textContent = '检查 Pi 新版本'; }
+    if (!r || !r.ok) {
+      piUpdMsg('检查失败：' + ((r && r.error) || '连不上 npm'), 'err');
+      return;
+    }
+    piUpdState.latest = String(r.latest || '');
+    piUpdState.checked = true;
+    var cur = piUpdState.installed || '';
+    if (cur && piUpdState.latest && cmpVersion(piUpdState.latest, cur) <= 0) {
+      piUpdMsg('Pi 已是最新版本（' + cur + '）', 'ok');
+    } else {
+      piUpdMsg('npm 上最新是 Pi ' + piUpdState.latest + (cur ? '，本机 ' + cur : ''), 'new');
+    }
+    renderPiRuntime();
+  };
+
+  function startPiRuntimeUpdate() {
+    if (piUpdState.busy) return;
+    var ver = piUpdState.latest;
+    if (!ver) { piUpdMsg('先点「检查 Pi 新版本」', 'err'); return; }
+    var running = 0;
+    for (var i = 0; i < SLOT_MAX; i++) if (slots[i].streaming) running++;
+    var ask = running
+      ? '现在还有会话在跑，更新会先停掉 Pi。确定更新到 ' + ver + '？'
+      : '更新到 Pi ' + ver + '？会先停掉 Pi 再装，装完自动重启。';
+    piConfirm(ask, '更新', false).then(function (ok) {
+      if (!ok) return;
+      piUpdBusy(true, '更新中…');
+      piUpdMsg('正在准备更新到 Pi ' + ver + '…', '');
+      bridge.piRuntimeUpdateAsync(ver);
+    });
+  }
+
+  window.piRuntimeProgress = function (msg) {
+    piUpdMsg(String(msg || ''), '');
+  };
+
+  window.piRuntimeUpdateResult = function (r) {
+    piUpdBusy(false);
+    if (!r || !r.ok) {
+      piUpdMsg('更新失败：' + ((r && r.error) || '未知错误'), 'err');
+      toast('Pi 更新失败');
+      refreshPiRuntime();
+      return;
+    }
+    var ver = String(r.installed || '');
+    piUpdState.installed = ver;
+    piUpdState.canRollback = !!r.canRollback;
+    piUpdState.latest = '';
+    piUpdState.checked = false;
+    piUpdMsg('已更新到 Pi ' + ver + '，正在重启 Pi…', 'ok');
+    renderPiRuntime();
+    toast('Pi 已更新到 ' + ver);
+    restartRpc();
+    setTimeout(function () { piUpdMsg('已更新到 Pi ' + ver + '，新会话用的就是这一版。', 'ok'); }, 1600);
+  };
+
+  function rollbackPiRuntime() {
+    if (piUpdState.busy) return;
+    piConfirm('回退到上一版 Pi（' + (piUpdState.previous || '备份版本') + '）？', '回退', false).then(function (ok) {
+      if (!ok) return;
+      piUpdBusy(true, '回退中…');
+      piUpdMsg('正在回退…', '');
+      bridge.piRuntimeRollbackAsync();
+    });
+  }
 
   function applyUpdateResult(r, quiet) {
     var tag = String((r && r.tag) || '').replace(/^v/i, '');
@@ -11323,6 +11484,9 @@ var slashCache = { at: 0, prompts: [], skills: [] };
       try { bridge.openUrl(UPDATE_RELEASES); } catch (e) { toast('无法打开浏览器'); }
     });
     if ($('updDownload')) $('updDownload').addEventListener('click', downloadUpdateApk);
+    if ($('updPiCheck')) $('updPiCheck').addEventListener('click', checkPiRuntime);
+    if ($('updPiUpdate')) $('updPiUpdate').addEventListener('click', startPiRuntimeUpdate);
+    if ($('updPiRollback')) $('updPiRollback').addEventListener('click', rollbackPiRuntime);
     if ($('updAutoCheck')) $('updAutoCheck').addEventListener('click', function () {
       var on = !switchOn($('updAutoCheck'));
       setSwitch($('updAutoCheck'), on);

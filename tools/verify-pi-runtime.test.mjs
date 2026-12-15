@@ -1,0 +1,153 @@
+// verify-pi-runtime.mjs 的自测。
+//
+// 复制一份真实仓库到临时目录，然后逐个「拆掉一环」，确认门禁都会变红。
+// 这条功能失败时的表现是「点了没反应」，静态检查是唯一能在 CI 里发现它的手段，
+// 所以它的每条断言都必须真的有效。
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const root = path.resolve(here, "..");
+
+let pass = 0, fail = 0;
+function chk(name, cond, extra) {
+  if (cond) { pass++; console.log("PASS " + name); }
+  else { fail++; console.log("FAIL " + name + (extra !== undefined ? " " + JSON.stringify(extra) : "")); }
+}
+
+const FILES = [
+  "pi-app/src/main/assets/index.html",
+  "pi-app/src/main/assets/app.js",
+  "pi-app/src/main/java/dev/pidesktop/WebBridge.java",
+  "pi-app/src/main/java/dev/pidesktop/PiUpdater.kt",
+];
+
+/** 建一份只含本门禁所需文件的假仓库。 */
+function makeRepo() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "piru-test-"));
+  fs.mkdirSync(path.join(dir, "tools"), { recursive: true });
+  fs.copyFileSync(path.join(here, "verify-pi-runtime.mjs"), path.join(dir, "tools/verify-pi-runtime.mjs"));
+  for (const rel of FILES) {
+    fs.mkdirSync(path.join(dir, path.dirname(rel)), { recursive: true });
+    fs.copyFileSync(path.join(root, rel), path.join(dir, rel));
+  }
+  return dir;
+}
+function runIn(dir) {
+  const r = spawnSync(process.execPath, [path.join(dir, "tools/verify-pi-runtime.mjs")], {
+    cwd: dir, encoding: "utf8",
+  });
+  return { code: r.status, out: (r.stdout || "") + (r.stderr || "") };
+}
+/** 就地改一个文件，返回是否真的改到了（改不到说明门禁的锚点已经漂了）。 */
+function patch(dir, rel, from, to) {
+  const p = path.join(dir, rel);
+  const s = fs.readFileSync(p, "utf8");
+  if (!s.includes(from)) return false;
+  fs.writeFileSync(p, s.replace(from, to));
+  return true;
+}
+
+const cases = [];
+function scenario(name, mutate, expectIn) {
+  const dir = makeRepo();
+  try {
+    const ok = mutate(dir);
+    const r = runIn(dir);
+    const red = r.code !== 0;
+    const msg = !expectIn || r.out.includes(expectIn);
+    cases.push({ name, ok, red, msg, out: r.out });
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+// ---- 1. 基线：原样必须通过 ----
+{
+  const dir = makeRepo();
+  try {
+    const r = runIn(dir);
+    chk("clean_passes", r.code === 0 && /PI RUNTIME UPDATE: PASS/.test(r.out), r.out.slice(0, 300));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+// ---- 2. 逐环拆掉 ----
+scenario("missing_rollback_button",
+  (d) => patch(d, "pi-app/src/main/assets/index.html", 'id="updPiRollback"', 'id="updPiRollbackX"'),
+  "缺少 #updPiRollback");
+
+scenario("missing_click_binding",
+  (d) => patch(d, "pi-app/src/main/assets/app.js",
+    "if ($('updPiCheck')) $('updPiCheck').addEventListener('click', checkPiRuntime);",
+    "if ($('updPiCheck')) void checkPiRuntime;"),
+  "#updPiCheck 没有挂 click");
+
+scenario("missing_javascript_interface",
+  (d) => patch(d, "pi-app/src/main/java/dev/pidesktop/WebBridge.java",
+    "    @JavascriptInterface\n    public String piRuntimeInfo() {",
+    "    public String piRuntimeInfo() {"),
+  "piRuntimeInfo() 没有挂 @JavascriptInterface");
+
+scenario("hardcoded_bundled_label",
+  (d) => patch(d, "pi-app/src/main/assets/index.html",
+    '<span class="upd-state" id="updRuntimeState">—</span>',
+    '<span class="upd-state" id="updRuntimeState">随应用打包</span>'),
+  "「随应用打包」是写死的状态文案");
+
+scenario("hoist_strategy",
+  (d) => {
+    // 全量替换：代码里是带引号的字面量，注释里也有裸写的一次。只改一处会被另一处兜住，
+    // 用例就变成假绿 —— 必须连注释一起改掉，才真正模拟「有人换回了 hoist」。
+    const p = path.join(d, "pi-app/src/main/java/dev/pidesktop/PiUpdater.kt");
+    const s = fs.readFileSync(p, "utf8");
+    const next = s.split("--install-strategy=nested").join("--install-strategy=hoisted");
+    fs.writeFileSync(p, next);
+    return next !== s;
+  },
+  "必须用 --install-strategy=nested");
+
+scenario("install_scripts_allowed",
+  (d) => patch(d, "pi-app/src/main/java/dev/pidesktop/PiUpdater.kt",
+    '"--ignore-scripts",\n', ""),
+  "必须带 --ignore-scripts");
+
+scenario("rename_before_verify",
+  (d) => {
+    // 把 rename 换到校验之前：坏包会直接顶掉可用版本。
+    const p = path.join(d, "pi-app/src/main/java/dev/pidesktop/PiUpdater.kt");
+    const s = fs.readFileSync(p, "utf8");
+    const swap = s.replace(
+      'progress.onProgress("正在校验安装结果…")',
+      'staged.renameTo(pkgDir(context))\n                progress.onProgress("正在校验安装结果…")',
+    );
+    fs.writeFileSync(p, swap);
+    return swap !== s;
+  },
+  "必须先校验再 rename");
+
+scenario("no_version_whitelist",
+  (d) => patch(d, "pi-app/src/main/java/dev/pidesktop/PiUpdater.kt",
+    "if (!VERSION_RE.matches(version)) return err(\"版本号不合法\")",
+    "if (version.isEmpty()) return err(\"版本号不合法\")"),
+  "版本号必须先用白名单正则校验");
+
+// ---- 3. 缺文件也要红 ----
+scenario("missing_updater_file",
+  (d) => { fs.rmSync(path.join(d, "pi-app/src/main/java/dev/pidesktop/PiUpdater.kt")); return true; },
+  "缺少 pi-app/src/main/java/dev/pidesktop/PiUpdater.kt");
+
+// ---- 汇总 ----
+for (const c of cases) {
+  chk("anchor_intact:" + c.name, c.ok, "门禁锚点漂了 —— 这条用例其实什么都没改，是假绿");
+  chk("fails:" + c.name, c.red, c.out.slice(0, 300));
+  chk("message:" + c.name, c.msg, c.out.slice(0, 300));
+}
+
+console.log(`\n${pass} passed, ${fail} failed`);
+if (fail) { console.error("PI RUNTIME SELFTEST FAILED"); process.exit(1); }
+console.log("PI RUNTIME SELFTEST PASS");

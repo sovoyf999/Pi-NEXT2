@@ -256,7 +256,7 @@ and the bundled Node / Pi runtime must execute as the app UID from `files/usr`. 
 pi-app/src/main
 ├─ java/dev/pidesktop/
 │  ├─ MainActivity.java      full-screen WebView + AndroidBridge
-│  ├─ WebBridge.java         bridge contract (140 @JavascriptInterface methods), delegating to MainActivity
+│  ├─ WebBridge.java         bridge contract (145 @JavascriptInterface methods), delegating to MainActivity
 │  ├─ PiService.java         foreground service, up to 5 RPC session slots + PTY
 │  ├─ MediaServer.kt       loopback HTTP serving workspace media over Range
 │  ├─ RuntimeInstaller.kt  assets/usr.zip → files/usr (STAMP-gated)
@@ -270,7 +270,7 @@ pi-app/src/main
 │  └─ Pty.java               JNI declarations
 ├─ jni/pty.c                 forkpty + execve + TIOCSWINSZ + SIGWINCH
 └─ assets/
-   ├─ index.html app.js app.css      chat UI (~12.0k lines JS / 6.1k lines CSS)
+   ├─ index.html app.js app.css      chat UI (~12.1k lines JS / 6.1k lines CSS)
    ├─ miuix-settings.js/.css         settings page
    ├─ extras.js glass-editor.js accent-wheel.js
    ├─ pi-permission.js               tool-confirmation extension (Pi side)
@@ -342,8 +342,8 @@ The command used for local builds here (skips lint vital, about one minute):
 ## Verify
 
 ```sh
-# Syntax: same list CI runs (8 UI scripts + the permission extension)
-for f in app extras miuix-settings glass-editor accent-wheel pi-permission pi-subagent pi-memory; do
+# Syntax: same list CI runs (9 UI scripts + the permission extension)
+for f in app extras miuix-settings glass-editor accent-wheel pi-permission pi-subagent pi-memory pi-ask; do
   node --check "pi-app/src/main/assets/$f.js"
 done
 node --check permission-extension.js
@@ -351,6 +351,8 @@ node --check permission-extension.js
 # Gates
 node tools/verify-permission-unit.mjs     # 12 cases
 node tools/verify-subagent-unit.mjs       # 8 cases
+node tools/verify-ask-unit.mjs            # 9 cases (ask_user tool)
+node tools/verify-pi-runtime.mjs          # Pi runtime self-update: page/JS/bridge/native chain
 node tools/verify-governance.mjs          # static governance gate
 node tools/check-anti-tamper.mjs          # anti-tamper / core freeze
 node tools/verify-pr-governance.mjs       # PR lifecycle (remote parts skipped without PR context)
@@ -359,12 +361,14 @@ node tools/verify-css-vars.mjs           # CSS computed-style snapshot against t
 node tools/verify-protocol.mjs           # TS protocol bundle: IIFE / no eval / no import-export
 node tools/verify-lint.mjs               # ESLint four base rules + tsc --checkJs
 
-# Gate self-tests: prove the eight above actually fail when they should
+# Gate self-tests: prove the eleven above actually fail when they should
 node tools/verify-governance.test.mjs
 node tools/check-anti-tamper.test.mjs
 node tools/verify-pr-governance.test.mjs
 node tools/verify-permission-unit.test.mjs
 node tools/verify-subagent-unit.test.mjs
+node tools/verify-ask-unit.test.mjs
+node tools/verify-pi-runtime.test.mjs
 node tools/verify-webview-ui.test.mjs
 node tools/verify-css-vars.test.mjs
 node tools/verify-protocol.test.mjs

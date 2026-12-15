@@ -4004,6 +4004,100 @@ final class WebBridge {
         return 0;
     }
 
+    // ---- Pi 运行时独立更新 ----
+    // 运行时版本不再只跟着 APK 走：这里用运行时自带的 npm 从 registry 装新版本，
+    // 前端「更新」面板里单独一行管它。四个方法都同步返回小 JSON，耗时的安装走
+    // piRuntimeUpdateAsync，避免把 WebView 的 JS 线程按住几分钟。
+
+    @JavascriptInterface
+    public String piRuntimeInfo() {
+        try {
+            return PiUpdater.info(host);
+        } catch (Throwable t) {
+            return fileError(String.valueOf(t.getMessage()));
+        }
+    }
+
+    /** 查 npm 上最新版本。网络请求，别在 JS 线程上调，用下面的异步版。 */
+    @JavascriptInterface
+    public String piRuntimeCheck() {
+        try {
+            return PiUpdater.latestVersion();
+        } catch (Throwable t) {
+            return fileError(String.valueOf(t.getMessage()));
+        }
+    }
+
+    @JavascriptInterface
+    public void piRuntimeCheckAsync() {
+        new Thread(new Runnable() {
+            @Override public void run() {
+                String r;
+                try {
+                    r = PiUpdater.latestVersion();
+                } catch (Throwable t) {
+                    r = fileError(String.valueOf(t.getMessage()));
+                }
+                host.js("window.piRuntimeCheckResult && window.piRuntimeCheckResult(" + r + ")");
+            }
+        }, "pi-runtime-check").start();
+    }
+
+    /**
+     * 装一个新版本。先把所有 Pi 会话停掉再换目录 —— 正在跑的 node 会一直读到旧
+     * 文件句柄，换掉之后新起的进程才用新版本，不先停就会出现「版本对不上」的假象。
+     */
+    @JavascriptInterface
+    public void piRuntimeUpdateAsync(final String version) {
+        if (host.piRuntimeBusy) return;
+        host.piRuntimeBusy = true;
+        new Thread(new Runnable() {
+            @Override public void run() {
+                String r;
+                try {
+                    if (host.service != null) host.service.stopRpc();
+                    r = PiUpdater.install(host, version == null ? "" : version.trim(),
+                            new PiUpdater.Progress() {
+                                @Override public void onProgress(String msg) {
+                                    host.js("window.piRuntimeProgress && window.piRuntimeProgress(" +
+                                            MainActivity.quote(msg) + ")");
+                                }
+                            });
+                } catch (Throwable t) {
+                    r = fileError(String.valueOf(t.getMessage()));
+                } finally {
+                    host.piRuntimeBusy = false;
+                }
+                host.js("window.piRuntimeUpdateResult && window.piRuntimeUpdateResult(" + r + ")");
+            }
+        }, "pi-runtime-update").start();
+    }
+
+    @JavascriptInterface
+    public void piRuntimeRollbackAsync() {
+        if (host.piRuntimeBusy) return;
+        host.piRuntimeBusy = true;
+        new Thread(new Runnable() {
+            @Override public void run() {
+                String r;
+                try {
+                    if (host.service != null) host.service.stopRpc();
+                    r = PiUpdater.rollback(host, new PiUpdater.Progress() {
+                        @Override public void onProgress(String msg) {
+                            host.js("window.piRuntimeProgress && window.piRuntimeProgress(" +
+                                    MainActivity.quote(msg) + ")");
+                        }
+                    });
+                } catch (Throwable t) {
+                    r = fileError(String.valueOf(t.getMessage()));
+                } finally {
+                    host.piRuntimeBusy = false;
+                }
+                host.js("window.piRuntimeUpdateResult && window.piRuntimeUpdateResult(" + r + ")");
+            }
+        }, "pi-runtime-rollback").start();
+    }
+
     /** 查 GitHub 最新 Release，和本机版本比较。只读公开接口，不上传任何本机信息。 */
     @JavascriptInterface
     public String checkUpdate() {
