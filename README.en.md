@@ -257,12 +257,12 @@ pi-app/src/main
 ├─ java/dev/pidesktop/
 │  ├─ MainActivity.java      full-screen WebView + AndroidBridge (141 @JavascriptInterface methods)
 │  ├─ PiService.java         foreground service, up to 5 RPC session slots + PTY
-│  ├─ MediaServer.java       loopback HTTP serving workspace media over Range
+│  ├─ MediaServer.kt       loopback HTTP serving workspace media over Range
 │  ├─ RuntimeInstaller.java  assets/usr.zip → files/usr (STAMP-gated)
-│  ├─ OAuthActivity.java     Pi account login
+│  ├─ OAuthActivity.kt     Pi account login
 │  ├─ PiCli.java             pi CLI wrapper
-│  ├─ ScheduleReceiver.java  scheduled prompts (AlarmManager)
-│  ├─ BootReceiver.java      restores schedules after reboot
+│  ├─ ScheduleReceiver.kt  scheduled prompts (AlarmManager)
+│  ├─ BootReceiver.kt      restores schedules after reboot
 │  ├─ NativeDock.kt          native liquid-glass dock (Compose)
 │  ├─ ComposerGlass.kt       native glass composer
 │  ├─ DockStyle.kt           dock styling

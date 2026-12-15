@@ -29,6 +29,13 @@ function read(rel) {
   }
 }
 
+// Java → Kotlin 迁移期间，同一个类可能变成 .kt。门禁不能被文件后缀绑死：
+// 先读 .kt，再退 .java，两个都没有才返回空串（由调用方报缺文件）。
+function readJavaOrKt(className) {
+  const dir = "pi-app/src/main/java/dev/pidesktop/";
+  return read(`${dir}${className}.kt`) || read(`${dir}${className}.java`);
+}
+
 // 1. 必需的治理 / 安全文件
 for (const rel of [
   "LICENSE",
@@ -172,7 +179,7 @@ for (const g of GATES) {
     if (claimedCss !== null) {
       must(claimedCss === cssLines, `${doc}: 声称 ${claimedCss}k 行 CSS，实际 ${cssLines}k`);
     }
-    const bridged = String((read("pi-app/src/main/java/dev/pidesktop/MainActivity.java")
+    const bridged = String((readJavaOrKt("MainActivity")
       .match(/@JavascriptInterface/g) || []).length);
     const claimedIf = claim(/\((\d+) @JavascriptInterface methods\)/, /（(\d+) 个 @JavascriptInterface 方法）/);
     must(claimedIf !== null, `${doc}: 架构图没写 @JavascriptInterface 数量`);
@@ -410,7 +417,7 @@ function gitEnv() {
 
 // 4. 信任边界一致性：工具确认扩展在 Java 侧的两条拉起路径（TUI / RPC）都必须挂载
 //    usr/share/pi/pi-permission.js，否则确认门禁会在设备上静默失效。
-const piSvc = read("pi-app/src/main/java/dev/pidesktop/PiService.java");
+const piSvc = readJavaOrKt("PiService");
 if (piSvc) {
   const mounts = (piSvc.match(/--extension/g) || []).length;
   must(mounts >= 2, "PiService.java: TUI 与 RPC 两条路径都应显式挂载 pi-permission.js");
@@ -440,7 +447,7 @@ for (const f of fs.readdirSync(path.join(root, assetDir))) {
 //    挂着 @JavascriptInterface。少一个就是设备上静默失效（点了没反应、不报错），
 //    比崩溃更难查——所以让它在 CI 里直接红。
 {
-  const javaSrc = read("pi-app/src/main/java/dev/pidesktop/MainActivity.java");
+  const javaSrc = readJavaOrKt("MainActivity");
   const exposed = new Set();
   const re = /@JavascriptInterface\s*(?:@[\w.]+\s*)*public\s+[\w<>\[\].]+\s+(\w+)\s*\(/g;
   let m;

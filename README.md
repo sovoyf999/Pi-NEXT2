@@ -219,12 +219,12 @@ pi-app/src/main
 ├─ java/dev/pidesktop/
 │  ├─ MainActivity.java      全屏 WebView + AndroidBridge（141 个 @JavascriptInterface 方法）
 │  ├─ PiService.java         前台服务，最多 5 个独立 RPC 会话槽 + PTY
-│  ├─ MediaServer.java       回环 HTTP，按 Range 提供工作区媒体
+│  ├─ MediaServer.kt       回环 HTTP，按 Range 提供工作区媒体
 │  ├─ RuntimeInstaller.java  assets/usr.zip → files/usr（STAMP 门控）
-│  ├─ OAuthActivity.java     Pi 账号登录
+│  ├─ OAuthActivity.kt     Pi 账号登录
 │  ├─ PiCli.java             pi 命令行包装
-│  ├─ ScheduleReceiver.java  定时任务（AlarmManager）
-│  ├─ BootReceiver.java      开机恢复定时
+│  ├─ ScheduleReceiver.kt  定时任务（AlarmManager）
+│  ├─ BootReceiver.kt      开机恢复定时
 │  ├─ NativeDock.kt          原生液态玻璃底栏（Compose）
 │  ├─ ComposerGlass.kt       原生玻璃输入框
 │  ├─ DockStyle.kt           底栏样式

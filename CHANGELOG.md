@@ -172,6 +172,16 @@ CORS 挡掉、6 个必需元素在、7 个 Java 侧回调在、`bridge` 真的�
 找出既不在本地定义、又没带 `bridge.` 前缀的调用，注释行不算。全仓命中 `copyText` 一处，
 另一个候选 `listSessions` 只在注释里，零误报。
 
+### 迁移：四个小型 Android 类改为 Kotlin
+
+按「先小后大、混编可回滚」的顺序，把 `BootReceiver`、`ScheduleReceiver`、
+`OAuthActivity`、`MediaServer` 从 Java 迁到 Kotlin；类名与 AndroidManifest 组件名不变，
+Java 侧 `MediaServer.mimeOf()` 与 `ScheduleReceiver.rescheduleAll()` 的调用点原样保留
+（Kotlin companion 加 `@JvmStatic`），不需要同时改 `MainActivity`。
+
+配套的治理门禁不再被文件后缀绑死：`verify-governance.mjs` 与 `verify-webview-ui.mjs`
+都先找 `.kt`、再退 `.java`，自测里把 `MainActivity.java` 换成 `.kt` 后门禁依然通过。
+
 ### 新增：CSS 计算样式快照门禁
 
 `app.css` 有 5997 行、767 个 `!important`，同一个变量会被 `body.light`、`body.dark`、

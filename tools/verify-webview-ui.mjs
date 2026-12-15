@@ -22,7 +22,15 @@ import { fileURLToPath } from "node:url";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const ASSETS = path.join(root, "pi-app/src/main/assets");
-const JAVA = path.join(root, "pi-app/src/main/java/dev/pidesktop/MainActivity.java");
+const JAVA_DIR = path.join(root, "pi-app/src/main/java/dev/pidesktop");
+function javaSource() {
+  for (const ext of ["kt", "java"]) {
+    const file = path.join(JAVA_DIR, "MainActivity." + ext);
+    if (fs.existsSync(file)) return file;
+  }
+  return path.join(JAVA_DIR, "MainActivity.java");
+}
+const JAVA = javaSource();
 
 // 页面加载后必须存在的东西。少一个就是「打开是白屏 / 点了没反应」。
 // 用 id 而不是 class：id 是 index.html 里的契约，改名的成本高于 class。

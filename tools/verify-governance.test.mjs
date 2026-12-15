@@ -288,6 +288,14 @@ execFileSync("git", ["commit", "-q", "-m", "add"], { cwd: d, env: GITENV });
 r = run(d);
 chk("unchecked_asset_fails", r.code !== 0 && /没有对 assets\/extra\.js 做 node --check/.test(r.out), r.out.slice(0, 300));
 
+// ---- 24. Kotlin 化 MainActivity 后门禁仍应认出 bridge ----
+d = repo();
+const javaPath = path.join(d, "pi-app/src/main/java/dev/pidesktop/MainActivity.java");
+fs.writeFileSync(javaPath.replace(/\.java$/, ".kt"), fs.readFileSync(javaPath, "utf8"));
+fs.unlinkSync(javaPath);
+r = run(d);
+chk("kotlin_main_activity_passes", r.code === 0, r.out.slice(0, 300));
+
 for (const x of cleanup) fs.rmSync(x, { recursive: true, force: true });
 
 console.log(`\n${pass} passed, ${fail} failed`);
