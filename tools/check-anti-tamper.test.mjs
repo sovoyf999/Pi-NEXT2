@@ -45,7 +45,7 @@ function makeRepo() {
     "permission-extension.js": "// perm ext\n",
     "pi-app/src/main/assets/pi-permission.js": "// perm ext\n",
     "pi-app/src/main/java/dev/pidesktop/PiService.java": "class PiService {}\n",
-    "pi-app/src/main/java/dev/pidesktop/RuntimeInstaller.java": "class RuntimeInstaller {}\n",
+    "pi-app/src/main/java/dev/pidesktop/RuntimeInstaller.kt": "class RuntimeInstaller\n",
     "pi-app/src/main/jni/pty.c": "int main(){return 0;}\n",
     "pi-app/src/main/assets/pi-subagent.js": "// subagent\n",
     "pi-app/src/main/assets/pi-memory.js": "// memory\n",

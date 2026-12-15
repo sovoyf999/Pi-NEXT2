@@ -221,9 +221,9 @@ pi-app/src/main
 │  ├─ WebBridge.java         桥接契约（140 个 @JavascriptInterface 方法），逐个委托给 MainActivity
 │  ├─ PiService.java         前台服务，最多 5 个独立 RPC 会话槽 + PTY
 │  ├─ MediaServer.kt       回环 HTTP，按 Range 提供工作区媒体
-│  ├─ RuntimeInstaller.java  assets/usr.zip → files/usr（STAMP 门控）
+│  ├─ RuntimeInstaller.kt  assets/usr.zip → files/usr（STAMP 门控）
 │  ├─ OAuthActivity.kt     Pi 账号登录
-│  ├─ PiCli.java             pi 命令行包装
+│  ├─ PiCli.kt             pi 命令行包装
 │  ├─ ScheduleReceiver.kt  定时任务（AlarmManager）
 │  ├─ BootReceiver.kt      开机恢复定时
 │  ├─ NativeDock.kt          原生液态玻璃底栏（Compose）

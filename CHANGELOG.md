@@ -172,6 +172,19 @@ CORS 挡掉、6 个必需元素在、7 个 Java 侧回调在、`bridge` 真的�
 找出既不在本地定义、又没带 `bridge.` 前缀的调用，注释行不算。全仓命中 `copyText` 一处，
 另一个候选 `listSessions` 只在注释里，零误报。
 
+### 迁移：PiCli 与 RuntimeInstaller 改为 Kotlin
+
+`PiCli`（一次性 `pi` 子命令、MCP 列表/登录的长活进程）与 `RuntimeInstaller`
+（首启解压 `usr.zip`，STAMP 门控）迁到 Kotlin，类名与 `PiCli.run` / `PiCli.Sink` /
+`PiCli.Job`、`RuntimeInstaller.install` 的 Java 调用形态保持不变（companion + `@JvmStatic`）。
+
+`RuntimeInstaller` 的安全边界逐条保留：拒绝绝对路径、`..` 分量与盘符，normalize 后仍须
+落在 base 下（同时覆盖反斜杠分隔符），每个条目校验 CRC。它是 `core` 冻结组成员，
+冻结清单与自测 fixture 一并改为 `.kt`。
+
+迁移中踩到 Kotlin 的坑：块注释支持嵌套，文档注释里写 `lib/*.so` 会打开一个未闭合的
+嵌套注释，编译报 `Unclosed comment`；改成不含 `/*` 的写法。
+
 ### 新增：TS 协议层（bridge.d.ts + protocol + rpc-client + message-reducer）
 
 前端开始向 TypeScript 迁移，第一步只做**协议层**，不动 11954 行的 app.js：

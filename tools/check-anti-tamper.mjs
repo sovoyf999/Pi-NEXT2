@@ -72,7 +72,7 @@ const GROUPS = {
     why: "信任边界实现 —— 权限判定、进程拉起、原生 PTY",
     paths: [
       "pi-app/src/main/java/dev/pidesktop/PiService.java",
-      "pi-app/src/main/java/dev/pidesktop/RuntimeInstaller.java",
+      "pi-app/src/main/java/dev/pidesktop/RuntimeInstaller.kt",
       "pi-app/src/main/jni/pty.c",
       "pi-app/src/main/assets/pi-subagent.js",
       "pi-app/src/main/assets/pi-memory.js",

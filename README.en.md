@@ -259,9 +259,9 @@ pi-app/src/main
 │  ├─ WebBridge.java         bridge contract (140 @JavascriptInterface methods), delegating to MainActivity
 │  ├─ PiService.java         foreground service, up to 5 RPC session slots + PTY
 │  ├─ MediaServer.kt       loopback HTTP serving workspace media over Range
-│  ├─ RuntimeInstaller.java  assets/usr.zip → files/usr (STAMP-gated)
+│  ├─ RuntimeInstaller.kt  assets/usr.zip → files/usr (STAMP-gated)
 │  ├─ OAuthActivity.kt     Pi account login
-│  ├─ PiCli.java             pi CLI wrapper
+│  ├─ PiCli.kt             pi CLI wrapper
 │  ├─ ScheduleReceiver.kt  scheduled prompts (AlarmManager)
 │  ├─ BootReceiver.kt      restores schedules after reboot
 │  ├─ NativeDock.kt          native liquid-glass dock (Compose)

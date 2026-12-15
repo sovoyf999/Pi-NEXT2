@@ -12,7 +12,7 @@
         "tools/verify-webview-ui.mjs": "1e5779b6ca4b61b5e84afe213002f7fe8565796900d09e9d28c1862ba5fb8b28",
         "tools/verify-css-vars.mjs": "95f4f691c1115dd406584af8dfeabd9478af7e2999032f7159707491c6104841",
         "tools/verify-protocol.mjs": "a47aad7b963a3955a4d0ebb99dca145e8d7bb05c61935496937120af0bb25fa2",
-        "tools/check-anti-tamper.mjs": "dc65871fd7fbe54146fa8431da724966b9b7c4bd5d8e49d2ce4f5a897195150f",
+        "tools/check-anti-tamper.mjs": "0e5a898143889c60d57af3181c0d7251f54925869bec87b82d7aceecf0803830",
         "tools/verify-governance.test.mjs": "7c327179c70101d2f0b77af4f515bdbc27877dfffa7c3ce690299731ec546b19",
         "tools/verify-permission-unit.test.mjs": "e73079de1cbc7907d2f3b2df28444f8be70666cfcf899d8899d327b064e8a4b7",
         "tools/verify-subagent-unit.test.mjs": "18528f469b613f41b9bac064225e2cce708b5a99bc8408af5f7d473302cb7577",
@@ -27,7 +27,7 @@
         ".github/workflows/pr-governance.yml": "eaed1f3206dc4b00a1ba33c9c5af96745cc0969c9849706414682e5fe32a2d63",
         ".github/workflows/release.yml": "bfc9367b6a512ab8093c3d8564e1bc90899363d398902787bfcbf767fee8fa45",
         ".github/CODEOWNERS": "e3e883fa400a51da79746c952892ceb6b09cf5f489f28a2ae1029643af1fbf8f",
-        "AGENTS.md": "d2aa9d9cbc6baaf62fefab277b8c8f83f10f7133b875ab1d18d44a68c2e1e47f",
+        "AGENTS.md": "430d1344b75b82ab745ea70cdea2acc7562d0173239fcd5dab43040b3468d41d",
         "SECURITY.md": "dc23d8eeda34e29677d67ae5de75d5152d9d73df2e7a269d04c61dbc11e4d394",
         "permission-extension.js": "c64872ed8e10b3e8034502dd950a785cd6beb214e0307ef5d9c84bd5aaaffc71",
         "pi-app/src/main/assets/pi-permission.js": "c64872ed8e10b3e8034502dd950a785cd6beb214e0307ef5d9c84bd5aaaffc71"
@@ -38,7 +38,7 @@
       "why": "信任边界实现 —— 权限判定、进程拉起、原生 PTY",
       "files": {
         "pi-app/src/main/java/dev/pidesktop/PiService.java": "2783d039cba05dd4851e633c7ec485da1eeb186e8207ff3d16dcd30d75da2f41",
-        "pi-app/src/main/java/dev/pidesktop/RuntimeInstaller.java": "23b61e53977c3b3f1d1b23cdadc097bd01fd8631aa01e199f319ee508f24e419",
+        "pi-app/src/main/java/dev/pidesktop/RuntimeInstaller.kt": "d0aaa0192b603575d9e9e186a115308b001eed3082120efc5c40933b50b69090",
         "pi-app/src/main/jni/pty.c": "022c91840621f746b20639694925488edfc2c2be3502b89c18c4e6f4c4c47e05",
         "pi-app/src/main/assets/pi-subagent.js": "22bb1a69023b6f69a354fca2d1c02cbfe4bae782111a0d5500e96f14c96faaca",
         "pi-app/src/main/assets/pi-memory.js": "271b573a32bd40de1d4068d9ed3b8ef5f4a9b84cf93e433c616e5d31cdb77c67"
