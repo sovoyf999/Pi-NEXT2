@@ -62,9 +62,13 @@
 
   function setLegacySwitch(key, on) {
     try {
-      var nodes = document.querySelectorAll('[data-pref="' + key + '"]');
+      // Compare the attribute directly instead of building a selector: `key`
+      // would otherwise be interpolated into CSS, where quotes and backslashes
+      // need escaping that a plain string concat does not provide.
+      var nodes = document.querySelectorAll('[data-pref]');
       for (var i = 0; i < nodes.length; i++) {
         var b = nodes[i];
+        if (b.getAttribute('data-pref') !== key) continue;
         b.classList.toggle('on', !!on);
         if (b.tagName === 'BUTTON') b.textContent = on ? '开' : '关';
       }

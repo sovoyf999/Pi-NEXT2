@@ -1398,13 +1398,22 @@
     }
     return strip;
   }
+  // Paths go into an attribute selector, so they must be escaped for CSS, not
+  // just for JS strings. Rather than reimplement that escaping, compare the
+  // attribute values directly: no selector, nothing to inject into.
+  function hasArtifactPath(strip, path) {
+    for (var i = 0; i < strip.children.length; i++) {
+      if (strip.children[i].getAttribute('data-path') === path) return true;
+    }
+    return false;
+  }
   function addChatVideo(path, bodyEl) {
     var body = bodyEl || (S.current && S.current.body);
     if (!body) return;
     var strip = mediaStrip(body);
     var url = mediaUrl(path);
     if (!url) { addChatFileChip(path, strip); return; }
-    if (strip.querySelector('[data-path="' + path.replace(/"/g, '\\"') + '"]')) return;
+    if (hasArtifactPath(strip, path)) return;
     var info = mediaInfo(path);
     var wrap = document.createElement('div');
     wrap.className = 'chat-artifact-video';
@@ -1431,7 +1440,7 @@
     var strip = mediaStrip(body);
     var url = mediaUrl(path);
     if (!url) { addChatFileChip(path, strip); return; }
-    if (strip.querySelector('[data-path="' + path.replace(/"/g, '\\"') + '"]')) return;
+    if (hasArtifactPath(strip, path)) return;
     var wrap = document.createElement('div');
     wrap.className = 'chat-artifact-audio';
     wrap.setAttribute('data-path', path);
@@ -1447,7 +1456,7 @@
     strip.appendChild(wrap);
   }
   function addChatFileChip(path, strip) {
-    if (strip.querySelector('[data-path="' + path.replace(/"/g, '\\"') + '"]')) return;
+    if (hasArtifactPath(strip, path)) return;
     var b = document.createElement('button');
     b.type = 'button';
     b.className = 'chat-artifact-file';

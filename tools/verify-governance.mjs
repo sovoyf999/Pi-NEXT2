@@ -379,6 +379,28 @@ for (const f of fs.readdirSync(path.join(root, assetDir))) {
     `页面调用了 Java 侧不存在的 bridge 方法: ${missing.join("、")}（会静默失效）`);
 }
 
+// 7. 路径不得拼进 CSS 选择器。
+//    CodeQL 报过 `[data-path="' + path.replace(/"/g, '\\"') + '"]`：只转义引号、
+//    不转义反斜杠，路径里带 `\` 就拼出坏选择器（要么查不到、要么抛 SyntaxError）。
+//    正确的做法是遍历子节点直接比属性值，压根不构造选择器。
+{
+  for (const f of fs.readdirSync(path.join(root, assetDir))) {
+    if (!/\.js$/.test(f) || f === "miuix-settings.js") continue;
+    const body = read(`${assetDir}/${f}`);
+    if (!body) continue;
+    const lines = body.split("\n");
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i];
+      // 形如 querySelector('[data-path="' + path + '"]') —— 变量从中间拼进属性选择器。
+      // 字面量是单引号串，内部可以有双引号，所以用 [^']* 而不是 [^'"]*。
+      if (!/querySelector(All)?\s*\(\s*'[^']*\[[\w-]+\s*=\s*['"]\s*['"]?\s*\+/.test(line)
+        && !/querySelector(All)?\s*\(\s*"[^"]*\[[\w-]+\s*=\s*['"]\s*['"]?\s*\+/.test(line)) continue;
+      must(false, `${assetDir}/${f}:${i + 1}: 把变量拼进了 CSS 属性选择器，需转义整条路径；`
+        + "改为遍历子节点比较 getAttribute()（见 hasArtifactPath）");
+    }
+  }
+}
+
 if (warnings.length) {
   console.log("GOVERNANCE WARNINGS:");
   for (const w of warnings) console.log("  ~ " + w);

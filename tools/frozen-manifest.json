@@ -6,7 +6,7 @@
       "label": "allow-gate-edit",
       "why": "治理门禁、工作流、CODEOWNERS —— 改这些等于改裁判",
       "files": {
-        "tools/verify-governance.mjs": "9a7bd6a8288106b42cf89a92c39b676eafd18381c396a51ade21c8a235357a54",
+        "tools/verify-governance.mjs": "5a6eaf3595aedd29bc03eeea1e71cc7435d09aecee303a79d3be6415b4a51acf",
         "tools/verify-permission-unit.mjs": "379e45087b93e87d42142722dfe3b433c9e806cdbb053d4221c9951c0981b60b",
         "tools/verify-subagent-unit.mjs": "b327ad1d2cf6d1801b887442992c360b9b0a4d97baec60dceb4326769b1694a0",
         "tools/check-anti-tamper.mjs": "ed46d966de2e00669cd1264d90c6abef4d2fc9877ee3e5ca4273aae7712501a9",
@@ -30,7 +30,7 @@
       "why": "信任边界实现 —— 权限判定、进程拉起、原生 PTY",
       "files": {
         "pi-app/src/main/java/dev/pidesktop/PiService.java": "2783d039cba05dd4851e633c7ec485da1eeb186e8207ff3d16dcd30d75da2f41",
-        "pi-app/src/main/java/dev/pidesktop/RuntimeInstaller.java": "e27d3028acddce3c1f977a607ca012a6e52aaf33b4e0694e5005728d146139d0",
+        "pi-app/src/main/java/dev/pidesktop/RuntimeInstaller.java": "23b61e53977c3b3f1d1b23cdadc097bd01fd8631aa01e199f319ee508f24e419",
         "pi-app/src/main/jni/pty.c": "022c91840621f746b20639694925488edfc2c2be3502b89c18c4e6f4c4c47e05",
         "pi-app/src/main/assets/pi-subagent.js": "22bb1a69023b6f69a354fca2d1c02cbfe4bae782111a0d5500e96f14c96faaca",
         "pi-app/src/main/assets/pi-memory.js": "271b573a32bd40de1d4068d9ed3b8ef5f4a9b84cf93e433c616e5d31cdb77c67"

@@ -8,6 +8,7 @@ import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.file.Path;
 import java.util.Enumeration;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
@@ -64,6 +65,7 @@ final class RuntimeInstaller {
         int total;
         int done = 0;
         byte[] buf = new byte[65536];
+        Path base = usr.toPath().toRealPath();
         ZipFile zf = null;
         try {
             zf = new ZipFile(zip);
@@ -74,16 +76,22 @@ final class RuntimeInstaller {
                 String name = e.getName();
                 if (name.startsWith("usr/")) name = name.substring(4);
                 if (name.length() == 0) continue;
+                // Zip Slip guard. Resolve the entry against the target directory,
+                // normalise it, and require the result to still be under the
+                // target. Reject absolute entries and ".." components up front so
+                // the reject reason is obvious, but the normalised-prefix test is
+                // what actually decides: it also covers backslash separators and
+                // drive letters that the component test would miss.
+                if (name.startsWith("/") || name.startsWith("\\")) continue;
                 boolean unsafe = false;
-                for (String part : name.split("/")) {
-                    if ("..".equals(part)) { unsafe = true; break; }
+                for (String part : name.split("[/\\\\]")) {
+                    if ("..".equals(part) || part.indexOf(':') >= 0) { unsafe = true; break; }
                 }
                 if (unsafe) continue;
 
-                File f = new File(usr, name);
-                String up = usr.getCanonicalPath();
-                String fp = f.getCanonicalPath();
-                if (!fp.equals(up) && !fp.startsWith(up + File.separator)) continue;
+                Path resolved = base.resolve(name).normalize();
+                if (!resolved.startsWith(base) || resolved.equals(base)) continue;
+                File f = resolved.toFile();
                 if (e.isDirectory()) {
                     f.mkdirs();
                 } else {
