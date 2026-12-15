@@ -356,8 +356,9 @@ node tools/check-anti-tamper.mjs          # anti-tamper / core freeze
 node tools/verify-pr-governance.mjs       # PR lifecycle (remote parts skipped without PR context)
 node tools/verify-webview-ui.mjs          # actually runs the page: headless chromium + fake bridge
 node tools/verify-css-vars.mjs           # CSS computed-style snapshot against theme/layout drift
+node tools/verify-protocol.mjs           # TS protocol bundle: IIFE / no eval / no import-export
 
-# Gate self-tests: prove the seven above actually fail when they should
+# Gate self-tests: prove the eight above actually fail when they should
 node tools/verify-governance.test.mjs
 node tools/check-anti-tamper.test.mjs
 node tools/verify-pr-governance.test.mjs
@@ -365,6 +366,7 @@ node tools/verify-permission-unit.test.mjs
 node tools/verify-subagent-unit.test.mjs
 node tools/verify-webview-ui.test.mjs
 node tools/verify-css-vars.test.mjs
+node tools/verify-protocol.test.mjs
 ```
 
 ### What `tools/verify-governance.mjs` checks (7 groups)
@@ -432,6 +434,11 @@ line, so they are not checks that only ever print "OK".
   `tools/css-vars-baseline.json`. Any CSS restructuring, `:root` merge, or token change must keep
   the snapshot stable, so a theme cannot silently change color while all syntax checks pass.
   Prints SKIP and exits 0 where chromium is not installed.
+- **`tools/verify-protocol.mjs`** — the TS protocol layer (`tools/ts/`) is bundled by esbuild into a
+  single IIFE, `pi-protocol.js`. This gate statically checks the bundle: no `import`/`export` (blocked
+  by CORS under file://), no `eval`/`new Function` (CSP has no unsafe-eval), and it really attaches
+  `window.piProtocol`. CI also runs strict `tsc`, rebuilds and diffs against the committed bundle
+  (editing TS without rebuilding turns it red), and runs 17 reducer/framing unit tests.
 
 ### CI
 

@@ -172,6 +172,24 @@ CORS 挡掉、6 个必需元素在、7 个 Java 侧回调在、`bridge` 真的�
 找出既不在本地定义、又没带 `bridge.` 前缀的调用，注释行不算。全仓命中 `copyText` 一处，
 另一个候选 `listSessions` 只在注释里，零误报。
 
+### 新增：TS 协议层（bridge.d.ts + protocol + rpc-client + message-reducer）
+
+前端开始向 TypeScript 迁移，第一步只做**协议层**，不动 11954 行的 app.js：
+
+- `tools/gen-bridge-dts.mjs` 从 `WebBridge.java` 自动生成 `tools/ts/bridge.d.ts`（140 个方法
+  的 TS 签名），Java 改签名重跑即可，不手写。
+- `tools/ts/protocol.ts` 按运行时包里的正典（`docs/rpc.md`、`docs/json.md`、
+  `docs/message-types.md`）定义内容块、Usage、消息、会话事件、RPC 响应/命令类型，
+  以及 JSONL 分帧（只按 LF 切，U+2028/U+2029 不是边界）。
+- `rpc-client.ts` 做请求关联与事件分发；`message-reducer.ts` 把流式事件折成当前助手消息
+  （delta 追加、`*_end` 权威覆盖、`message_end` 整条替换、`agent_settled` 才算完）。
+- esbuild 打成单文件 IIFE `pi-protocol.js`（4.6 KB），**不用 ES module**——index.html 从
+  `file:///android_asset` 加载，WebView 的 `setAllowFileAccessFromFileURLs` 默认 false，
+  module 会被 CORS 挡；IIFE 也不含 eval/new Function，与现有 CSP 兼容。
+- 新增 `verify-protocol` 门禁（bundle 必须 IIFE、无 eval、无 import/export、挂载
+  `window.piProtocol`）与 17 项单测；CI 里 `tsc` 严格检查 + 重新打包 diff（防忘打包）。
+- 仓库建 `package.json`（esbuild + typescript），锁文件提交、`node_modules/` 进 gitignore。
+
 ### 重构：桥接契约抽成顶层 WebBridge
 
 `MainActivity` 里的 `Bridge` 内部类有 4419 行、140 个 `@JavascriptInterface` 方法，

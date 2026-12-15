@@ -1,0 +1,13 @@
+{
+  "name": "pi-desktop-tools",
+  "private": true,
+  "type": "module",
+  "description": "TS 协议层工具链：esbuild 打包 + tsc 类型检查。治理脚本本身仍只用 Node 内置模块。",
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "typescript": "^5.9.3"
+  },
+  "allowScripts": {
+    "esbuild@0.28.2": true
+  }
+}

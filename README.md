@@ -314,8 +314,9 @@ node tools/check-anti-tamper.mjs          # 防篡改 / 核心冻结
 node tools/verify-pr-governance.mjs       # PR 生命周期（需 PR 上下文，本地跳过远端部分）
 node tools/verify-webview-ui.mjs          # 真跑页面：headless chromium + 假 bridge
 node tools/verify-css-vars.mjs           # CSS 计算样式快照：主题/变量重排回归
+node tools/verify-protocol.mjs           # TS 协议层 bundle：IIFE / 无 eval / 无 import-export
 
-# 门禁自测：证明上面七个在失效时真的会红，而不是永远打印 OK
+# 门禁自测：证明上面八个在失效时真的会红，而不是永远打印 OK
 node tools/verify-governance.test.mjs
 node tools/check-anti-tamper.test.mjs
 node tools/verify-pr-governance.test.mjs
@@ -323,6 +324,7 @@ node tools/verify-permission-unit.test.mjs
 node tools/verify-subagent-unit.test.mjs
 node tools/verify-webview-ui.test.mjs
 node tools/verify-css-vars.test.mjs
+node tools/verify-protocol.test.mjs
 ```
 
 ### `tools/verify-governance.mjs` 检查的 7 组
@@ -376,6 +378,11 @@ node tools/verify-css-vars.test.mjs
   用 headless chromium 真跑页面，在 light/dark 两套主题下采样关键元素的 `getComputedStyle`，
   与 `tools/css-vars-baseline.json` 逐项比对。改 CSS 结构、合并 `:root`、调变量都必须先让
   快照一致，防止「语法过了但主题悄悄换了色」。本机没装 chromium 时打印 SKIP 并返回 0。
+- **`tools/verify-protocol.mjs`** —— TS 协议层（`tools/ts/`）用 esbuild 打成单文件 IIFE
+  `pi-protocol.js`。这道门禁静态检查 bundle：不含 `import`/`export`（file:// 下会被 CORS 挡）、
+  不含 `eval`/`new Function`（CSP 无 unsafe-eval）、确实挂载 `window.piProtocol`。CI 里还会
+  `tsc` 严格类型检查、重新打包并与提交的 bundle 比对（改了 TS 忘了重新打包就红）、跑 17 项
+  归约/分帧单测。
 
 ### CI
 

@@ -132,6 +132,7 @@ const GATES = [
   "verify-permission-unit",
   "verify-webview-ui",
   "verify-css-vars",
+  "verify-protocol",
 ];
 for (const g of GATES) {
   const script = `tools/${g}.mjs`;
