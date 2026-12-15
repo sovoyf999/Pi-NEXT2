@@ -124,6 +124,7 @@ const GATES = [
   "verify-pr-governance",
   "verify-permission-unit",
   "verify-subagent-unit",
+  "verify-webview-ui",
 ];
 for (const g of GATES) {
   const script = `tools/${g}.mjs`;

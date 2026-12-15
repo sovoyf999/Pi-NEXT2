@@ -129,6 +129,49 @@ README 是给外面看的那份，最容易和代码走散。本版把「改代�
 - 日志落盘再判退出码——写成 `if run_build | tee log` 取到的是 `tee` 的状态，
   无论 gradle 成功与否都判成功。
 
+### 新增：前端行为回归网（WebView UI 门禁）
+
+之前六道门禁全是静态文本检查：行数对不对、`bridge` 名对得上、不写死版本号、
+不把变量拼进 CSS 选择器——**没有一条会真正执行 `app.js`**。11954 行的前端改一行，
+CI 只验 `node --check` 的语法，页面白屏、点了没反应都照样绿。
+
+`tools/verify-webview-ui.mjs` 把 `assets/` 复制到临时目录，从 `MainActivity.java` 的
+`@JavascriptInterface` **自动生成**假 bridge（140 个方法，Java 加方法这里自动跟上，
+不手写），注入探针，再用 headless chromium 跑页面，断言：没有未捕获错误、没有脚本被
+CORS 挡掉、6 个必需元素在、7 个 Java 侧回调在、`bridge` 真的被调用过。约 2 秒。
+
+两个刻意的选择：
+
+- **不开** `--allow-file-access-from-files`。Android WebView 的
+  `setAllowFileAccessFromFileURLs` 默认 `false`，开了这个 flag 会让 ES module 在本地
+  跑通、在真机上炸——正好骗过 TS 迁移最危险的那个方向。改成 `type="module"` 时这条
+  门禁会直接报 CORS 根因。
+- 断言「渲染出了东西」而不只是「没报错」。只断言没报错的话，脚本静默提前 `return`
+  也能过。
+
+配套 `tools/verify-webview-ui.test.mjs`（14 条断言）在临时假仓库里逐个注入回归并断言
+门禁变红：boot 抛错、删必需元素、删 Java 侧回调、改成 ES module、新增的「裸调 bridge
+方法」静态检查、注释里提到方法名不误报。自测本身也验证过——把门禁的
+`if (problems.length)` 改成 `if (false)` 后自测立刻失败。
+
+### 修复：三个被门禁查出来的前端缺陷
+
+新门禁上线即暴露出三处 `node --check` 和六道静态门禁都发现不了的真 bug：
+
+- **用量 CSV 导出报 `copyText is not defined`**：`shareText()` 抛异常时的兜底分支调用了
+  全仓从未定义的裸 `copyText()`，而桥上真实存在的是 `bridge.copyText()`。改为优先
+  `bridge.shareText()`（分享面板），失败再退 `bridge.copyText()`，两者都没有才提示不可用。
+- **`openPreview()` 里 `var note` 重复声明且类型冲突**：同一函数里「文件过大」分支的
+  `note` 是 `div`，新增富文本预览工具的 `note` 是 `span`，后者改名 `richNote`。（此前
+  误判为 9406 与 9471，实际是 9451 与 9471，都在 `openPreview()` 里。）
+- **提示词模板 / 技能的 slash item 缺 `run` 字段**：`chooseSlash()` 用 `if (item.run)` 判断，
+  缺字段时不会把命令填进输入框；显式补 `run: null`，让 TypeScript 推断出 `run` 可选。
+
+`tsc --checkJs` 的错误数从 76 降到 73，这三个类别的错误全部消失。为了避免第一个 bug
+再犯，门禁新增「裸调用 bridge 方法」静态检查：从 `@JavascriptInterface` 抽方法名，
+找出既不在本地定义、又没带 `bridge.` 前缀的调用，注释行不算。全仓命中 `copyText` 一处，
+另一个候选 `listSessions` 只在注释里，零误报。
+
 ### 修复：防篡改门禁对「清单没跟上」报警
 
 `main` 上曾出现 PR 全绿、合进去却变红：改了受保护文件却没重跑

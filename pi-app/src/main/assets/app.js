@@ -6766,9 +6766,18 @@
     });
     var csv = '\ufeff' + lines.join('\n');
     try {
-      if (bridge && bridge.shareText) bridge.shareText(csv);
-      else copyText(csv);
-      toast('用量 CSV 已交给分享面板');
+      // 这里原本兜底调 copyText()，但全仓从来没有定义过它（桥上的名字是
+      // bridge.copyText）。shareText 抛异常时兜底分支会 ReferenceError，
+      // 用户看到的是「导出失败：copyText is not defined」。改为走真实存在的桥。
+      if (bridge && bridge.shareText) {
+        bridge.shareText(csv);
+        toast('用量 CSV 已交给分享面板');
+      } else if (bridge && bridge.copyText) {
+        bridge.copyText(csv);
+        toast('用量 CSV 已复制到剪贴板');
+      } else {
+        toast('导出失败：分享与剪贴板接口都不可用');
+      }
     } catch (e) { toast('导出失败：' + (e.message || e)); }
   }
 
@@ -7213,15 +7222,17 @@ var slashCache = { at: 0, prompts: [], skills: [] };
         slashCache.skills = Array.isArray(sk) ? sk : [];
       } catch (e2) { slashCache.skills = []; }
     }
+    // 这些项没有 run：chooseSlash() 里 `if (item.run)` 不成立，就把 cmd 填进输入框，
+    // 让用户接着补参数。类型上要显式允许 run 缺失，否则 items 会被推断成「必须有 run」。
     slashCache.prompts.forEach(function (name) {
       var cmd = '/' + String(name).replace(/\.md$/i, '');
-      items.push({ cmd: cmd, desc: '提示词模板' });
+      items.push({ cmd: cmd, desc: '提示词模板', run: null });
     });
     // /skill:名字 是 Pi 自己的技能命令：选中后只把命令填进输入框，后面还可以跟参数
     (slashCache.skills || []).forEach(function (s) {
       var nm = s && (s.name || s.id);
       if (!nm) return;
-      items.push({ cmd: '/skill:' + nm, desc: s.description ? String(s.description).slice(0, 60) : '技能' });
+      items.push({ cmd: '/skill:' + nm, desc: s.description ? String(s.description).slice(0, 60) : '技能', run: null });
     });
     return items;
   }
@@ -9468,12 +9479,14 @@ var slashCache = { at: 0, prompts: [], skills: [] };
       if (rich) {
         var toolbar = document.createElement('div');
         toolbar.className = 'preview-toolbar';
-        var note = document.createElement('span');
-        note.textContent = ext === 'html' || ext === 'htm' ? 'HTML 沙箱预览' : 'Markdown 预览';
+        // 不能叫 note：同一个 openPreview() 里上面「文件过大」那条也用 var note
+        // （div），同一作用域重复声明同名变量，类型还不同。
+        var richNote = document.createElement('span');
+        richNote.textContent = ext === 'html' || ext === 'htm' ? 'HTML 沙箱预览' : 'Markdown 预览';
         var toggle = document.createElement('button');
         toggle.className = 'chip';
         toggle.textContent = '源码';
-        toolbar.appendChild(note); toolbar.appendChild(toggle);
+        toolbar.appendChild(richNote); toolbar.appendChild(toggle);
         var view = document.createElement('div');
         view.className = 'preview-rich';
         body.appendChild(toolbar); body.appendChild(view);

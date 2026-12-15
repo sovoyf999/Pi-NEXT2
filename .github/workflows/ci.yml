@@ -47,6 +47,12 @@ jobs:
           node tools/verify-permission-unit.mjs
           node tools/verify-subagent-unit.mjs
 
+      - name: WebView UI gate (headless chromium)
+        # 前五道门禁全是静态文本检查，没有一条会真正执行 app.js。这一道跑真页面：
+        # 从 @JavascriptInterface 生成假 bridge，注入探针，断言页面渲染出来且没报错。
+        # runner 上有 chromium（ubuntu-latest 预装 google-chrome）；没有时门禁自己 SKIP。
+        run: node tools/verify-webview-ui.mjs
+
       - name: Gate self-tests (门禁自测)
         # 门禁脚本自己也要有测试：一个悄悄失效的门禁比没有门禁更危险。
         run: |
@@ -55,6 +61,7 @@ jobs:
           node tools/verify-governance.test.mjs
           node tools/check-anti-tamper.test.mjs
           node tools/verify-pr-governance.test.mjs
+          node tools/verify-webview-ui.test.mjs
 
       - name: JNI C syntax check
         run: |

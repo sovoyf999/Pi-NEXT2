@@ -311,13 +311,15 @@ node tools/verify-subagent-unit.mjs       # 8 例
 node tools/verify-governance.mjs          # 静态治理门禁
 node tools/check-anti-tamper.mjs          # 防篡改 / 核心冻结
 node tools/verify-pr-governance.mjs       # PR 生命周期（需 PR 上下文，本地跳过远端部分）
+node tools/verify-webview-ui.mjs          # 真跑页面：headless chromium + 假 bridge
 
-# 门禁自测：证明上面五个在失效时真的会红，而不是永远打印 OK
+# 门禁自测：证明上面六个在失效时真的会红，而不是永远打印 OK
 node tools/verify-governance.test.mjs
 node tools/check-anti-tamper.test.mjs
 node tools/verify-pr-governance.test.mjs
 node tools/verify-permission-unit.test.mjs
 node tools/verify-subagent-unit.test.mjs
+node tools/verify-webview-ui.test.mjs
 ```
 
 ### `tools/verify-governance.mjs` 检查的 7 组
@@ -357,6 +359,15 @@ node tools/verify-subagent-unit.test.mjs
 - **`tools/verify-pr-governance.mjs`** —— PR 标题符合 Conventional Commits、正文有实质内容
   （剔除占位符后 ≥60 字）、爆炸半径不超过 120 文件 / 12000 行、不落后 base 超过 25 个提交、
   不含密钥与粘贴站链接、改 `versionCode` 必须同步 `SECURITY.md` / `AGENTS.md` / `CHANGELOG.md`。
+- **`tools/verify-webview-ui.mjs`** —— 前五道门禁全是静态文本检查，没有一条会真正执行
+  `app.js`。这一道把 `assets/` 复制到临时目录，从 `MainActivity.java` 的
+  `@JavascriptInterface` **自动生成**假 bridge（Java 加方法这里自动跟上，不手写），注入探针，
+  再用 headless chromium 跑页面，断言：没有未捕获错误、没有脚本被 CORS 挡、6 个必需元素在、
+  7 个 Java 侧回调在、bridge 真的被调用过。约 2 秒。
+  两个刻意的选择：**不开** `--allow-file-access-from-files`（Android WebView 的
+  `setAllowFileAccessFromFileURLs` 默认 false，开了这个 flag 会让 ES module 在本地跑通、
+  在真机上炸，正好骗过 TS 迁移最危险的那个方向）；断言「渲染出了东西」而不只是「没报错」
+  （只断言没报错的话，脚本静默提前 return 也能过）。本机没装 chromium 时打印 SKIP 并返回 0。
 
 ### CI
 

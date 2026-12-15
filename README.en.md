@@ -353,13 +353,15 @@ node tools/verify-subagent-unit.mjs       # 8 cases
 node tools/verify-governance.mjs          # static governance gate
 node tools/check-anti-tamper.mjs          # anti-tamper / core freeze
 node tools/verify-pr-governance.mjs       # PR lifecycle (remote parts skipped without PR context)
+node tools/verify-webview-ui.mjs          # actually runs the page: headless chromium + fake bridge
 
-# Gate self-tests: prove the five above actually fail when they should
+# Gate self-tests: prove the six above actually fail when they should
 node tools/verify-governance.test.mjs
 node tools/check-anti-tamper.test.mjs
 node tools/verify-pr-governance.test.mjs
 node tools/verify-permission-unit.test.mjs
 node tools/verify-subagent-unit.test.mjs
+node tools/verify-webview-ui.test.mjs
 ```
 
 ### What `tools/verify-governance.mjs` checks (7 groups)
@@ -409,6 +411,17 @@ line, so they are not checks that only ever print "OK".
   after stripping placeholders), blast radius under 120 files / 12000 lines, not more than 25
   commits behind base, no keys or paste-site links, and a `versionCode` change must update
   `SECURITY.md` / `AGENTS.md` / `CHANGELOG.md`.
+- **`tools/verify-webview-ui.mjs`** — the five gates above are all static text checks; none of them
+  ever executes `app.js`. This one copies `assets/` to a temp dir, **generates** a fake bridge from
+  the `@JavascriptInterface` methods in `MainActivity.java` (add a Java method and it follows
+  automatically — nothing hand-written), injects a probe, and runs the page in headless chromium.
+  It asserts: no uncaught errors, no script blocked by CORS, the 6 required elements exist, the 7
+  Java-side callbacks exist, and the bridge was actually called. Takes about 2 seconds.
+  Two deliberate choices: it does **not** pass `--allow-file-access-from-files` (Android WebView
+  defaults `setAllowFileAccessFromFileURLs` to false, so that flag would let ES modules pass here
+  and fail on device — exactly the migration direction we most need to catch), and it asserts that
+  things rendered, not merely that nothing threw (a script that silently returns early would
+  otherwise pass). Prints SKIP and exits 0 where chromium is not installed.
 
 ### CI
 

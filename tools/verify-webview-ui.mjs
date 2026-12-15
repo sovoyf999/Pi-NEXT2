@@ -1,0 +1,303 @@
+// WebView 前端的行为回归网。
+//
+// 为什么要有这个：仓库原有 5 个门禁全是静态文本检查（行数对不对、bridge 名对得上、
+// 不写死版本号……），没有一条会真正跑 app.js。11954 行的前端改一行，CI 只验
+// `node --check` 的语法，跑不通也照样绿。
+//
+// 做法：把 assets 复制到临时目录 → 从 MainActivity.java 的 @JavascriptInterface
+// 自动生成假 bridge（不手写，Java 加了新方法这里自动跟上）→ 注入探针 → 用
+// headless chromium 跑页面 → 断言「没有未捕获错误」且「关键 UI 真的渲染出来」。
+//
+// 两个刻意的选择：
+//  1. 不开 --allow-file-access-from-files。Android WebView 里
+//     setAllowFileAccessFromFileURLs 默认 false，开了这个 flag 会让 ES module
+//     在 harness 里跑通、在真机上炸——正好骗过我们最关心的迁移方向。
+//  2. 断言「渲染出 N 个元素」而不只是「没报错」。只断言没报错的话，脚本静默
+//     提前 return 也能过。
+import { execFileSync, spawnSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const ASSETS = path.join(root, "pi-app/src/main/assets");
+const JAVA = path.join(root, "pi-app/src/main/java/dev/pidesktop/MainActivity.java");
+
+// 页面加载后必须存在的东西。少一个就是「打开是白屏 / 点了没反应」。
+// 用 id 而不是 class：id 是 index.html 里的契约，改名的成本高于 class。
+const REQUIRED_IDS = [
+  "chat",            // 消息区
+  "input",           // 输入框
+  "sendBtn",         // 发送键
+  "settingsSheet",   // 设置页
+  "miuixSettingsRoot", // Vue 设置页挂载点
+  "filesPage",       // 文件页
+];
+
+// 全局回调：Java 侧 evaluateJavascript 会直接调这些名字，缺一个就是桥断一半。
+// 只断言「存在」不断言「是函数」—— piSettingsBridge 是对象（app.js:7828），
+// 要求 typeof === 'function' 会把它误报成缺失。
+const REQUIRED_GLOBALS = [
+  "piBack", "piFocus", "piNativeTab", "piOnResume",
+  "piSystemThemeChanged", "piDockMetrics", "piSettingsBridge",
+];
+
+// 已知且可接受的错误。加一条必须写清楚为什么不算回归。
+const ALLOWED_ERRORS = [
+  {
+    match: /Uncaught EvalError:.*unsafe-eval/i,
+    why: "miuix-settings.js 里的 Vue 运行时编译器走 new Function，被 index.html 的 CSP"
+      + "（script-src 无 unsafe-eval）挡掉。这是既存事实，且该 bundle 没有源码、改不了；"
+      + "要修得先把设置页从 Vue bundle 换掉。单独由 knownIssues 报告，不算回归。",
+  },
+];
+
+function fail(msg) {
+  console.error("WEBVIEW UI: FAIL");
+  console.error("  x " + msg);
+  process.exit(1);
+}
+
+function read(p) {
+  try { return fs.readFileSync(p, "utf8"); } catch (e) { return ""; }
+}
+
+// ---- 1. 从 Java 源码抽出桥方法，生成假 bridge ----
+function bridgeNames() {
+  const src = read(JAVA);
+  if (!src) fail(`读不到 ${path.relative(root, JAVA)}`);
+  const re = /@JavascriptInterface\s*(?:@[\w.]+\s*)*public\s+[\w<>[\].]+\s+(\w+)\s*\(/g;
+  const names = new Set();
+  let m;
+  while ((m = re.exec(src)) !== null) names.add(m[1]);
+  if (names.size === 0) fail("MainActivity.java 里一个 @JavascriptInterface 都没找到");
+  return [...names].sort();
+}
+
+// 假 bridge 的返回值要能让页面继续往下跑：JSON 类给 '{}'，布尔类给 false。
+// 给错类型会让页面在 boot 阶段就 throw，那不是我们要测的东西。
+function probeSource(names) {
+  return `/* 自动生成的假 bridge —— 由 tools/verify-webview-ui.mjs 从 MainActivity.java 抽出 */
+(function () {
+  var NAMES = ${JSON.stringify(names)};
+  var calls = [];
+  window.__bridgeCalls = calls;
+  var fake = {};
+  NAMES.forEach(function (n) {
+    fake[n] = function () {
+      calls.push(n);
+      if (/^(get|list|read|load|fetch|check|appInfo|export|dump)/.test(n)) return '{}';
+      if (/^(is|has|can)/.test(n)) return false;
+      return null;
+    };
+  });
+  window.AndroidBridge = fake;
+
+  // 探针：等页面稳定后把关键状态写进 DOM，--dump-dom 才拿得到。
+  // 不用 console.log 是因为 chromium 的 console 输出在 stderr 里混着浏览器自己的噪音。
+  function report() {
+    var out = {
+      bridgeCalls: calls.length,
+      globals: {},
+      missingIds: [],
+    };
+    ${JSON.stringify(REQUIRED_GLOBALS)}.forEach(function (k) {
+      out.globals[k] = typeof window[k];
+    });
+    ${JSON.stringify(REQUIRED_IDS)}.forEach(function (id) {
+      if (!document.getElementById(id)) out.missingIds.push(id);
+    });
+    var d = document.createElement('div');
+    d.id = 'PROBE_RESULT';
+    d.textContent = JSON.stringify(out);
+    document.body.appendChild(d);
+  }
+  if (document.readyState === 'complete') setTimeout(report, 1200);
+  else window.addEventListener('load', function () { setTimeout(report, 1200); });
+})();
+`;
+}
+
+// ---- 2. 静态检查：桥上有的方法，页面里不许裸调用 ----
+//
+// app.js 里 `bridge.copyText(csv)` 是真实存在的，但兜底分支写成了裸的
+// `copyText(csv)` —— 全仓从来没有定义过它，于是那条分支一旦走到就是
+// ReferenceError，用户只看到「导出失败：copyText is not defined」。
+// headless 跑页面抓不到它，因为正常路径走不到那个分支。
+//
+// 规则收得很窄，只查「bridge 上有的名字、本地没有定义、却以裸调用出现」：
+// 这类名字几乎必然是漏写 bridge. 前缀。放宽到「所有裸调用」会撞上 CSS 字符串
+// 里的 `translateX(`、`rgba(` 之类，噪音大到没人会看。
+function bareBridgeCalls() {
+  const hits = [];
+  const dir = ASSETS;
+  for (const f of fs.readdirSync(dir)) {
+    if (!/\.js$/.test(f) || f === "miuix-settings.js") continue; // 第三方打包产物不查
+    const src = read(path.join(dir, f));
+    if (!src) continue;
+    const onBridge = new Set();
+    for (const m of src.matchAll(/\bbridge\.([A-Za-z_]\w*)\b/g)) onBridge.add(m[1]);
+    const declared = new Set();
+    for (const m of src.matchAll(/\bfunction\s+([A-Za-z_$][\w$]*)\s*\(/g)) declared.add(m[1]);
+    for (const m of src.matchAll(/\b(?:var|let|const)\s+([A-Za-z_$][\w$]*)/g)) declared.add(m[1]);
+    for (const name of onBridge) {
+      if (declared.has(name)) continue;
+      const re = new RegExp(`(?<![.\\w$])${name}\\s*\\(`, "g");
+      for (const m of src.matchAll(re)) {
+        const line = src.slice(0, m.index).split("\n").length;
+        // 注释里提到不算（例如「这里原本兜底调 copyText()」）
+        const lineText = src.split("\n")[line - 1] || "";
+        if (/^\s*(\/\/|\*|\/\*)/.test(lineText)) continue;
+        hits.push(`${f}:${line}: 裸调用 ${name}()，但它只在 bridge 上（少了 bridge. 前缀）`);
+      }
+    }
+  }
+  return hits;
+}
+
+// ---- 3. 准备临时副本 ----
+function stage(tmp) {
+  // 只复制页面需要的东西。usr.zip 有 130 MB，复制它纯属浪费。
+  const skip = new Set(["usr.zip", "uploads"]);
+  for (const name of fs.readdirSync(ASSETS)) {
+    if (skip.has(name)) continue;
+    const from = path.join(ASSETS, name);
+    const to = path.join(tmp, name);
+    const st = fs.statSync(from);
+    if (st.isDirectory()) fs.cpSync(from, to, { recursive: true });
+    else fs.copyFileSync(from, to);
+  }
+  const index = path.join(tmp, "index.html");
+  let html = fs.readFileSync(index, "utf8");
+  // 探针必须排在 app.js 之前：app.js 是 IIFE，一进来就读 window.AndroidBridge。
+  // 锚点容忍属性（type/defer/…），否则把 app.js 改成 type="module" 时会在
+  // 「找不到锚点」上报错，掩盖真正的失败原因（file:// 下 module 被 CORS 挡）。
+  const anchorRe = /<script\b[^>]*\bsrc="app\.js"[^>]*><\/script>/;
+  if (!anchorRe.test(html)) fail('index.html 里找不到 <script src="app.js"></script>');
+  html = html.replace(anchorRe, (m) => '<script src="__probe.js"></script>\n' + m);
+  fs.writeFileSync(index, html);
+  fs.writeFileSync(path.join(tmp, "__probe.js"), probeSource(bridgeNames()));
+}
+
+// ---- 3. 跑 headless chromium ----
+function findChromium() {
+  for (const c of ["chromium-browser", "chromium", "google-chrome", "chrome"]) {
+    const r = spawnSync("sh", ["-c", `command -v ${c}`], { encoding: "utf8" });
+    if (r.status === 0 && r.stdout.trim()) return r.stdout.trim();
+  }
+  return null;
+}
+
+function runPage(bin, fileUrl) {
+  // --dump-dom 会把渲染完的 DOM 打到 stdout；浏览器自己的日志在 stderr。
+  const r = spawnSync(bin, [
+    "--headless", "--disable-gpu", "--no-sandbox",
+    "--virtual-time-budget=8000",
+    "--enable-logging=stderr", "--v=0",
+    "--dump-dom", fileUrl,
+  ], { encoding: "utf8", timeout: 120000, maxBuffer: 64 * 1024 * 1024 });
+  if (r.error) fail(`chromium 启动失败: ${r.error.message}`);
+  const combined = (r.stdout || "") + "\n" + (r.stderr || "");
+  return combined;
+}
+
+// chromium 的 CONSOLE 行格式：`[pid:tid:date:INFO:CONSOLE:行号] "消息", source: url (行)`
+// 只挑两类真正的失败：
+//   - `Uncaught …`：运行时抛错，脚本跑到一半死了。
+//   - `… blocked by CORS policy`：脚本/样式根本没加载。ES module 在 file:// 下
+//     就是这样被挡的（origin 'null'），Android WebView 默认同样不允许，所以这条
+//     必须算失败，否则「改成 type=module」这个最危险的迁移方向会静默通过。
+// 其余 CONSOLE 行（例如 SVG 的 `<path> attribute d: Expected number`）是浏览器对
+// 无效属性的抱怨，页面照常工作，不算回归。
+function consoleFailures(text) {
+  const uncaught = [];
+  const loadBlocked = [];
+  const re = /CONSOLE:\d+\]\s+"((?:[^"\\]|\\.)*)"/g;
+  let m;
+  while ((m = re.exec(text)) !== null) {
+    const msg = m[1].replace(/\\"/g, '"');
+    if (/^Uncaught\s/.test(msg)) uncaught.push(msg);
+    else if (/blocked by CORS policy/i.test(msg)) loadBlocked.push(msg);
+  }
+  return { uncaught, loadBlocked };
+}
+
+function main() {
+  // 静态检查先跑：它不依赖浏览器，chromium 缺失时也应当生效。
+  const bareHits = bareBridgeCalls();
+  if (bareHits.length) {
+    console.error("WEBVIEW UI: FAIL");
+    console.error(`  x 有 ${bareHits.length} 处裸调用只在 bridge 上存在的方法：`);
+    for (const h of bareHits) console.error("      " + h);
+    process.exit(1);
+  }
+
+  const bin = findChromium();
+  if (!bin) {
+    console.error("WEBVIEW UI: SKIP —— 找不到 chromium（本机装了 chromium 包才能跑这条门禁）");
+    // 跳过不算失败：CI 上没有 chromium 时不该让整条流水线红。
+    process.exit(0);
+  }
+
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "pi-webview-ui-"));
+  try {
+    stage(tmp);
+    const dom = runPage(bin, "file://" + path.join(tmp, "index.html"));
+
+    // 探针结果
+    const pm = dom.match(/id="PROBE_RESULT">([^<]*)</);
+    if (!pm) fail("页面没有写出探针结果（脚本在 boot 阶段就挂了，或 8 秒内没跑完）");
+    let probe;
+    try { probe = JSON.parse(pm[1].replace(/&quot;/g, '"')); }
+    catch (e) { fail(`探针结果不是合法 JSON: ${pm[1].slice(0, 200)}`); }
+
+    const { uncaught, loadBlocked } = consoleFailures(dom);
+    const known = [];
+    const unknown = [];
+    for (const e of uncaught) {
+      const hit = ALLOWED_ERRORS.find((a) => a.match.test(e));
+      if (hit) known.push(e); else unknown.push(e);
+    }
+
+    const problems = [];
+    if (loadBlocked.length) {
+      problems.push(`有 ${loadBlocked.length} 个脚本/样式被 CORS 挡掉（真机上同样加载不了）：\n` +
+        loadBlocked.map((e) => "      " + e.slice(0, 240)).join("\n"));
+    }
+    if (unknown.length) {
+      problems.push(`有 ${unknown.length} 个未捕获错误：\n` +
+        unknown.map((e) => "      " + e.slice(0, 200)).join("\n"));
+    }
+    if (probe.missingIds.length) {
+      problems.push(`页面缺少这些元素: ${probe.missingIds.join("、")}`);
+    }
+    const missingGlobals = Object.entries(probe.globals)
+      .filter(([, t]) => t === "undefined").map(([k]) => k);
+    if (missingGlobals.length) {
+      problems.push(`缺少 Java 侧要调的全局函数: ${missingGlobals.join("、")}` +
+        "（evaluateJavascript 调它们时会静默失效）");
+    }
+    if (probe.bridgeCalls === 0) {
+      problems.push("页面一次都没有调用 bridge —— boot 路径根本没跑起来");
+    }
+
+    if (problems.length) {
+      console.error("WEBVIEW UI: FAIL");
+      for (const p of problems) console.error("  x " + p);
+      process.exit(1);
+    }
+
+    console.log("WEBVIEW UI: PASS");
+    console.log(`  bridge 方法 ${bridgeNames().length} 个，本次调用 ${probe.bridgeCalls} 次`);
+    console.log(`  必需元素 ${REQUIRED_IDS.length} 个齐全，必需全局函数 ${REQUIRED_GLOBALS.length} 个齐全`);
+    if (known.length) {
+      console.log(`  ! 已知问题 ${known.length} 条（不算回归）：`);
+      for (const k of known) console.log("  !   " + k.slice(0, 120));
+    }
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+}
+
+main();
