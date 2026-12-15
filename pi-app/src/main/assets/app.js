@@ -7319,6 +7319,18 @@ var slashCache = { at: 0, prompts: [], skills: [] };
     });
     var fu = b.querySelector('[data-qm="followUp"] span');
     if (fu) fu.textContent = qn ? ('排队 ' + qn) : '排队';
+    syncStatusRows();
+  }
+
+  /** 状态行第二行（工具确认 / 插入排队）都没显示时收成一行，不留空白。 */
+  function syncStatusRows() {
+    var line = $('statusLine');
+    if (!line) return;
+    var qm = $('queueMode');
+    var ac = $('accessChip');
+    var qmOn = !!(qm && !qm.classList.contains('hidden'));
+    var acOn = !!(ac && !ac.classList.contains('hidden'));
+    line.classList.toggle('one-row', !qmOn && !acOn);
   }
 
   function runPlusCommand(cmd) {
@@ -9207,11 +9219,43 @@ var slashCache = { at: 0, prompts: [], skills: [] };
     var img = document.createElement('img');
     img.className = 'preview-image';
     img.alt = String(path).split('/').pop();
-    if (url) img.src = url;
-    else loadThumb(path, function (src) { if (src) img.src = src; });
     body.appendChild(img);
     $('filePreview').classList.remove('hidden');
     body.scrollTop = 0;
+    // 三级兜底：媒体服务（可流式）→ readFile 的原始 base64 → 缩略图。
+    // SVG 必须走 readFile：它由 BitmapFactory 解码不了，imageThumb 一定失败，
+    // 而 <img> 自己就能渲染 SVG 源码。
+    var isSvg = /\.svg$/i.test(String(path));
+    function rawBase64(then) {
+      var d = null;
+      try { d = JSON.parse(bridge.readFile(path) || '{}'); } catch (e) { d = null; }
+      if (d && d.ok && d.data) {
+        img.src = 'data:' + (d.mime || (isSvg ? 'image/svg+xml' : 'image/png')) + ';base64,' + d.data;
+        return;
+      }
+      then();
+    }
+    var done = false;
+    if (url) { img.src = url; done = true; }
+    img.addEventListener('error', function () {
+      if (img.dataset.fallbackTried) {
+        var note = document.createElement('div');
+        note.className = 'preview-note';
+        note.textContent = '这张图打不开。可能是文件已移动，或格式不受支持。';
+        body.insertBefore(note, img);
+        img.classList.add('hidden');
+        return;
+      }
+      img.dataset.fallbackTried = '1';
+      rawBase64(function () {
+        loadThumb(path, function (src) { if (src) img.src = src; });
+      });
+    });
+    if (!done || isSvg) {
+      rawBase64(function () {
+        loadThumb(path, function (src) { if (src) img.src = src; });
+      });
+    }
   }
 
   function openMediaPreview(path, origin) {
@@ -9383,7 +9427,8 @@ var slashCache = { at: 0, prompts: [], skills: [] };
     path = resolveFilePath(path);
     var lower = String(path).toLowerCase();
     if (isVideoPath(path) || isAudioPath(path)) { openMediaPreview(path, origin); return; }
-    if (isImagePath(path) && !/\.svg$/i.test(path)) { openImagePreview(path, origin); return; }
+    // SVG 也是图片：浏览器能直接渲染，先按图显示。想看源码可以用「编辑」切过去。
+    if (isImagePath(path)) { openImagePreview(path, origin); return; }
     if (/\.pdf$/.test(lower)) { openPdfPreview(path, origin); return; }
     if (/\.zip$/.test(lower)) { openArchivePreview(path, origin); return; }
     if (/\.apk$/.test(lower)) { openApkPreview(path, origin); return; }
@@ -10793,9 +10838,12 @@ var slashCache = { at: 0, prompts: [], skills: [] };
       }
       var secs = Math.round((Date.now() - waitT0) / 1000);
       if (secs < 2) return;
-      setStatus('busy', secs >= 10
-        ? ('等待模型响应 · 已 ' + secs + ' 秒，可以点停止')
-        : ('等待模型响应 · ' + secs + ' 秒'));
+      // 模型在跑工具时不该说「等待模型响应」——那时它在执行命令、读文件。
+      // 有 currentTool 就报工具名，否则才是真的在等模型吐字。
+      var sl0 = slots[promptSlot];
+      var tool = sl0 && sl0.currentTool ? String(sl0.currentTool).trim() : '';
+      var what = tool ? ('正在' + tool) : '等待模型响应';
+      setStatus('busy', what + ' · ' + secs + ' 秒');
     }, 1000);
     setTimeout(function () { scrollBottom(true); }, 90);
     clearDraft();
