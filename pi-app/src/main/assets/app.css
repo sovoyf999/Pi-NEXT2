@@ -6030,6 +6030,12 @@ html body #updateSheet .sheet-title { font-size: 21px; font-weight: 700; letter-
   background: var(--bg3); color: var(--fg3);
 }
 .upd-state.ok { background: color-mix(in srgb, var(--accent) 13%, transparent); color: var(--accent); }
+.upd-state.new { background: color-mix(in srgb, var(--accent) 20%, transparent); color: var(--accent); font-weight: 600; }
+/* Pi 运行时那一行：三颗按钮要能换行，手机上挤在一行会互相压字。 */
+#updRuntimeRow { flex-wrap: wrap; justify-content: flex-start; gap: 8px; }
+#updRuntimeRow .mi-pill { flex: 0 1 auto; }
+#updRuntimeRow .mi-pill:disabled { opacity: .55; }
+#updPiMsgRow .upd-msg { word-break: break-word; }
 .upd-msg-row { min-height: 0; padding-top: 12px; padding-bottom: 12px; }
 .upd-msg { font-size: 12.5px; line-height: 1.55; color: var(--fg3); }
 .upd-msg.pending { color: var(--fg2); }

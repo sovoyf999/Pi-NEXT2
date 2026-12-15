@@ -100,6 +100,7 @@ export default [
       "pi-app/src/main/assets/pi-memory.js",
       "pi-app/src/main/assets/pi-subagent.js",
       "pi-app/src/main/assets/pi-permission.js",
+      "pi-app/src/main/assets/pi-ask.js",
     ],
   },
   js.configs.recommended,

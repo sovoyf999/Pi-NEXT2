@@ -46,6 +46,10 @@ const GROUPS = {
       "tools/verify-css-vars.mjs",
       "tools/verify-protocol.mjs",
       "tools/verify-lint.mjs",
+      "tools/verify-ask-unit.mjs",
+      "tools/verify-pi-runtime.mjs",
+      "tools/verify-ask-unit.test.mjs",
+      "tools/verify-pi-runtime.test.mjs",
       "tools/check-anti-tamper.mjs",
       "tools/frozen-manifest.json",
       "tools/verify-governance.test.mjs",
@@ -78,9 +82,12 @@ const GROUPS = {
     paths: [
       "pi-app/src/main/java/dev/pidesktop/PiService.java",
       "pi-app/src/main/java/dev/pidesktop/RuntimeInstaller.kt",
+      // 独立更新会替换 Pi 本体的目录内容；能装什么版本、怎么换目录属于信任边界。
+      "pi-app/src/main/java/dev/pidesktop/PiUpdater.kt",
       "pi-app/src/main/jni/pty.c",
       "pi-app/src/main/assets/pi-subagent.js",
       "pi-app/src/main/assets/pi-memory.js",
+      "pi-app/src/main/assets/pi-ask.js",
     ],
   },
 };

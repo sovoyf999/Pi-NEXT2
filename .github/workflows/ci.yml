@@ -40,6 +40,7 @@ jobs:
           node --check pi-app/src/main/assets/pi-permission.js
           node --check pi-app/src/main/assets/pi-subagent.js
           node --check pi-app/src/main/assets/pi-memory.js
+          node --check pi-app/src/main/assets/pi-ask.js
           node --check pi-app/src/main/assets/pi-protocol.js
           node --check permission-extension.js
 
@@ -47,6 +48,7 @@ jobs:
         run: |
           node tools/verify-permission-unit.mjs
           node tools/verify-subagent-unit.mjs
+          node tools/verify-ask-unit.mjs
 
       - name: WebView UI gate (headless chromium)
         # 前五道门禁全是静态文本检查，没有一条会真正执行 app.js。这一道跑真页面：
@@ -58,6 +60,11 @@ jobs:
         # app.css 里的变量被 body.light / body.dark / #dock 反复覆盖，
         # 结构重排可能改了层叠顺序却通过语法检查。真浏览器算一遍 stylesheet。
         run: node tools/verify-css-vars.mjs
+
+      - name: Pi runtime update gate
+        # 页面按钮 → app.js → WebBridge → PiUpdater.kt 四环的静态契约。
+        # 这一环断掉的表现是「点了没反应」，只能靠静态检查发现。
+        run: node tools/verify-pi-runtime.mjs
 
       - name: Protocol bundle gate
         run: node tools/verify-protocol.mjs
@@ -86,6 +93,8 @@ jobs:
         run: |
           node tools/verify-permission-unit.test.mjs
           node tools/verify-subagent-unit.test.mjs
+          node tools/verify-ask-unit.test.mjs
+          node tools/verify-pi-runtime.test.mjs
           node tools/verify-governance.test.mjs
           node tools/check-anti-tamper.test.mjs
           node tools/verify-pr-governance.test.mjs

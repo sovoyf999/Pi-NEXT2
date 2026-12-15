@@ -100,6 +100,11 @@ export default function (pi) {
     if (name === "read") {
       return;
     }
+    // ask_user 只是把问题抛回给用户，自己什么都不做；它本身就是一次交互，
+    // 再套一层「允许使用 ask_user 吗」只会让用户连点两次。
+    if (name === "ask_user") {
+      return;
+    }
 
     const perTool = process.env["PI_APPROVE_" + String(name).toUpperCase()];
     if (perTool === "0") return;

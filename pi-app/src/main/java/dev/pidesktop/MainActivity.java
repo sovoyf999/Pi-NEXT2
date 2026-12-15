@@ -92,6 +92,8 @@ public class MainActivity extends ComponentActivity implements PiService.Listene
     volatile PiCli.Job mcpListJob;
     volatile PiCli.Job mcpLoginJob;
     volatile String mcpLoginName = "";
+    /** Pi 运行时正在安装/回退；同一时刻只允许一个，否则两个线程会互相换目录。 */
+    volatile boolean piRuntimeBusy;
     private ValueCallback<Uri[]> filePathCallback;
     SpeechRecognizer recognizer;
     android.speech.tts.TextToSpeech tts;
