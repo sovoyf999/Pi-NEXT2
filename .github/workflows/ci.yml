@@ -129,7 +129,29 @@ jobs:
           if [ ! -f pi-app/src/main/assets/usr.zip ]; then
             echo "::notice::仓库不含 usr.zip（走 Release 分发），本次产物只用于验证编译与资源链接。"
           fi
-          ./gradlew :pi-app:assembleRelease --no-daemon --stacktrace -x lintVitalAnalyzeRelease -x lintVitalRelease
+          # 插件/依赖要从 Google、Maven Central、Gradle Plugin Portal 现拉，一次 DNS
+          # 抖动或单个 5xx 就会让整轮变红（实测过一次：Kotlin 2.4.20 明明已发布，
+          # 却报 "was not found in any of the following sources"）。构建本身是幂等的，
+          # 所以只在「依赖解析失败」这种瞬时错误上重试，编译错误不重试——那重试也不会好。
+          run_build() {
+            ./gradlew :pi-app:assembleRelease --no-daemon --stacktrace \
+              -x lintVitalAnalyzeRelease -x lintVitalRelease
+          }
+          if run_build; then
+            exit 0
+          fi
+          echo "::warning::首次构建失败，重试一次以排除依赖解析的瞬时故障。"
+          # 日志落盘再判退出码：写成 `if run_build | tee log` 取到的是 tee 的状态，
+          # 无论 gradle 成功与否都会判成功，等于没重试。
+          if run_build > /tmp/retry.log 2>&1; then
+            echo "::notice::重试后构建成功（首次失败属瞬时故障）。"
+            exit 0
+          fi
+          tail -n 60 /tmp/retry.log
+          if grep -qiE 'was not found in any of the following sources|could not resolve|Could not GET|Read timed out|Connection reset' /tmp/retry.log; then
+            echo "::error::重试后仍无法解析依赖，是仓库/网络问题，不是代码问题。"
+          fi
+          exit 1
 
       - name: Report artifact
         run: |
