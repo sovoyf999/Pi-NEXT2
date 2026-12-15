@@ -426,6 +426,12 @@ The cloud `android-build` job has no `usr.zip` (131 MB, distributed via Releases
 (gitignored), so its artifact is **unsigned and runtime-free** — a compile check, not an installable
 build. Publishable packages are still built locally.
 
+Dependencies are fetched live from Google / Maven Central / the Plugin Portal, and a single network
+hiccup can redden the whole run (observed once: the Kotlin plugin reported "not found" while that
+version returned 200 from the repository). `assembleRelease` is idempotent, so a failure is retried
+once; only a retry that still fails with dependency-resolution signatures is reported as a network
+problem — compile errors are reported as compile errors.
+
 ---
 
 ## Privacy and security

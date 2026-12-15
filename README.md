@@ -373,6 +373,10 @@ node tools/verify-subagent-unit.test.mjs
 云端 `android-build` 不含 `usr.zip`（131 MB 走 Release 分发），keystore 也不进仓库，所以产物
 是**未签名、不含运行时**的编译验证包，不能直接安装；可发布的安装包仍须本地构建。
 
+依赖要从 Google / Maven Central / Plugin Portal 现拉，一次网络抖动就能让整轮变红（实测过一次：
+Kotlin 插件报「找不到」，而该版本在仓库里明明是 200）。`assembleRelease` 幂等，所以失败后自动
+重试一次；只有重试仍失败且日志命中依赖解析特征时才判定为网络问题，编译错误照常只报编译错误。
+
 ---
 
 ## 隐私与安全
