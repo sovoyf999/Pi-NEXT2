@@ -4904,11 +4904,12 @@ body.native-shell .hint {
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
 }
+/* 这一行必须是 nowrap：一旦 wrap，窄屏上工具确认会被挤到第二行，
+   看着和思考强度一上一下。放不下时整行横向滚动。 */
 #composer #statusLine {
-  flex-wrap: wrap;
-  row-gap: 4px;
-  overflow-x: hidden;
-  overflow-y: visible;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  overflow-y: hidden;
   scrollbar-width: none;
 }
 #composer #statusLine::-webkit-scrollbar { display: none; }
