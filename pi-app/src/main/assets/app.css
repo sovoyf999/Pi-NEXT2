@@ -1148,6 +1148,80 @@ body.dark .dlg-input { background: rgba(255,255,255,.08); border-color: rgba(255
 body.dark .extui-acts button, body.dark #extuiOptions .set-btn { background: rgba(255,255,255,.08); border-color: rgba(255,255,255,.12); }
 .extui-acts .primary { background: var(--accent) !important; border-color: var(--accent) !important; color: var(--on-accent, #fff) !important; }
 
+/* ---------------- ask_user：对话流里的提问卡片 ---------------- */
+/* 结构照用户给的截图：提问人一行、每题一个粗标题（可多选带角标）、
+   选项行（圆点或方框 + 粗标题 + 灰色说明）、自由输入框、提交/不回答。 */
+.msg.bot.ask-card {
+  gap: 0; padding: 14px 14px 12px;
+  border: 1px solid var(--line); border-radius: var(--radius);
+  background: var(--bg2);
+  box-shadow: 0 1px 2px rgba(0,0,0,.04);
+}
+body.dark .msg.bot.ask-card { background: var(--bg3); }
+.msg.bot.ask-card.done { opacity: .82; }
+.ask-head { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
+.ask-ico { color: var(--accent); font-size: 14px; line-height: 1; }
+.ask-who { font-size: 13px; font-weight: 600; color: var(--accent); letter-spacing: .1px; }
+.ask-q { display: flex; flex-direction: column; gap: 9px; margin-bottom: 14px; }
+.ask-q:last-of-type { margin-bottom: 4px; }
+.ask-title {
+  display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px;
+  font-family: var(--sans); font-size: calc(var(--chat-font) + 1px);
+  font-weight: 650; line-height: 1.45; color: var(--fg); word-break: break-word;
+}
+.ask-multi {
+  font-size: 11px; font-weight: 500; color: var(--fg3);
+  border: 1px solid var(--line); border-radius: 6px; padding: 1px 6px;
+}
+.ask-opt {
+  display: flex; align-items: flex-start; gap: 11px; width: 100%; text-align: left;
+  padding: 11px 13px; border: 1px solid var(--line); border-radius: 12px;
+  background: transparent; color: var(--fg);
+  font-family: var(--sans); transition: border-color .16s var(--ease-ios), background .16s var(--ease-ios);
+}
+.ask-opt:active { transform: scale(.995); }
+.ask-opt.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 9%, transparent); }
+.ask-mark {
+  flex: 0 0 auto; width: 18px; height: 18px; margin-top: 1px;
+  box-sizing: border-box; position: relative;
+  border: 1.5px solid var(--fg3); border-radius: 50%;
+  transition: border-color .16s var(--ease-ios);
+}
+.ask-opt.multi .ask-mark { border-radius: 5px; }
+.ask-opt.on .ask-mark { border-color: var(--accent); }
+/* 实心点用绝对定位居中，不靠 inherit 圆角：方框（多选）也要填满。 */
+.ask-opt.on .ask-mark::after {
+  content: ""; position: absolute; top: 50%; left: 50%;
+  width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px;
+  border-radius: 50%; background: var(--accent);
+}
+.ask-opt.multi.on .ask-mark::after {
+  width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 2px;
+}
+.ask-opt-body { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.ask-opt-label { font-size: 14px; font-weight: 550; line-height: 1.4; word-break: break-word; }
+.ask-opt-desc { font-size: 12.5px; line-height: 1.5; color: var(--fg3); word-break: break-word; }
+.ask-free {
+  width: 100%; box-sizing: border-box;
+  padding: 11px 13px; border: 1px solid var(--line); border-radius: 12px;
+  background: var(--bg); color: var(--fg);
+  font-family: var(--sans); font-size: 13.5px; line-height: 1.4;
+}
+.ask-free::placeholder { color: var(--fg3); }
+.ask-free:focus { outline: none; border-color: var(--accent); }
+.ask-acts { display: flex; gap: 10px; align-items: center; margin-top: 6px; }
+.ask-submit, .ask-skip {
+  border: 1px solid var(--line); border-radius: 12px; padding: 10px 18px;
+  font-family: var(--sans); font-size: 13.5px; font-weight: 550;
+}
+.ask-submit { background: var(--accent); border-color: transparent; color: var(--on-accent, #fff); }
+.ask-submit:active { filter: brightness(.94); }
+.ask-skip { background: transparent; color: var(--fg2); }
+.ask-summary {
+  margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line);
+  font-size: 12.5px; line-height: 1.55; color: var(--fg3); word-break: break-word;
+}
+
 /* Apple-like specular rim on the glass chrome */
 #composer { position: relative; overflow: hidden; }
 #composer::after {

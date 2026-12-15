@@ -2995,6 +2995,225 @@
     handleExtensionUi(ev, slot);
   }
   var lastNotifyMsg = '', lastNotifyAt = 0;
+
+  // ---------------- ask_user：对话流里的提问卡片 ----------------
+  // 为什么要自己解析标题：RPC 的 select 只能回传一个字符串，装不下「多选」和
+  // 「说明」。pi-ask.js 把整份问题 JSON 放进 input 的 title，前缀是 PI_ASK_V1:；
+  // 这里认出来就渲染成卡片，提交时把答案写成 JSON 回填。没有前缀（普通
+  // ctx.ui.input，或者终端里跑的 Pi）就走原来的输入框，行为不变。
+  var ASK_TAG = 'PI_ASK_V1:';
+  // 当前挂在对话流里的提问卡片：{ id, slot, el, questions, answer }
+  var askCards = {};
+
+  function parseAskTitle(title) {
+    var s = String(title || '');
+    if (s.indexOf(ASK_TAG) !== 0) return null;
+    var data = null;
+    try { data = JSON.parse(s.slice(ASK_TAG.length)); } catch (e) { return null; }
+    if (!data || !Array.isArray(data.questions) || !data.questions.length) return null;
+    var out = [];
+    for (var i = 0; i < data.questions.length; i++) {
+      var q = data.questions[i];
+      if (!q || typeof q.question !== 'string' || !q.question.trim()) continue;
+      var opts = [];
+      if (Array.isArray(q.options)) {
+        for (var j = 0; j < q.options.length; j++) {
+          var o = q.options[j];
+          if (!o || typeof o.label !== 'string' || !o.label.trim()) continue;
+          opts.push({
+            label: String(o.label).trim(),
+            description: typeof o.description === 'string' ? o.description.trim() : ''
+          });
+        }
+      }
+      out.push({ question: q.question.trim(), options: opts, multiple: q.multiple === true });
+    }
+    return out.length ? out : null;
+  }
+
+  function askCardSubmit(card) {
+    if (!card || card.done) return;
+    var answers = [];
+    var any = false;
+    card.questions.forEach(function (q, i) {
+      var st = card.answer[i] || { selected: [], free: '' };
+      var free = String(st.free || '').trim();
+      var sel = (st.selected || []).slice();
+      if (sel.length || free) any = true;
+      answers.push({ selected: sel, free: free });
+    });
+    if (!any) { toast('先选一项，或者写点东西'); return; }
+    card.done = true;
+    settleAskCard(card, answers);
+  }
+
+  function askCardCancel(card) {
+    if (!card || card.done) return;
+    card.done = true;
+    settleAskCard(card, null);
+  }
+
+  /** 把卡片收尾：回填答案给 Pi，并把卡片变成只读的「已回答」样子。 */
+  function settleAskCard(card, answers) {
+    var payload = answers
+      ? { type: 'extension_ui_response', id: card.id, value: JSON.stringify({ answers: answers }) }
+      : { type: 'extension_ui_response', id: card.id, cancelled: true };
+    try { rpcSendTo(card.slot, payload); } catch (e) {}
+    delete askCards[card.id];
+    try {
+      var box = card.el;
+      if (box) {
+        box.classList.add('done');
+        var acts = box.querySelector('.ask-acts');
+        if (acts) acts.parentNode.removeChild(acts);
+        var summary = document.createElement('div');
+        summary.className = 'ask-summary';
+        if (!answers) {
+          summary.textContent = '已跳过，没有回答';
+        } else {
+          var bits = [];
+          answers.forEach(function (a, i) {
+            var picked = (a.selected || []).slice();
+            if (a.free) picked.push(a.free);
+            if (!picked.length) return;
+            bits.push(card.questions.length > 1
+              ? '第 ' + (i + 1) + ' 题：' + picked.join('、')
+              : picked.join('、'));
+          });
+          summary.textContent = bits.length ? '已回答：' + bits.join('；') : '已跳过，没有回答';
+        }
+        box.appendChild(summary);
+        // 选项和输入框都不该再能点。
+        Array.prototype.forEach.call(box.querySelectorAll('button, input'), function (el) {
+          el.disabled = true;
+        });
+      }
+    } catch (e) {}
+    setTimeout(function () { drainExtQueue(card.slot); }, 160);
+  }
+
+  function renderAskCard(questions, ev, slot) {
+    var wrap = document.createElement('div');
+    wrap.className = 'msg bot ask-card';
+    var head = document.createElement('div');
+    head.className = 'ask-head';
+    head.innerHTML = '<span class="ask-ico">◍</span><span class="ask-who">Pi 想问你</span>';
+    wrap.appendChild(head);
+
+    var card = {
+      id: ev.id,
+      slot: slot == null ? renderSlot : slot,
+      el: wrap,
+      questions: questions,
+      answer: questions.map(function () { return { selected: [], free: '' }; }),
+      done: false
+    };
+    askCards[ev.id] = card;
+
+    questions.forEach(function (q, qi) {
+      var block = document.createElement('div');
+      block.className = 'ask-q';
+
+      var title = document.createElement('div');
+      title.className = 'ask-title';
+      title.textContent = q.question;
+      if (q.multiple) {
+        var tag = document.createElement('span');
+        tag.className = 'ask-multi';
+        tag.textContent = '可多选';
+        title.appendChild(tag);
+      }
+      block.appendChild(title);
+
+      q.options.forEach(function (o, oi) {
+        var row = document.createElement('button');
+        row.type = 'button';
+        row.className = 'ask-opt' + (q.multiple ? ' multi' : '');
+        var mark = document.createElement('span');
+        mark.className = 'ask-mark';
+        var body = document.createElement('span');
+        body.className = 'ask-opt-body';
+        var label = document.createElement('span');
+        label.className = 'ask-opt-label';
+        label.textContent = o.label;
+        body.appendChild(label);
+        if (o.description) {
+          var desc = document.createElement('span');
+          desc.className = 'ask-opt-desc';
+          desc.textContent = o.description;
+          body.appendChild(desc);
+        }
+        row.appendChild(mark);
+        row.appendChild(body);
+        row.addEventListener('click', function () {
+          if (card.done) return;
+          var st = card.answer[qi];
+          if (q.multiple) {
+            var at = st.selected.indexOf(o.label);
+            if (at >= 0) st.selected.splice(at, 1); else st.selected.push(o.label);
+          } else {
+            st.selected = st.selected[0] === o.label ? [] : [o.label];
+          }
+          // 单选也走「提交回答」，不自动提交：点一下就能看见选中态，
+          // 反悔还能改，跟设计稿里的按钮一致。
+          syncAskCard(card);
+        });
+        block.appendChild(row);
+      });
+
+      // 自由输入：有选项时它是「或者直接写你的回答」，没选项时它就是主要输入。
+      var input = document.createElement('input');
+      input.className = 'ask-free';
+      input.type = 'text';
+      input.placeholder = q.options.length ? '或者直接写你的回答…' : '在这里写你的回答…';
+      input.addEventListener('input', function () {
+        card.answer[qi].free = input.value;
+      });
+      input.addEventListener('keydown', function (e) {
+        if (e.key !== 'Enter') return;
+        e.preventDefault();
+        if (q.multiple || !q.options.length) askCardSubmit(card);
+      });
+      block.appendChild(input);
+      wrap.appendChild(block);
+    });
+
+    var acts = document.createElement('div');
+    acts.className = 'ask-acts';
+    var submit = document.createElement('button');
+    submit.type = 'button';
+    submit.className = 'ask-submit';
+    submit.textContent = '提交回答';
+    submit.addEventListener('click', function () { askCardSubmit(card); });
+    var skip = document.createElement('button');
+    skip.type = 'button';
+    skip.className = 'ask-skip';
+    skip.textContent = '不回答';
+    skip.addEventListener('click', function () { askCardCancel(card); });
+    acts.appendChild(submit);
+    acts.appendChild(skip);
+    wrap.appendChild(acts);
+
+    card.sync = function () { syncAskCard(card); };
+    syncAskCard(card);
+    return wrap;
+  }
+
+  /** 把选中状态画到卡片上（圆点/方框）。 */
+  function syncAskCard(card) {
+    if (!card || !card.el) return;
+    var blocks = card.el.querySelectorAll('.ask-q');
+    for (var i = 0; i < blocks.length; i++) {
+      var st = card.answer[i] || { selected: [] };
+      var opts = blocks[i].querySelectorAll('.ask-opt');
+      for (var j = 0; j < opts.length; j++) {
+        var label = opts[j].querySelector('.ask-opt-label');
+        var on = label && st.selected.indexOf(label.textContent) >= 0;
+        opts[j].classList.toggle('on', !!on);
+      }
+    }
+  }
+
   function handleExtensionUi(ev, slot) {
     if (!ev || !ev.method) return;
     if (ev.method === 'notify') {
@@ -3037,6 +3256,16 @@
     }
     if (ev.method === 'input' || ev.method === 'editor') {
       var target = slot == null ? renderSlot : slot;
+      // ask_user 的富卡片：问题 JSON 藏在 title 里，认出来就挂进对话流。
+      var asked = ev.method === 'input' ? parseAskTitle(ev.title) : null;
+      if (asked) {
+        var cardEl = renderAskCard(asked, ev, target);
+        chat.appendChild(cardEl);
+        trimChatDom();
+        setEmptyVisible(false);
+        scrollBottom(true);
+        return;
+      }
       piPrompt(ev.title || '', ev.prefill || ev.placeholder || '').then(function (v) {
         rpcSendTo(target, { type: 'extension_ui_response', id: ev.id, ...(v == null ? { cancelled: true } : { value: v }) });
       });

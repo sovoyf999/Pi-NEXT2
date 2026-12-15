@@ -21,6 +21,8 @@ function chk(name, cond, extra) {
 const FILES = [
   "pi-app/src/main/assets/index.html",
   "pi-app/src/main/assets/app.js",
+  "pi-app/src/main/assets/app.css",
+  "pi-app/src/main/assets/pi-ask.js",
   "pi-app/src/main/java/dev/pidesktop/WebBridge.java",
   "pi-app/src/main/java/dev/pidesktop/PiUpdater.kt",
 ];
@@ -135,6 +137,17 @@ scenario("no_version_whitelist",
     "if (!VERSION_RE.matches(version)) return err(\"版本号不合法\")",
     "if (version.isEmpty()) return err(\"版本号不合法\")"),
   "版本号必须先用白名单正则校验");
+
+scenario("ask_tag_mismatch",
+  (d) => {
+    // 扩展侧改了前缀、页面侧没改：提问会退化成一行 JSON 文本，不报错。
+    const p = path.join(d, "pi-app/src/main/assets/pi-ask.js");
+    const t = fs.readFileSync(p, "utf8");
+    const next = t.replace('export const ASK_TAG = "PI_ASK_V1:"', 'export const ASK_TAG = "PI_ASK_V2:"');
+    fs.writeFileSync(p, next);
+    return next !== t;
+  },
+  "ASK_TAG 两边不一致");
 
 // ---- 3. 缺文件也要红 ----
 scenario("missing_updater_file",
