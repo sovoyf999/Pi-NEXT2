@@ -73,6 +73,14 @@ jobs:
           git diff --exit-code -- pi-app/src/main/assets/pi-protocol.js
           node tools/verify-protocol.test.mjs
 
+      - name: Lint gate (ESLint 四条基础规则 + tsc --checkJs)
+        # app.js 一万多行没有 lint 历史，一次开全量会刷出几千条告警。
+        # 这里只开 no-undef / no-unused-vars / eqeqeq 三条阻断规则（no-var 记
+        # warning），外加 tsc --checkJs 对浏览器侧 JS 做类型推断。
+        run: |
+          npm ci
+          node tools/verify-lint.mjs
+
       - name: Gate self-tests (门禁自测)
         # 门禁脚本自己也要有测试：一个悄悄失效的门禁比没有门禁更危险。
         run: |
@@ -84,6 +92,7 @@ jobs:
           node tools/verify-webview-ui.test.mjs
           node tools/verify-css-vars.test.mjs
           node tools/verify-protocol.test.mjs
+          node tools/verify-lint.test.mjs
 
       - name: JNI C syntax check
         run: |

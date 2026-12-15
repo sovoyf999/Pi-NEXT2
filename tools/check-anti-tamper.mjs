@@ -45,6 +45,7 @@ const GROUPS = {
       "tools/verify-webview-ui.mjs",
       "tools/verify-css-vars.mjs",
       "tools/verify-protocol.mjs",
+      "tools/verify-lint.mjs",
       "tools/check-anti-tamper.mjs",
       "tools/frozen-manifest.json",
       "tools/verify-governance.test.mjs",
@@ -53,7 +54,11 @@ const GROUPS = {
       "tools/verify-webview-ui.test.mjs",
       "tools/verify-css-vars.test.mjs",
       "tools/verify-protocol.test.mjs",
+      "tools/verify-lint.test.mjs",
       "tools/css-vars-baseline.json",
+      "eslint.config.mjs",
+      "tools/ts/tsconfig.checkjs.json",
+      "tools/ts/assets-globals.d.ts",
       "pi-app/src/main/java/dev/pidesktop/WebBridge.java",
       ".github/workflows/ci.yml",
       ".github/workflows/codeql.yml",
@@ -185,7 +190,7 @@ if (labels) {
       notes.push(`无法对比 base（${String(e.message).split("\n")[0]}），只做哈希校验`);
     }
     if (diffChecked) {
-      for (const [name, g] of Object.entries(GROUPS)) {
+      for (const g of Object.values(GROUPS)) {
         const allowed = labels.includes(g.label);
         for (const rel of g.paths) {
           if (!changed.includes(rel)) continue;

@@ -232,7 +232,7 @@ pi-app/src/main
 │  └─ Pty.java               JNI 声明
 ├─ jni/pty.c                 forkpty + execve + TIOCSWINSZ + SIGWINCH
 └─ assets/
-   ├─ index.html app.js app.css      聊天界面（约 12.0k 行 JS / 6.0k 行 CSS）
+   ├─ index.html app.js app.css      聊天界面（约 11.9k 行 JS / 6.0k 行 CSS）
    ├─ miuix-settings.js/.css          设置页
    ├─ extras.js glass-editor.js accent-wheel.js
    ├─ pi-permission.js                工具确认扩展（Pi 侧）
@@ -315,8 +315,9 @@ node tools/verify-pr-governance.mjs       # PR 生命周期（需 PR 上下文�
 node tools/verify-webview-ui.mjs          # 真跑页面：headless chromium + 假 bridge
 node tools/verify-css-vars.mjs           # CSS 计算样式快照：主题/变量重排回归
 node tools/verify-protocol.mjs           # TS 协议层 bundle：IIFE / 无 eval / 无 import-export
+node tools/verify-lint.mjs               # ESLint 四条基础规则 + tsc --checkJs
 
-# 门禁自测：证明上面八个在失效时真的会红，而不是永远打印 OK
+# 门禁自测：证明上面九个在失效时真的会红，而不是永远打印 OK
 node tools/verify-governance.test.mjs
 node tools/check-anti-tamper.test.mjs
 node tools/verify-pr-governance.test.mjs
@@ -325,6 +326,7 @@ node tools/verify-subagent-unit.test.mjs
 node tools/verify-webview-ui.test.mjs
 node tools/verify-css-vars.test.mjs
 node tools/verify-protocol.test.mjs
+node tools/verify-lint.test.mjs
 ```
 
 ### `tools/verify-governance.mjs` 检查的 7 组

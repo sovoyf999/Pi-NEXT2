@@ -1,7 +1,15 @@
 (function () {
   'use strict';
 
+  /**
+   * 按 id 取元素。这里刻意标成 any：页面里同一个 id 可能是 input、canvas、
+   * button 或 div，逐个断言类型只会把代码写满噪音，而 checkJs 想抓的是
+   * 真正的逻辑错误（未定义变量、参数对不上），不是 DOM 元素的窄类型。
+   * @param {string} id
+   * @returns {any}
+   */
   var $ = function (id) { return document.getElementById(id); };
+  /** @type {any} */
   var bridge = window.AndroidBridge || null;
   try {
     window.addEventListener('error', function (e) {
@@ -555,18 +563,6 @@
     try { renderTaskStrip(true); } catch (e) {}
   }
 
-  function createSlot() {
-    var visible = Math.min(slotCount, parallelLimit);
-    if (parallelLimit <= 1) { toast('先在设置里把并行会话数调到 2 以上'); return; }
-    if (visible >= parallelLimit) { toast('并行会话已满（' + parallelLimit + ' 个）'); return; }
-    slotCount = visible + 1;
-    invalidateHome();
-    try { localStorage.setItem(SLOT_COUNT_KEY, String(slotCount)); } catch (e) {}
-    markSlotFresh(slotCount - 1);
-    switchSlot(slotCount - 1);
-    renderSlotChips();
-  }
-
   function applyParallelLimit(n) {
     n = parseInt(n, 10) || 1;
     if (n < 1) n = 1;
@@ -938,14 +934,6 @@
     }
   }
 
-  function nearBottom() {
-    // Keep this small: a large threshold makes streaming output yank the chat
-    // back down while the user is trying to read the last screen, which reads
-    // as the view "bobbing". The composer overlay is handled by padding, not
-    // by an aggressive follow window.
-    return chatScroll.scrollHeight - chatScroll.scrollTop - chatScroll.clientHeight < 80;
-  }
-
   var scrollRafId = 0;
   var scrollHeightSeen = 0;
   // Once the reader scrolls away from the bottom, streaming must stop
@@ -1031,13 +1019,6 @@
   function followScrollEl(el) {
     if (!el || el._follow === false) return;
     el.scrollTop = el.scrollHeight;
-  }
-  function anyInnerAway() {
-    var els = document.querySelectorAll('.think-body');
-    for (var i = 0; i < els.length; i++) {
-      if (els[i]._follow === false && els[i].scrollHeight - els[i].scrollTop - els[i].clientHeight > 24) return true;
-    }
-    return false;
   }
   function updateJumpButton() {
     var b = $('jumpBottom');
@@ -1474,6 +1455,7 @@
     var body = bodyEl || (S.current && S.current.body);
     if (!body) return;
     var strip = mediaStrip(body);
+    /** @type {any} */
     var existingBtn = null;
     Array.prototype.forEach.call(strip.children, function (c) {
       if (c.getAttribute('data-path') === path) existingBtn = c;
@@ -1639,7 +1621,6 @@
   }
 
   // ---------------- rendering: messages ----------------
-  var noticeNoiseSeen = Object.create(null);
   function noticeNoise(text) {
     var t = String(text || '');
     // Matches with surrounding prefixes too, not only at string start.
@@ -2203,6 +2184,7 @@
           if (isBackgroundTool(name, args)) {
             var bl = tsl.backgroundTasks;
             if (!bl) bl = tsl.backgroundTasks = [];
+            /** @type {any} */
             var bHit = null;
             bl.forEach(function (x) { if (x.id === id) bHit = x; });
             if (!bHit) {
@@ -2340,18 +2322,6 @@
       card.outTimer = 0;
       flushToolOutput(card);
     }, 120);
-  }
-
-  function openToolResult(id) {
-    var card = S.toolCards[id];
-    if (!card) return;
-    var g = card.el.closest('.tool-group');
-    if (g) {
-      g.classList.add('open');
-      var h = g.querySelector('.tg-head');
-      if (h) h.setAttribute('aria-expanded', 'true');
-    }
-    card.el.open = true;
   }
 
   function isJsonBlob(text) {
@@ -2535,7 +2505,7 @@
         shown++;
       } else if (m.role === 'bashExecution') {
         closeTurn();
-        var card = updateToolCard('bash-' + (m.timestamp || shown), 'bash', { command: m.command }, m.output, m.exitCode !== 0, m.exitCode === 0 ? '完成' : ('退出 ' + m.exitCode));
+        updateToolCard('bash-' + (m.timestamp || shown), 'bash', { command: m.command }, m.output, m.exitCode !== 0, m.exitCode === 0 ? '完成' : ('退出 ' + m.exitCode));
         shown++;
       } else if (m.role === 'compactionSummary') {
         closeTurn();
@@ -2588,8 +2558,25 @@
   function refreshThinkSummary(view) {
     if (!view || !view.thinkCard) return;
     var s = view.thinkCard.querySelector('summary');
-    if (s) s.innerHTML = (view.thinkRoundActive ? '<span class="think-spin"></span>' : '') +
-      ((view.thinkRounds || 0) > 1 ? ('思考 · ' + view.thinkRounds + ' 轮') : '思考');
+    if (!s) return;
+    // 折叠标题只说「思考」的话，用户看不出它在干什么。思考进行中时补上当前阶段：
+    // 正在调用的工具名，或「正在回答」。轮数仍保留在末尾。
+    var label = '思考';
+    if (view.thinkRoundActive) {
+      var act = String(view.thinkActivity || '').trim();
+      label = act ? ('正在' + act) : '正在思考';
+    } else if ((view.thinkRounds || 0) > 1) {
+      label = '思考 · ' + view.thinkRounds + ' 轮';
+    }
+    s.innerHTML = (view.thinkRoundActive ? '<span class="think-spin"></span>' : '') + esc(label);
+  }
+  /** 让折叠标题跟上当前动作（工具名 / 生成回答）。调用点见 toolcall 与文本增量。 */
+  function setThinkActivity(view, activity) {
+    if (!view) return;
+    var next = String(activity || '').trim();
+    if (view.thinkActivity === next) return;
+    view.thinkActivity = next;
+    if (view.thinkRoundActive) refreshThinkSummary(view);
   }
   function ensureThinkCard(view) {
     if (view.thinkCard && view.thinkCard.isConnected) return view.thinkCard;
@@ -2831,6 +2818,7 @@
       endThinkSpinner(view);
     } else if (up.type === 'toolcall_start') {
       endThinkSpinner(view);
+      setThinkActivity(view, '');
       // Pi's toolcall_start carries only contentIndex/partial; the id and name
       // live in partial.content[contentIndex]. Creating a card with undefined
       // left a duplicate "运行中" card that never settled.
@@ -2955,9 +2943,6 @@
   }
 
   // ---------------- events ----------------
-  function rpcRaw(obj) {
-    rpcSendTo(renderSlot, obj);
-  }
   function closeExtUi() {
     hideSheetLayer($('extuiSheet'), $('extuiScrim'));
   }
@@ -3187,7 +3172,7 @@
             try { renderQueuedPrompts(); } catch (e) {}
             // The bubble appearing at the bottom is the feedback; a "已发送"
             // tag here would be wiped by the agent_start that follows anyway.
-            var qb = addUser(item.text || '请看这些图片', item.images || []);
+            addUser(item.text || '请看这些图片', item.images || []);
             setSendStop(true, slot);
             if (slot === activeSlot) {
               setStatus('busy', '正在执行排队消息');
@@ -3532,7 +3517,6 @@
     if (!isVisibleSlot()) return;
     if (S.model && S.model.id) setModel(S.model);
     else if (S.models.length) {
-      var m = S.models[0];
       // 不自动切换；只显示 chip
       modelBtn.textContent = '选择模型';
       modelName.textContent = '';
@@ -3657,9 +3641,6 @@
   }
 
   // ---------------- model sheet / drawer ----------------
-  function defaultModelId() {
-    try { return localStorage.getItem('pi.defaultModel') || ''; } catch (e) { return ''; }
-  }
   function isDefaultModel(m) {
     if (!m || !m.id) return false;
     try {
@@ -3711,7 +3692,6 @@
     renderModelList();
   }
   var modelQuery = '';
-  var modelCollapsed = Object.create(null);
 
   function modelMatches(m, q) {
     if (!q) return true;
@@ -4536,6 +4516,7 @@
 
   function setDock(name, animate) {
     var items = document.querySelectorAll('#dock .dock-item');
+    /** @type {any} */
     var target = null;
     var prevOn = document.querySelector('#dock .dock-item.on');
     var prevName = prevOn ? prevOn.getAttribute('data-dock') : '';
@@ -4638,6 +4619,7 @@
       lastDockDragEnd = Date.now();
       var items = document.querySelectorAll('#dock .dock-item');
       var lensCenter = (parseFloat(blob.getAttribute('data-x')) || 0) + blob.offsetWidth / 2;
+      /** @type {any} */
       var best = null, bestDist = Infinity;
       Array.prototype.forEach.call(items, function (b) {
         var dist = Math.abs(b.offsetLeft + b.offsetWidth / 2 - lensCenter);
@@ -4700,18 +4682,6 @@
       if (bg && bridge && bridge.pageBg) bridge.pageBg(bg);
     } catch (e) {}
   }
-  function composerCovered() {
-    try {
-      if (nativeModalOpen()) return true;
-      var st = $('miuixSettingsRoot');
-      if (st && !st.classList.contains('hidden')) return true;
-      var pages = document.querySelectorAll('.page');
-      for (var i = 0; i < pages.length; i++) {
-        if (!pages[i].classList.contains('hidden')) return true;
-      }
-    } catch (e) {}
-    return false;
-  }
   var composerRectRaf = 0;
   // The HTML composer paints its own live glass; the native layer is retired.
   // Reporting the rect on every keystroke only forced Compose recompositions.
@@ -4732,23 +4702,6 @@
     if (composerRectRaf) return;
     composerRectRaf = requestAnimationFrame(reportComposerRect);
   }
-  function watchComposerRect() {
-    try {
-      window.addEventListener('resize', scheduleComposerRect);
-      window.addEventListener('orientationchange', function () { setTimeout(scheduleComposerRect, 240); });
-      if (window.visualViewport) {
-        window.visualViewport.addEventListener('resize', scheduleComposerRect);
-      }
-      if (window.ResizeObserver) {
-        var ro = new ResizeObserver(scheduleComposerRect);
-        var c = $('composer');
-        if (c) ro.observe(c);
-      }
-      var inp = $('input');
-      if (inp) inp.addEventListener('input', scheduleComposerRect);
-    } catch (e) {}
-  }
-
   function watchSystemTheme() {
     try {
       var mq = window.matchMedia('(prefers-color-scheme: dark)');
@@ -4913,9 +4866,6 @@
       out.push(rf0 * ((y * bw + gt) / rf1));
     }
     return out;
-  }
-  function lgMakeCanvas(w, h) {
-    var c = document.createElement('canvas'); c.width = w; c.height = h; return c;
   }
   function lgMaps(w, h, radius, bezel, thickness, ri, angle, rim, profile) {
     w = Math.max(1, Math.round(w)); h = Math.max(1, Math.round(h));
@@ -5520,7 +5470,6 @@
   // AlarmManager owns the actual scheduling; the UI only refreshes on resume
   // (a permanent interval kept the WebView awake for no benefit).
 
-  var SEARCH_MAX_ROWS = 60;
   var SEARCH_RECENT_KEY = 'pi.searchRecent';
   var searchTimer = null;
   var searchSessionsCache = [];
@@ -5714,10 +5663,9 @@
       renderSearchNoResults(box, q);
       return;
     }
-    var used = 0;
-    used += appendSearchGroup(box, '会话', sessionItems, Math.min(12, SEARCH_MAX_ROWS - used));
-    used += appendSearchGroup(box, '消息', messageItems, Math.min(30, SEARCH_MAX_ROWS - used));
-    used += appendSearchGroup(box, '文件', fileItems, Math.min(18, SEARCH_MAX_ROWS - used));
+    appendSearchGroup(box, '会话', sessionItems, 12);
+    appendSearchGroup(box, '消息', messageItems, 30);
+    appendSearchGroup(box, '文件', fileItems, 18);
   }
   function openLibrary() {
     closeDrawer();
@@ -6004,8 +5952,8 @@
       return;
     }
     // 命令没有回调时别让界面永远转圈
-    clearTimeout(refreshMcpList._t);
-    refreshMcpList._t = setTimeout(function () {
+    clearTimeout(/** @type {any} */ (refreshMcpList)._t);
+    /** @type {any} */ (refreshMcpList)._t = setTimeout(function () {
       if (!mcpState.loading) return;
       mcpState.loading = false;
       mcpState.at = Date.now();
@@ -6014,7 +5962,7 @@
     }, 110000);
   }
   window.piMcpList = function (payload) {
-    clearTimeout(refreshMcpList._t);
+    clearTimeout(/** @type {any} */ (refreshMcpList)._t);
     var d = {};
     try { d = JSON.parse(payload || '{}'); } catch (e) { d = {}; }
     mcpState.loading = false;
@@ -6186,12 +6134,6 @@
   function closeMcp() {
     hideSheetLayer($('mcpSheet'), $('mcpScrim'));
   }
-  function closeMcpAll() {
-    closeMcp();
-    closeMcpEditor();
-    hideSheetLayer($('mcpLogSheet'), $('mcpLogScrim'));
-  }
-
   // ---- OAuth 登录 ----
   var mcpLoginState = { name: '', url: '', done: false };
 
@@ -6714,12 +6656,12 @@
       var wrap = document.createElement('div');
       wrap.className = 'usage-bar-row';
       var head = document.createElement('div'); head.className = 'usage-bar-head';
-      var name = document.createElement('span'); name.textContent = row[0];
-      var num = document.createElement('span'); num.textContent = fmtK(row[1]);
+      var name = document.createElement('span'); name.textContent = String(row[0]);
+      var num = document.createElement('span'); num.textContent = String(fmtK(Number(row[1]) || 0));
       head.appendChild(name); head.appendChild(num);
       var track = document.createElement('div'); track.className = 'usage-bar-track';
       var fill = document.createElement('i'); fill.className = 'usage-bar-fill ' + row[2];
-      var pct = total > 0 ? Math.max(2, row[1] / total * 100) / 100 : 0;
+      var pct = total > 0 ? Math.max(2, Number(row[1]) / total * 100) / 100 : 0;
       fill.style.transform = 'scaleX(' + pct + ')';
       track.appendChild(fill);
       wrap.appendChild(head); wrap.appendChild(track);
@@ -7672,8 +7614,9 @@ var slashCache = { at: 0, prompts: [], skills: [] };
       'schedSheet', 'lineageSheet', 'extSheet', 'diagSheet', 'filesPage', 'termPage', 'drawer',
       'librarySheet', 'artifactSheet', 'accentWheelSheet', 'outlineSheet', 'noticeSheet', 'storageSheet', 'helpSheet',
       'taskSheet', 'updateSheet',
-      'skillSheet', 'skillEditSheet', 'mcpSheet', 'mcpEditSheet', 'mcpLogSheet',
-      'bookmarkSheet', 'projectSheet'];
+      'skillSheet', 'skillEditSheet', 'mcpSheet', 'mcpEditSheet', 'mcpLogSheet'];
+    // 收藏页与项目页是 dock 的 tab 页，不是临时浮层：它们的 id 刻意不在这里，
+    // 否则点进去 dock 会被 hide，回不到别的 tab。showSheetLayer 里也做了同样的放行。
     for (var i = 0; i < ids.length; i++) {
       var el = $(ids[i]);
       if (el && !el.classList.contains('hidden')) return true;
@@ -7719,7 +7662,6 @@ var slashCache = { at: 0, prompts: [], skills: [] };
     }
     return m;
   }
-  function keyboardOpen() { return keyboardMetrics().kbd; }
   var dockSig = '';
   function syncNativeDock() {
     var metrics = syncComposerPosition();
@@ -8007,7 +7949,7 @@ var slashCache = { at: 0, prompts: [], skills: [] };
           var b = document.createElement('button');
           b.type = 'button';
           b.className = 'mi-pill' + (curCap === pair[0] ? ' on' : '');
-          b.textContent = pair[1];
+          b.textContent = String(pair[1]);
           b.addEventListener('click', function () {
             try { localStorage.setItem('pi.budget', String(pair[0])); } catch (e) {}
             refreshOldSettings();
@@ -8238,7 +8180,6 @@ var slashCache = { at: 0, prompts: [], skills: [] };
     b.classList.toggle('hidden', !n);
   }
   var TASK_COLLAPSE_KEY = 'pi.tasks.collapsed.v1';
-  var ctxDragging = false;
   var taskTickTimer = null;
   var taskStripSig = '';
 
@@ -8301,6 +8242,7 @@ var slashCache = { at: 0, prompts: [], skills: [] };
     if (!it) return;
     if (it.kind === 'sub') {
       var sl = slots[it.slot];
+      /** @type {any} */
       var t = null;
       (sl.subagentTasks || []).forEach(function (x) { if (x.index === it.index) t = x; });
       var sent = false;
@@ -9287,7 +9229,8 @@ var slashCache = { at: 0, prompts: [], skills: [] };
     var video = isVideoPath(path);
     var el = document.createElement(video ? 'video' : 'audio');
     el.controls = true;
-    el.playsInline = true;
+    // playsInline 只在 video 上有；audio 没有这个属性，写上去也不会报错但类型上不成立。
+    if (video) el.playsInline = true;
     el.preload = 'metadata';
     el.className = video ? 'preview-video' : 'preview-audio';
     el.src = url;
@@ -10621,7 +10564,6 @@ var slashCache = { at: 0, prompts: [], skills: [] };
     var out = { images: [], notes: [] };
     (imgs || []).forEach(function (a) {
       var kind = attachKind(a);
-      var label = attachLabel(a);
       if (kind === 'image') {
         if (a.data) {
           out.images.push({ type: 'image', data: a.data, mimeType: a.mimeType || 'image/jpeg' });
@@ -10841,9 +10783,20 @@ var slashCache = { at: 0, prompts: [], skills: [] };
         setSendStop(false);
       }
     }, 10000);
-    setTimeout(function () {
-      if (promptSlot === activeSlot && S.streaming && (S.turnEpoch || 0) === turnEpoch) setStatus('busy', '等待模型响应…');
-    }, 1200);
+    // 等待模型响应时把已等待时长写进状态行：只说「等待模型响应…」的话，
+    // 用户分不清是卡住了还是模型在慢速思考，只能盯着省略号猜。
+    var waitT0 = Date.now();
+    var waitTick = setInterval(function () {
+      if (promptSlot !== activeSlot || (S.turnEpoch || 0) !== turnEpoch || !S.streaming) {
+        clearInterval(waitTick);
+        return;
+      }
+      var secs = Math.round((Date.now() - waitT0) / 1000);
+      if (secs < 2) return;
+      setStatus('busy', secs >= 10
+        ? ('等待模型响应 · 已 ' + secs + ' 秒，可以点停止')
+        : ('等待模型响应 · ' + secs + ' 秒'));
+    }, 1000);
     setTimeout(function () { scrollBottom(true); }, 90);
     clearDraft();
     S.images = [];

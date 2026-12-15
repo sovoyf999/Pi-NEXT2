@@ -144,7 +144,6 @@
   var CTX_MAX = 100;
   var CTX_STEP = 5;
 
-  var ctxFired = false;   // one compaction per crossing
   var ctxLastPct = null;  // latest usage reported by app.js renderStats
 
   function clampContextThreshold(v) {
@@ -171,19 +170,6 @@
   // Fire the Pi RPC `compact` command at most once per crossing. If the RPC
   // bridge is not there yet (app.js still loading / older build), stay armed
   // and retry on the next stats update.
-  function fireContextCompaction() {
-    if (ctxFired) return;
-    // If the app ever exposes its streaming flag, never compact mid-turn.
-    try { if (window.S && window.S.streaming) return; } catch (e) {}
-    if (typeof window.piSendCmd !== 'function') return;
-    ctxFired = true;
-    try {
-      window.piSendCmd('compact', {}, function (/* result */) {});
-    } catch (e) {
-      ctxFired = false;
-    }
-  }
-
   function renderContextThresholdUI() {
     var input = document.getElementById('ctxThreshold');
     var label = document.getElementById('ctxThresholdLabel');
@@ -241,7 +227,7 @@
   };
 
   window.piSetContext = function (pct, previewOnly) {
-    var n = parseFloat(pct);
+    var n = parseFloat(String(pct));
     if (!isFinite(n)) n = 0;
     n = Math.max(0, Math.min(100, n));
     ctxLastPct = n;

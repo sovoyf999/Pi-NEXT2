@@ -1,0 +1,186 @@
+// ESLint 配置：只开四条基础规则。
+//
+// 为什么只有四条：app.js 有一万多行、零 lint 历史，一次开全量 recommended 会刷出
+// 几千条告警，团队只会选择无视。这四条是「几乎一定是 bug」的：
+//   no-undef        —— 用了没定义的变量（copyText 那次就是这样炸的）
+//   no-unused-vars  —— 声明了没人用（重构残留、拼错名字）
+//   eqeqeq          —— == 的隐式转换（'0' == false 之类）
+//   no-var          —— 用 let/const（避免 var 提升带来的作用域 bug）
+// 其余规则等基线稳定后再逐步加。
+import js from "@eslint/js";
+
+const browserGlobals = {
+  window: "readonly",
+  document: "readonly",
+  console: "readonly",
+  setTimeout: "readonly",
+  clearTimeout: "readonly",
+  setInterval: "readonly",
+  clearInterval: "readonly",
+  requestAnimationFrame: "readonly",
+  cancelAnimationFrame: "readonly",
+  localStorage: "readonly",
+  sessionStorage: "readonly",
+  navigator: "readonly",
+  location: "readonly",
+  fetch: "readonly",
+  atob: "readonly",
+  btoa: "readonly",
+  TextDecoder: "readonly",
+  TextEncoder: "readonly",
+  Uint8Array: "readonly",
+  ArrayBuffer: "readonly",
+  Blob: "readonly",
+  URL: "readonly",
+  URLSearchParams: "readonly",
+  Image: "readonly",
+  Audio: "readonly",
+  File: "readonly",
+  FileReader: "readonly",
+  FormData: "readonly",
+  MutationObserver: "readonly",
+  IntersectionObserver: "readonly",
+  ResizeObserver: "readonly",
+  DOMParser: "readonly",
+  XMLSerializer: "readonly",
+  CustomEvent: "readonly",
+  Event: "readonly",
+  KeyboardEvent: "readonly",
+  PointerEvent: "readonly",
+  DOMPurify: "readonly",
+  marked: "readonly",
+  Terminal: "readonly",
+  FitAddon: "readonly",
+  AndroidBridge: "readonly",
+  crypto: "readonly",
+  performance: "readonly",
+  getComputedStyle: "readonly",
+  matchMedia: "readonly",
+  structuredClone: "readonly",
+  queueMicrotask: "readonly",
+  CSS: "readonly",
+  alert: "readonly",
+  confirm: "readonly",
+  prompt: "readonly",
+  devicePixelRatio: "readonly",
+  innerWidth: "readonly",
+  innerHeight: "readonly",
+  scrollY: "readonly",
+  // window.pi* 由 Java 侧或其它模块挂载，运行时一定存在。
+  ...Object.fromEntries(
+    [
+      "piAuthLine", "piAuthState", "piBack", "piBoot", "piCheckUpdate", "piCloseAccentWheel",
+      "piCloseGlassEditor", "piCurve", "piDockMetrics", "piFit", "piFocus", "piImage",
+      "piImeInset", "piMcpList", "piMcpLoginDone", "piMcpLoginLine", "piNativeTab", "piOnResume",
+      "piOpenAbout", "piOpenGlassEditor", "piOpenLogin", "piOpenUpdate", "piOpenWelcome",
+      "piParallelInstalled", "piPerf", "piPickedFiles", "piProtocol", "piRenderUpdateInfo",
+      "piRpc", "piRpcLog", "piRpcState", "piSendCmd", "piSetContext", "piSetContextThreshold",
+      "piSetDock", "piSetParallelSlots", "piSetPermissionLevel", "piSettingsBridge",
+      "piSlotBoot", "piSlotLog", "piSlotRpc", "piSlotRpcMany", "piSlotState",
+      "piStartUpdateDownload", "piState", "piSyncAccessChip", "piSystemThemeChanged",
+      "piTakeShare", "piTtsDone", "piUpdateDownload", "piUpdateResult", "piVoice",
+      "piVoiceError", "piWrite", "piWriteMany", "miuixSettings",
+    ].map((n) => [n, "readonly"]),
+  ),
+};
+
+export default [
+  {
+    ignores: [
+      "node_modules/**",
+      "pi-app/src/main/assets/pi-protocol.js",   // esbuild 产物
+      "pi-app/src/main/assets/miuix-settings.js", // Vue 打包产物
+      "pi-app/src/main/assets/vendor/**",
+      // 第三方库（vendored），不归我们维护
+      "pi-app/src/main/assets/xterm.js",
+      "pi-app/src/main/assets/marked.js",
+      "pi-app/src/main/assets/purify.js",
+      "pi-app/src/main/assets/addon-fit.js",
+      // Pi 的 Node 扩展，跑在 Node 里不是浏览器里
+      "pi-app/src/main/assets/pi-memory.js",
+      "pi-app/src/main/assets/pi-subagent.js",
+      "pi-app/src/main/assets/pi-permission.js",
+    ],
+  },
+  js.configs.recommended,
+  {
+    files: ["pi-app/src/main/assets/*.js", "tools/*.mjs"],
+    languageOptions: {
+      ecmaVersion: 2022,
+      sourceType: "script",
+      globals: browserGlobals,
+    },
+    rules: {
+      // 只保留这四条，其余 recommended 关掉——基线稳定后再逐步放开。
+      "no-undef": "error",
+      "no-unused-vars": ["error", { args: "none", caughtErrors: "none" }],
+      eqeqeq: ["error", "smart"],
+      // no-var 记成 warn：整个文件是 var 风格，一次性改成 let/const 风险太高，
+      // 先让它可见，逐模块迁移时再收紧到 error。
+      "no-var": "warn",
+      "no-useless-assignment": "off",
+      // recommended 里其余全部关闭
+      "no-empty": "off",
+      "no-cond-assign": "off",
+      "no-constant-condition": "off",
+      "no-fallthrough": "off",
+      "no-redeclare": "off",
+      "no-useless-escape": "off",
+      "no-control-regex": "off",
+      "no-prototype-builtins": "off",
+      "no-self-assign": "off",
+      "no-unreachable": "off",
+      "no-unsafe-finally": "off",
+      "no-unsafe-negation": "off",
+      "use-isnan": "off",
+      "valid-typeof": "off",
+      "no-async-promise-executor": "off",
+      "no-case-declarations": "off",
+      "no-extra-boolean-cast": "off",
+      "no-extra-semi": "off",
+      "no-global-assign": "off",
+      "no-inner-declarations": "off",
+      "no-misleading-character-class": "off",
+      "no-octal": "off",
+      "no-regex-spaces": "off",
+      "no-setter-return": "off",
+      "no-sparse-arrays": "off",
+      "no-this-before-super": "off",
+      "no-unexpected-multiline": "off",
+      "no-useless-catch": "off",
+      "require-yield": "off",
+      "no-debugger": "off",
+      "no-dupe-else-if": "off",
+      "no-duplicate-case": "off",
+      "no-empty-pattern": "off",
+      "no-ex-assign": "off",
+      "no-func-assign": "off",
+      "no-import-assign": "off",
+      "no-loss-of-precision": "off",
+      "no-new-native-nonconstructor": "off",
+      "no-obj-calls": "off",
+      "no-promise-executor-return": "off",
+      "no-unsafe-optional-chaining": "off",
+      "no-useless-backreference": "off",
+      "constructor-super": "off",
+      "getter-return": "off",
+    },
+  },
+  {
+    // tools/ 下是 Node 脚本，需要 Node 全局。
+    files: ["tools/*.mjs"],
+    languageOptions: {
+      sourceType: "module",
+      globals: {
+        process: "readonly",
+        console: "readonly",
+        Buffer: "readonly",
+        __dirname: "readonly",
+        __filename: "readonly",
+        setTimeout: "readonly",
+        clearTimeout: "readonly",
+        URL: "readonly",
+      },
+    },
+  },
+];

@@ -270,7 +270,7 @@ pi-app/src/main
 │  └─ Pty.java               JNI declarations
 ├─ jni/pty.c                 forkpty + execve + TIOCSWINSZ + SIGWINCH
 └─ assets/
-   ├─ index.html app.js app.css      chat UI (~12.0k lines JS / 6.0k lines CSS)
+   ├─ index.html app.js app.css      chat UI (~11.9k lines JS / 6.0k lines CSS)
    ├─ miuix-settings.js/.css         settings page
    ├─ extras.js glass-editor.js accent-wheel.js
    ├─ pi-permission.js               tool-confirmation extension (Pi side)
@@ -357,6 +357,7 @@ node tools/verify-pr-governance.mjs       # PR lifecycle (remote parts skipped w
 node tools/verify-webview-ui.mjs          # actually runs the page: headless chromium + fake bridge
 node tools/verify-css-vars.mjs           # CSS computed-style snapshot against theme/layout drift
 node tools/verify-protocol.mjs           # TS protocol bundle: IIFE / no eval / no import-export
+node tools/verify-lint.mjs               # ESLint four base rules + tsc --checkJs
 
 # Gate self-tests: prove the eight above actually fail when they should
 node tools/verify-governance.test.mjs
@@ -367,6 +368,7 @@ node tools/verify-subagent-unit.test.mjs
 node tools/verify-webview-ui.test.mjs
 node tools/verify-css-vars.test.mjs
 node tools/verify-protocol.test.mjs
+node tools/verify-lint.test.mjs
 ```
 
 ### What `tools/verify-governance.mjs` checks (7 groups)

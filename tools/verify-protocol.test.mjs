@@ -8,7 +8,6 @@ import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const root = path.resolve(here, "..");
 
 // 把测试文件和 TS 源一起打成 CJS，再用 node 跑。
 const testEntry = path.join(os.tmpdir(), `pi-protocol-test-${process.pid}.mjs`);
