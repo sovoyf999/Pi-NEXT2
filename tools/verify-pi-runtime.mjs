@@ -101,6 +101,43 @@ need(/pi-coding-agent\.prev/.test(updater), `${UPDATER}: 回退依赖 pi-coding-
 need(/VERSION_RE/.test(updater) && /matches\(version\)/.test(updater),
   `${UPDATER}: 版本号必须先用白名单正则校验（会被拼进 npm 参数）`);
 
+// 7. ask_user 的富卡片：扩展侧写前缀、页面侧认前缀，两边必须逐字一致。
+//    任何一边改了常量而另一边没改，表现就是「提问变成一行 JSON 文本」——
+//    不报错、不崩溃，只是很难看。所以这里把两个字面量钉在一起。
+const ASK = "pi-app/src/main/assets/pi-ask.js";
+const ask = read(ASK);
+need(ask !== "", `缺少 ${ASK}`);
+const tagInExt = (ask.match(/export const ASK_TAG = "([^"]+)"/) || [])[1] || "";
+const tagInApp = (app.match(/var ASK_TAG = '([^']+)'/) || [])[1] || "";
+need(tagInExt !== "", `${ASK}: 缺少 ASK_TAG 常量（前端靠它识别富卡片）`);
+need(tagInApp !== "", `${APP}: 缺少 ASK_TAG 常量`);
+need(tagInExt === tagInApp,
+  `ASK_TAG 两边不一致：${ASK} 是 "${tagInExt}"，${APP} 是 "${tagInApp}"（提问会退化成一行 JSON）`);
+
+// 卡片必须由 handleExtensionUi 的 input 分支挂进对话流，而不是走底部弹窗。
+need(/parseAskTitle\(/.test(app), `${APP}: 缺少 parseAskTitle()，无法识别富卡片`);
+need(/renderAskCard\(/.test(app), `${APP}: 缺少 renderAskCard()`);
+need(/chat\.appendChild\(cardEl\)/.test(app),
+  `${APP}: 提问卡片必须 appendChild 到 #chat（对话流里），不是弹层`);
+need(/askCards\[ev\.id\] = card/.test(app), `${APP}: 卡片没有登记，回收时找不到`);
+
+// 提交/跳过/多选/自由输入：任何一条断了都是「点了没反应」。
+for (const [needle, why] of [
+  ["ask-submit", "缺少提交按钮"],
+  ["ask-skip", "缺少「不回答」按钮"],
+  ["askCardSubmit", "缺少提交处理"],
+  ["askCardCancel", "缺少跳过处理"],
+  ["syncAskCard", "缺少选中状态同步"],
+  ["ask-free", "缺少自由输入框"],
+]) {
+  need(app.includes(needle) || read("pi-app/src/main/assets/app.css").includes(needle),
+    `${APP}: ${why}（${needle}）`);
+}
+// 提交必须真的把答案发回 Pi，否则卡片会永远停在「等待中」。
+need(/type: 'extension_ui_response', id: card\.id, value: JSON\.stringify\(\{ answers: answers \}\)/.test(app),
+  `${APP}: 提交时没有把 answers 回填给 Pi（卡片会永远停着）`);
+need(/cancelled: true/.test(app), `${APP}: 跳过时没有回 cancelled`);
+
 if (problems.length) {
   console.error("PI RUNTIME UPDATE: FAIL");
   for (const p of problems) console.error("  x " + p);
