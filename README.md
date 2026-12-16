@@ -319,8 +319,9 @@ node tools/verify-webview-ui.mjs          # 真跑页面：headless chromium + �
 node tools/verify-css-vars.mjs           # CSS 计算样式快照：主题/变量重排回归
 node tools/verify-protocol.mjs           # TS 协议层 bundle：IIFE / 无 eval / 无 import-export
 node tools/verify-lint.mjs               # ESLint 四条基础规则 + tsc --checkJs
+node tools/verify-ui-style.mjs           # Miuix / Material 两套风格 × 浅色深色 实测
 
-# 门禁自测：证明上面十一个在失效时真的会红，而不是永远打印 OK
+# 门禁自测：证明上面十二个在失效时真的会红，而不是永远打印 OK
 node tools/verify-governance.test.mjs
 node tools/check-anti-tamper.test.mjs
 node tools/verify-pr-governance.test.mjs
@@ -333,6 +334,7 @@ node tools/verify-webview-ui.test.mjs
 node tools/verify-css-vars.test.mjs
 node tools/verify-protocol.test.mjs
 node tools/verify-lint.test.mjs
+node tools/verify-ui-style.test.mjs
 ```
 
 ### `tools/verify-governance.mjs` 检查的 7 组

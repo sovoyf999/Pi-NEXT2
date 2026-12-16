@@ -361,8 +361,9 @@ node tools/verify-webview-ui.mjs          # actually runs the page: headless chr
 node tools/verify-css-vars.mjs           # CSS computed-style snapshot against theme/layout drift
 node tools/verify-protocol.mjs           # TS protocol bundle: IIFE / no eval / no import-export
 node tools/verify-lint.mjs               # ESLint four base rules + tsc --checkJs
+node tools/verify-ui-style.mjs           # Miuix / Material styles x light/dark, measured
 
-# Gate self-tests: prove the eleven above actually fail when they should
+# Gate self-tests: prove the twelve above actually fail when they should
 node tools/verify-governance.test.mjs
 node tools/check-anti-tamper.test.mjs
 node tools/verify-pr-governance.test.mjs
@@ -375,6 +376,7 @@ node tools/verify-webview-ui.test.mjs
 node tools/verify-css-vars.test.mjs
 node tools/verify-protocol.test.mjs
 node tools/verify-lint.test.mjs
+node tools/verify-ui-style.test.mjs
 ```
 
 ### What `tools/verify-governance.mjs` checks (7 groups)

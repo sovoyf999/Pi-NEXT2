@@ -22,6 +22,30 @@
 「页面能不能跑起来」；类型错误、未定义变量、死代码仍然没人管。这一版补上这两类，
 并修了设置页、收藏页、项目页里肉眼可见的问题。
 
+### 新增：Miuix / Material 双风格可切换
+
+按 [KernelSU Style UI Kit](https://github.com/chenaizhang/KernelSU-Style-UI-Kit)
+展示的两套设计语言，在 Pi Desktop 里实现了一套**自己的**风格切换（那个仓库是
+GPLv3，所以只读它的设计说明，不照搬源码，避免许可证传染）：
+
+- **Miuix**（HyperOS 风）：大圆角（22px）、柔和中性面、发丝级描边、分组卡片、
+  克制的 180ms 动效。
+- **Material**（M3 Expressive 风）：中等圆角（16px）、胶囊控件、色调面层级、
+  明确的阴影、240ms 带回弹的动效。
+
+两套风格共用一套语义 token（圆角 / 表面 / 描边 / 阴影 / 动效），组件样式只读
+token；全部放在独立的 `ui-style.css`，最后加载并且选择器带 `body.ui-*` 前缀 ——
+app.css 有 767 个 `!important`，不同层级反复覆盖，第一版就是没压住 `.lg-glass`
+的 `background` 简写，深色下顶栏一直白条。
+
+切换入口在「设置 → 外观 → 界面风格」，选择写进 `pi.uiStyle`，启动脚本在首帧前
+恢复；同时通知原生侧（`setUiStyle`），让底栏也跟着变。设置页的 Vue 版本里也
+注入了同样的开关。
+
+新门禁 `verify-ui-style`：headless chromium 在「两套风格 × 浅色/深色」四组下读
+十几个组件的计算样式，断言两套风格必须真的不一样、深色不能是白底。自测 16 项。
+开发时它抓出过一个典型假绿：`color-mix()` 写进 `background-color` 会算成纯白。
+
 ### 修复：提问卡片选项一多就滑不动
 
 截图里六七个选项时，卡片上下两头都被裁掉，手指怎么滑都没反应。用 headless
