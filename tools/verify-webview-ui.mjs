@@ -135,16 +135,19 @@ function probeSource(names) {
     var line = document.getElementById('statusLine');
     var txt = document.getElementById('statusText');
     if (line && txt) {
-      // 塞一句足够长的真实文案，再看它有没有把行撑成两行。
-      // 长度按状态行的实际可用宽度算：写死 24 个字在 800px 窗口里根本撑不满，
-      // 负例就永远不会红（自测里已经踩过这个坑）。
+      // 判据一：计算样式。与字体无关，CI runner 上没有中文字体也照样成立。
+      var cs = window.getComputedStyle(txt);
+      r.statusWhiteSpace = cs.whiteSpace;
+      r.statusTextOverflow = cs.textOverflow;
+
+      // 判据二：真排版高度。塞一句远超宽度的文案再看行高。
+      // 文案用 Latin 'W' 而不是中文：runner 上没有 CJK 字体时，中文可能被渲染成
+      // 零宽字形，撑不满一行，负例就永远不会红（CI 上真的踩到了这个坑）。
       var keep = txt.textContent;
       txt.textContent = '等模型';
       var one = line.getBoundingClientRect().height;
-      var perChar = 12; // 11px 字号下中文字符约 11–12px 宽，取上限
-      var chars = Math.ceil((line.getBoundingClientRect().width || 400) / perChar) + 12;
       var longText = '';
-      while (longText.length < chars) longText += '等模型';
+      while (longText.length < 400) longText += 'W';
       txt.textContent = longText;
       var long = line.getBoundingClientRect().height;
       txt.textContent = keep;
@@ -344,8 +347,21 @@ function main() {
 
     // 布局实测：单行/双行靠真排版判定，静态正则数不出高度。
     const L = probe.layout || {};
+    if (L.statusWhiteSpace) {
+      // 判据一：计算样式。折行的写法（normal / pre-wrap / break-spaces）一律不许。
+      if (L.statusWhiteSpace !== "nowrap") {
+        problems.push(`#statusText 的 white-space 是 ${L.statusWhiteSpace}（必须 nowrap）：` +
+          "状态行折行会把输入框顶高一整行");
+      }
+      if (L.statusTextOverflow !== "ellipsis") {
+        problems.push(`#statusText 的 text-overflow 是 ${L.statusTextOverflow}（必须 ellipsis）：` +
+          "超宽时应当省略而不是硬裁");
+      }
+    } else {
+      problems.push("探针没有读到 #statusText 的计算样式");
+    }
     if (typeof L.statusLineH === "number" && typeof L.statusLineLongH === "number") {
-      // 塞 24 个字进去后行高不能变 —— 变了就是允许折行。
+      // 判据二：塞进远超宽度的文案后行高不能变 —— 变了就是允许折行。
       if (Math.abs(L.statusLineLongH - L.statusLineH) > 1) {
         problems.push(`状态行被长文案撑高了（${L.statusLineH} → ${L.statusLineLongH}px）：` +
           "状态文字必须 nowrap + ellipsis，折行会把输入框顶高一整行");
