@@ -22,6 +22,26 @@
 「页面能不能跑起来」；类型错误、未定义变量、死代码仍然没人管。这一版补上这两类，
 并修了设置页、收藏页、项目页里肉眼可见的问题。
 
+### 修复：风格切换点不了、强调色行断行、设置页压底栏、原生底栏不跟风格
+
+真机装上一版后发现四个问题：
+
+- **切换按钮被藏了**：`#uiStyleRow .mi-pill:not(.on) { display: none }`
+  把未选中的那颗也藏了，宽度 0，用户根本点不到 Material —— 「切换不了」。
+  改成两颗都可见可点（小分段控件），选中态有底色。
+- **强调色行断行**：app.css 里 `.mi-row.accent-row .mi-row-main { flex: 1 1 100% }`
+  是图标隐藏时代的写法，Miuix 把图标显示出来后它把图标挤成单独一行。
+  把 main 的基准改回「图标之后剩下的宽度」。
+- **设置页底部被底栏盖住**：我们覆盖 `.mi-scroll` 的 padding-bottom 时把
+  native-shell 原本的 128px 改成了 28px。改回 128px。
+- **原生底栏不跟风格**：真机底栏是 Compose 的 NativeDock，不是 HTML 的
+  `#dock`（`body.native-shell #dock { display:none }`）。`bridge.setUiStyle`
+  在 Java 侧不存在，调用被 try/catch 吞了。补上 WebBridge.setUiStyle →
+  NativeDock.Handle.setUiStyle：Miuix 悬浮胶囊底栏，Material 全宽导航条。
+
+`verify-ui-style` 补一条「按钮必须可见可点」断言（量真实矩形，宽高任一为 0
+就报错），并增加对应负例。自测 20 → 22 项。
+
 ### 新增：Miuix / Material 双风格可切换
 
 按 [KernelSU Style UI Kit](https://github.com/chenaizhang/KernelSU-Style-UI-Kit)
