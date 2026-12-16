@@ -358,6 +358,14 @@ object NativeDock {
             st.floating = on
             style.value = st
         }
+
+        /** 界面风格切换：Miuix 悬浮胶囊底栏，Material 全宽导航条。 */
+        fun setUiStyle(styleName: String) {
+            val st = style.value.copy()
+            st.floating = styleName != "material"
+            style.value = st
+            refreshLater(60)
+        }
     }
 
     @Composable

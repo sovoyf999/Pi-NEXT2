@@ -110,6 +110,15 @@ final class WebBridge {
     }
 
     @JavascriptInterface
+    public void setUiStyle(final String style) {
+        host.runOnUiThread(new Runnable() {
+            @Override public void run() {
+                if (host.dock != null) host.dock.setUiStyle(style == null ? "miuix" : style);
+            }
+        });
+    }
+
+    @JavascriptInterface
     public void dockFloat(final boolean on) {
         host.runOnUiThread(new Runnable() {
             @Override public void run() {

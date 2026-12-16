@@ -609,7 +609,9 @@ body.ui-miuix #settingsSheet .mi-title {
 }
 body.ui-miuix #settingsSheet .mi-sub { display: none !important; }
 body.ui-miuix #settingsSheet .mi-scroll {
-  padding: 0 18px calc(28px + var(--safe-b)) !important;
+  /* 底部要留够原生悬浮底栏的高度（app.css 里 body.native-shell .mi-scroll
+     原本是 128px，这里别覆盖小了，否则最后一行被底栏盖住）。 */
+  padding: 0 18px calc(128px + var(--safe-b)) !important;
 }
 /* 卡片：每张独立、圆角 22px、纯白/深色面 */
 body.ui-miuix #settingsSheet .mi-card {
@@ -649,13 +651,47 @@ body.ui-miuix #settingsSheet .mi-row-main small {
   font-size: 12.5px !important;
   color: var(--fg3) !important;
 }
-/* Miuix 的「界面风格」行右侧是灰色下拉箭头 + 当前值，不是两颗胶囊 */
-body.ui-miuix #settingsSheet #uiStyleRow .mi-acts { display: none !important; }
-body.ui-miuix #settingsSheet #uiStyleRow::after {
-  content: "Miuix  ⌄";
-  margin-left: auto;
-  color: var(--fg3);
-  font-size: 14px;
+/* 强调色行：app.css 里 .mi-row.accent-row .mi-row-main { flex: 1 1 100% }
+   是图标隐藏时代的写法 —— 现在图标显示出来了，main 再占 100% 会把图标挤成
+   单独一行。把 main 的基准改回「图标之后剩下的宽度」。 */
+body.ui-miuix #settingsSheet .mi-row.accent-row .mi-row-main {
+  flex: 1 1 0;
+  min-width: 0;
+}
+body.ui-miuix #settingsSheet .mi-row.accent-row .mi-acts {
+  flex: 1 1 100%;
+  margin-top: 10px;
+}
+
+/* 「界面风格」行右侧：两个风格各一颗，**都必须可见可点**。
+   上一版把未选中的那颗设成 display:none，宽度 0，用户根本点不到 ——
+   那就是「切换不了」的直接原因。现在做成小分段控件：
+   选中的有底色，未选中的是淡色描边，一眼看得出两个都能点。 */
+body.ui-miuix #settingsSheet #uiStyleRow .mi-acts {
+  display: flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+}
+body.ui-miuix #settingsSheet #uiStyleRow .mi-pill {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  min-width: 62px !important;
+  padding: 7px 12px !important;
+  border: 1px solid var(--ui-border) !important;
+  border-radius: 12px !important;
+  background: transparent !important;
+  color: var(--fg2) !important;
+  font-size: 12.5px !important;
+  transition: background var(--ui-dur) var(--ui-ease),
+              color var(--ui-dur) var(--ui-ease),
+              border-color var(--ui-dur) var(--ui-ease);
+}
+body.ui-miuix #settingsSheet #uiStyleRow .mi-pill.on {
+  background: var(--ui-accent-soft-strong) !important;
+  border-color: var(--ui-border-strong) !important;
+  color: var(--accent) !important;
+  font-weight: 600 !important;
 }
 
 /* ── Material：浅灰分组底 + 白色整块列表 + 小标题 + 回退箭头 ─── */
@@ -685,7 +721,7 @@ body.ui-material #settingsSheet .mi-title {
 }
 body.ui-material #settingsSheet .mi-sub { display: none !important; }
 body.ui-material #settingsSheet .mi-scroll {
-  padding: 0 14px calc(24px + var(--safe-b)) !important;
+  padding: 0 14px calc(128px + var(--safe-b)) !important;
 }
 /* 分组之间只有浅灰间隔，卡片本身没有圆角、没有描边、没有阴影 */
 body.ui-material #settingsSheet .mi-card {
@@ -694,9 +730,6 @@ body.ui-material #settingsSheet .mi-card {
   margin: 0 0 12px !important;
   box-shadow: none !important;
   border: 0 !important;
-}
-body.ui-material #settingsSheet .mi-card:first-of-type {
-  border-radius: 16px 16px 0 0 !important;
 }
 body.ui-material #settingsSheet .mi-sec {
   font-size: 11.5px !important;
@@ -735,14 +768,32 @@ body.ui-material #settingsSheet .mi-switch::after {
   top: 3px !important; left: 3px !important; width: 22px !important; height: 22px !important;
 }
 body.ui-material #settingsSheet .mi-switch.on::after { transform: translateX(20px) !important; }
-/* Material 的「界面风格」行右侧是紫色文字值 */
-body.ui-material #settingsSheet #uiStyleRow .mi-acts { display: none !important; }
-body.ui-material #settingsSheet #uiStyleRow::after {
-  content: "Material";
-  margin-left: auto;
-  color: var(--accent);
-  font-size: 14px;
-  font-weight: 500;
+/* Material 同样两颗都可见：选中是实心 primary 胶囊，未选中是 tonal 面。
+   这是 M3 的 segmented button 写法，天然表达「这里可以二选一」。 */
+body.ui-material #settingsSheet #uiStyleRow .mi-acts {
+  display: flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+}
+body.ui-material #settingsSheet #uiStyleRow .mi-pill {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  min-width: 66px !important;
+  padding: 8px 14px !important;
+  border: 0 !important;
+  border-radius: 999px !important;
+  background: var(--ui-surface-raised) !important;
+  color: var(--fg2) !important;
+  font-size: 12.5px !important;
+  font-weight: 500 !important;
+  transition: background var(--ui-dur) var(--ui-ease),
+              color var(--ui-dur) var(--ui-ease);
+}
+body.ui-material #settingsSheet #uiStyleRow .mi-pill.on {
+  background: var(--ui-accent-fill) !important;
+  color: var(--ui-on-accent) !important;
+  font-weight: 600 !important;
 }
 
 /* ── 底栏：按截图改成两枚胶囊 ───────────────────────────────────

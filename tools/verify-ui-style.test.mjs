@@ -179,6 +179,23 @@ try {
     ok(/底栏不是两枚胶囊/.test(r.out), "应当报出底栏按钮数量不对");
   }
 
+  // 11. 把未选中的切换按钮藏起来 —— 这正是用户报的「切换不了」。
+  //     按钮 display:none 时宽度为 0，界面看着有「当前值」，实际永远点不到。
+  {
+    const d = makeRepo(); dirs.push(d);
+    const p = path.join(d, "pi-app/src/main/assets/ui-style.css");
+    const c = fs.readFileSync(p, "utf8");
+    const next = c.replace(
+      "body.ui-miuix #settingsSheet #uiStyleRow .mi-pill.on {",
+      "body.ui-miuix #settingsSheet #uiStyleRow .mi-pill:not(.on) { display: none !important; }\n" +
+      "body.ui-miuix #settingsSheet #uiStyleRow .mi-pill.on {");
+    assert.ok(next !== c, "负例准备失败：找不到 Miuix 的 pill.on 规则");
+    fs.writeFileSync(p, next);
+    const r = run(d);
+    ok(r.code !== 0, "切换按钮被藏起来时门禁必须变红");
+    ok(/点不到/.test(r.out), "应当报出按钮点不到");
+  }
+
 } finally {
   for (const d of dirs) fs.rmSync(d, { recursive: true, force: true });
 }

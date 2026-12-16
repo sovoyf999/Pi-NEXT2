@@ -169,6 +169,29 @@ function probeSource(names) {
       settingsCard: grab('#settingsSheet .mi-card', ['border-radius','margin-bottom','box-shadow']),
       settingsIco: grab('#settingsSheet .mi-ico', ['display','width']),
       settingsRow: grab('#settingsSheet .mi-row', ['min-height']),
+      // 切换按钮必须「看得见、点得着」。上一版把未选中的那颗设成
+      // display:none，宽度 0 —— 用户根本点不到，功能等于没有。
+      // 这里量真实矩形，宽高任一为 0 都算死按钮。
+      styleButtons: (function(){
+        // 设置页默认是 hidden 的，隐藏状态下量到的矩形恒为 0。
+        // 这里临时展开再量，量完恢复，否则断言永远是假红。
+        var sheet = document.getElementById('settingsSheet');
+        var wasHidden = sheet && sheet.classList.contains('hidden');
+        if (wasHidden) sheet.classList.remove('hidden');
+        var bs = document.querySelectorAll('#uiStyleRow .mi-pill');
+        var out = [];
+        for (var i = 0; i < bs.length; i++) {
+          var r = bs[i].getBoundingClientRect();
+          out.push({
+            style: bs[i].getAttribute('data-style'),
+            w: Math.round(r.width),
+            h: Math.round(r.height),
+            display: getComputedStyle(bs[i]).display
+          });
+        }
+        if (wasHidden) sheet.classList.add('hidden');
+        return out;
+      })(),
       dockVisible: (function(){
         var out = [];
         var items = document.querySelectorAll('#dock .dock-item');
@@ -344,6 +367,26 @@ try {
         const comp = snapDark.composer && snapDark.composer["background-color"];
         if (comp && isWhite(comp)) {
           problems.push(`${label} 深色下输入框是白底（${comp}）：--ui-surface 没跟着主题走`);
+        }
+      }
+
+      // 2.2a 风格切换按钮必须可点。这是最要命的一类 bug：
+      // 界面看着有「当前值」，其实那颗按钮是 display:none 的，永远切不了。
+      {
+        const btns = ML && ML.styleButtons;
+        if (!Array.isArray(btns) || btns.length !== 2) {
+          problems.push(`「界面风格」行应有 2 颗按钮（实际 ${Array.isArray(btns) ? btns.length : "量不到"}）`);
+        } else {
+          for (const b of btns) {
+            if (b.w <= 0 || b.h <= 0) {
+              problems.push(`「界面风格」的 ${b.style} 按钮点不到（${b.w}×${b.h}，display:${b.display}）：` +
+                "未选中的那颗也必须可见可点，藏起来用户就永远切不过去");
+            }
+          }
+          const names = btns.map((b) => b.style).join(",");
+          if (names !== "miuix,material") {
+            problems.push(`「界面风格」按钮不对（${names}）：应恰好是 miuix 和 material 两颗`);
+          }
         }
       }
 
