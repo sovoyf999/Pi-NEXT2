@@ -11122,6 +11122,18 @@ var slashCache = { at: 0, prompts: [], skills: [] };
       // 24px breathing room keeps the last copy/bookmark row above the pill
       // even after the textarea grows to several lines.
       document.documentElement.style.setProperty('--chat-pad', Math.round(h + bottom + 24) + 'px');
+      // 聊天区真正能看见的高度。
+      //
+      // 提问卡片的上限要用它，不能用 100vh：安卓上 adjustResize 不缩窗口，
+      // 100vh 恒等于整块布局高度，键盘弹起或底栏占位后比可见区大得多 ——
+      // 卡片会同时超出屏幕上下两头，题干被裁掉、按钮在屏外。
+      // 用 chatScroll 的 clientHeight 减掉 composer 的占位（--chat-pad 里的
+      // 部分是 padding，不算在 clientHeight 里，所以这里只减 composer 本身）。
+      try {
+        var cs = $('chatScroll');
+        var viewH = cs && cs.clientHeight ? cs.clientHeight : (window.innerHeight || 600);
+        document.documentElement.style.setProperty('--chat-view-h', Math.round(viewH) + 'px');
+      } catch (e2) {}
     } catch (e) {}
   }
   function watchComposerHeight() {

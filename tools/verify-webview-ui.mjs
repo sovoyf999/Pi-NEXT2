@@ -173,6 +173,43 @@ function probeSource(names) {
       r.tgOffsetY = Math.round((now.getBoundingClientRect().top - title.getBoundingClientRect().top) * 100) / 100;
     }
     wrap.removeChild(host);
+
+    // 提问卡片：造一张比可见区还高的，量它的上限和滚动链。
+    //
+    // 实机上「选项一多就上下滑不动」是两个独立的错叠在一起：
+    //   1. max-height 用 100vh 算 —— 安卓 adjustResize 不缩窗口，100vh 是
+    //      布局高度（914），减 200 还是 714，比可见区（约 560）高得多，
+    //      卡片顶出屏幕，题干被裁掉；
+    //   2. overscroll-behavior: contain —— 卡片比可见区高但内容不够滚时
+    //      （scrollHeight == clientHeight），这次滑动被整条吃掉：卡片滚不动，
+    //      外层聊天区也收不到，手指怎么滑都没反应。
+    var card = document.createElement('div');
+    card.className = 'msg bot ask-card';
+    card.id = '__probe_ask_card';
+    var q = document.createElement('div');
+    q.className = 'ask-q';
+    for (var i = 0; i < 8; i++) {
+      var opt = document.createElement('button');
+      opt.type = 'button';
+      opt.className = 'ask-opt';
+      opt.innerHTML = '<span class="ask-mark"></span><span class="ask-opt-body">' +
+        '<span class="ask-opt-label">选项 ' + i + '</span>' +
+        '<span class="ask-opt-desc">说明文字</span></span>';
+      q.appendChild(opt);
+    }
+    card.appendChild(q);
+    wrap.appendChild(card);
+    var ccs = window.getComputedStyle(card);
+    var chatBox = document.getElementById('chatScroll');
+    r.askCardMaxH = ccs.maxHeight;
+    r.askCardOverscroll = ccs.overscrollBehaviorY;
+    r.askCardOverflowY = ccs.overflowY;
+    // 卡片高度不能超过聊天区的可见高度（上下都要能看见）。
+    if (chatBox) {
+      r.askCardH = Math.round(card.getBoundingClientRect().height);
+      r.chatViewH = Math.round(chatBox.clientHeight);
+    }
+    wrap.removeChild(card);
     return r;
   }
 
@@ -377,6 +414,33 @@ function main() {
       }
     } else {
       problems.push("探针没有量到工作记录标题栏（.tg-main / .tg-title / .tg-now 缺失）");
+    }
+    // 提问卡片：上限必须按聊天区可见高度算，不能是 100vh。
+    if (typeof L.askCardMaxH === "string") {
+      // 静态判据：max-height 的 calc 主体里不许出现 vh 单位。
+      // `var(--chat-view-h, 100vh)` 里的 100vh 只是兜底值，先剔掉再查。
+      const cssText = read(path.join(ASSETS, "app.css"));
+      const cardRule = (cssText.match(/\.msg\.bot\.ask-card\s*\{[^}]*\}/) || [""])[0];
+      const maxDecl = (cardRule.match(/max-height:\s*([^;]+);/) || [])[1] || "";
+      const body = maxDecl.replace(/var\([^)]*\)/g, "VAR");
+      if (/\d\s*vh\b/.test(body)) {
+        problems.push(`提问卡片的 max-height 用了 vh 单位（${maxDecl.trim()}）：安卓上 100vh 是` +
+          "布局高度，键盘/底栏占位后比可见区大得多，卡片会顶出屏幕");
+      }
+      // 实测判据：卡片高度不能超过聊天区的可见高度。
+      if (typeof L.askCardH === "number" && typeof L.chatViewH === "number" && L.chatViewH > 0) {
+        if (L.askCardH > L.chatViewH) {
+          problems.push(`提问卡片比可见区还高（${L.askCardH}px > ${L.chatViewH}px）：` +
+            "题干和按钮会有一头在屏幕外");
+        }
+      }
+      // 滚动链必须能传给聊天区，否则「滑不动」。
+      if (L.askCardOverscroll === "contain") {
+        problems.push("提问卡片用了 overscroll-behavior: contain：" +
+          "卡片自身内容不够滚时这次滑动会被整条吃掉，外层聊天区也收不到，手指怎么滑都没反应");
+      }
+    } else {
+      problems.push("探针没有读到提问卡片的样式（.msg.bot.ask-card 缺失）");
     }
 
     if (problems.length) {

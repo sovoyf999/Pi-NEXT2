@@ -1160,14 +1160,20 @@ body.dark .extui-acts button, body.dark #extuiOptions .set-btn { background: rgb
   background: var(--bg2);
   box-shadow: 0 1px 2px rgba(0,0,0,.04);
   /* 卡片比可见区高时，让它自己滚，而不是把整张卡片推出屏幕。
-     之前靠滚动聊天区来「保证输入框可见」，卡片一高就必然把题干顶飞。 */
-  max-height: calc(100vh - 200px);
+     上限用聊天区的真实可见高度（--chat-view-h，由 syncChatPadding 写），
+     不能用 100vh：安卓上 100vh 是布局高度（adjustResize 不缩窗口），
+     键盘弹起或底栏占位后它比可见区大得多，卡片会超出屏幕上下两头。 */
+  max-height: calc(var(--chat-view-h, 100vh) - 16px);
   overflow-y: auto;
-  overscroll-behavior: contain;
+  /* 不要 contain。卡片比可见区高、但自身内容不够滚时（截图里的情况：
+     6 个选项刚好塞满，scrollHeight == clientHeight），contain 会把
+     这次滑动整条吃掉：卡片滚不动，外层聊天区也收不到，手指怎么滑都没反应。
+     用默认的 auto，滚动链照常传给聊天区，用户能滑上去看题干。 */
+  overscroll-behavior: auto;
 }
-/* 键盘弹起时可见区更矮：把上限压到 composer 之上，卡片内部滚动。 */
+/* 键盘弹起时可见区更矮：--chat-view-h 会跟着键盘重算，上限自然压下来。 */
 body.kbd-open .msg.bot.ask-card {
-  max-height: calc(100vh - var(--chat-pad, 220px) - 90px);
+  max-height: calc(var(--chat-view-h, 100vh) - 12px);
 }
 /* 卡片被限高后，内边距会把内容挤到边缘；给上下留出滚动空间，
    不然第一行和最后一行贴着边框，看起来像被切掉。 */
