@@ -210,17 +210,43 @@ need(/card\.scrollTop = Math\.max\(0, target\)/.test(app),
     `${APP}: scrollAskInputIntoView 仍在改聊天区滚动位置（会把卡片顶部裁掉）`);
 }
 
-// 13. 状态行不能被 chip 挤坏。
-//     实机上「等待模型响应」被压成「等待模型响…」，chip 被压成「思…」。
-//     两处都要保证：状态文字有下限，chip 不收缩。
+// 13. 状态行必须是一行。
+//     实机上「等待模型响应」被压成「等待模型响…」，chip 被压成「思…」；
+//     后来改成允许折两行，结果输入框被顶高一整行、chip 被挤到第二行 ——
+//     两头都不对。正解是：状态文字固定单行省略，文案本身压到 5 个字以内，
+//     chip 一律不收缩。
 {
   const st = (css.match(/#statusText\s*\{[^}]*\}/) || [""])[0];
-  need(/-webkit-line-clamp/.test(st),
-    `${CSS}: #statusText 没有换行上限（要么被 ellipsis 吃字，要么撑爆状态行）`);
+  need(/white-space:\s*nowrap/.test(st),
+    `${CSS}: #statusText 不是单行（折行会把输入框顶高一整行）`);
+  need(/text-overflow:\s*ellipsis/.test(st),
+    `${CSS}: #statusText 没有 ellipsis，超出部分会被硬裁`);
+  need(!/-webkit-line-clamp/.test(st),
+    `${CSS}: #statusText 又变回多行 clamp 了（状态行只允许一行）`);
   const chipRule = (css.match(/#statusLine > #thinkChip,[\s\S]{0,120}?\{[^}]*\}/) || [""])[0];
   need(/flex:\s*0 0 auto/.test(chipRule),
     `${CSS}: 状态行 chip 允许收缩会被压成「思…」，应固定为 flex: 0 0 auto`);
 }
+// 状态文案一律 ≤5 字：单行放不下时省略的是秒数，不是语义。
+// 只查字面量调用；拼出来的（秒数前缀、排队条数）另有约束。
+{
+  const long = [];
+  const re = /setStatus\('(?:busy|live|err)',\s*'([^']*)'\)/g;
+  let m;
+  while ((m = re.exec(app))) {
+    const n = [...m[1]].length;
+    if (n > 5) long.push(`${m[1]}(${n})`);
+  }
+  need(long.length === 0, `${APP}: 状态文案超过 5 个字：${long.join("、")}（单行放不下）`);
+  // 计时器那条：秒数 + 标签，标签必须是短词而不是整句。
+  // 只查字符串字面量 —— 注释里提到这个旧文案是说明历史，不算违规。
+  need(!/['"][^'"\n]*等待模型响应/.test(app),
+    `${APP}: 还在用「等待模型响应」这种整句当状态（应压成「等模型」这类短标签）`);
+}
+// 原生 boot 的长句子要收敛，否则照样顶宽。
+need(/function shortStatus\(/.test(app), `${APP}: 缺少 shortStatus()，原生 boot 文案会原样进状态行`);
+need(/statusText\.textContent = shortStatus\(text\)/.test(app),
+  `${APP}: setStatus 没有走 shortStatus() 收敛文案`);
 // chip 文案要短：长文案（「思考强度: 最大」）在窄屏上放不下。
 need(/'思考 ' \+ label/.test(app),
   `${APP}: thinkChip 仍用长文案，窄屏上会把状态文字挤掉`);
@@ -280,18 +306,25 @@ need(!/ub\.classList\.toggle\('hidden', !hasNew/.test(app),
     `${APP}: scrollAskInputIntoView 没有滚卡片内部（滚聊天区必然顶飞）`);
 }
 
-// 19. 状态行不能再被省略。
-//     实机上「正在向你提问」被切成「正在向用户…」。两处都要改：
-//     状态行只放短标签（不带参数摘要），并且允许换行而不是 ellipsis。
+// 19. 状态行只放工具短标签，不带参数摘要。
+//     实机上「正在向你提问 · 超时测试：这一轮我不给任何选项…」连「提问」都显示不完。
+//     摘要要单独存进 currentToolDetail 给工具卡片用。
 need(/tsl\.currentTool = human;/.test(app),
   `${APP}: 状态行仍把参数摘要拼进工具名，窄屏上必然被省略`);
 need(/tsl\.currentToolDetail = sm/.test(app),
   `${APP}: 摘要没有单独存起来（应放 currentToolDetail，供工具卡片用）`);
+// toolLabel 的每个返回值都必须是 ≤5 字的短标签（单行状态行才放得下）。
 {
-  const st = (css.match(/#statusText\s*\{[^}]*\}/) || [""])[0];
-  need(/white-space:\s*normal/.test(st),
-    `${CSS}: #statusText 仍是 nowrap，长文案会被 ellipsis 吃掉`);
-  need(/-webkit-line-clamp/.test(st), `${CSS}: #statusText 没有限制最大行数`);
+  const fn = (app.match(/function toolLabel\(name\)\s*\{[\s\S]*?\n  \}/) || [""])[0];
+  need(fn !== "", `${APP}: 找不到 toolLabel()`);
+  const long = [];
+  const re = /return '([^']+)';/g;
+  let m;
+  while ((m = re.exec(fn))) {
+    const n = [...m[1]].length;
+    if (n > 5) long.push(`${m[1]}(${n})`);
+  }
+  need(long.length === 0, `${APP}: toolLabel 返回超过 5 个字的标签：${long.join("、")}`);
 }
 
 // 20. 计时器要跨重进/切会话保留。

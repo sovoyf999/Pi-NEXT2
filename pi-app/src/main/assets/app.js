@@ -98,6 +98,8 @@
   var sendKeys = $('sendKeys');
   var statusDot = $('statusDot');
   var statusText = $('statusText');
+  // 秒数单独一个 span：状态文字限死一行，秒数和标签挤在一起会超宽。
+  var statusTimer = $('statusTimer');
   var statusLine = $('statusLine');
   var curveCanvas = $('curveLoader');
   var curveCtx = (curveCanvas && curveCanvas.getContext) ? curveCanvas.getContext('2d') : null;
@@ -476,8 +478,8 @@
     }
     if (slots[i].turnState === 'done') slots[i].turnState = 'idle';
     setSendStop(!!slots[i].streaming);
-    if (slots[i].statusText || slots[i].statusKind) setStatus(slots[i].statusKind, slots[i].statusText);
-    else setStatus(slots[i].rpcRunning ? 'live' : 'busy', slots[i].rpcRunning ? '就绪' : '正在启动…');
+    if (slots[i].statusText || slots[i].statusKind) setStatus(slots[i].statusKind, slots[i].statusText, slots[i].statusSecs);
+    else setStatus(slots[i].rpcRunning ? 'live' : 'busy', slots[i].rpcRunning ? '就绪' : '启动中');
     renderStats();
     renderThinking();
     if (slots[i].model) setModel(slots[i].model);
@@ -528,6 +530,7 @@
     sl.stats = null;
     sl.statusKind = '';
     sl.statusText = '';
+    sl.statusSecs = 0;
     sl.queuedPrompts = null;
     sl.pendingSend = null;
     sl.pendingNew = false;
@@ -810,15 +813,63 @@
     }, 2200);
   }
 
-  function setStatus(kind, text) {
+  // 状态行只有一行（#statusText 是 nowrap + ellipsis），文案一律压到 5 个字以内：
+  // 多一个字就要么被省略号吃掉，要么把 chip 挤到下一行 —— 两种情况都难看。
+  // 原生 boot 阶段的长句子在这里统一收敛，完整句子仍会经 addBootNotice 进聊天区。
+  /**
+   * 原生 boot 文案 → 短标签。写成对象数组而不是 [正则, 文案] 二元组：
+   * 二元组会被 TS 推断成 (string | RegExp)[]，`.test()` 直接报 TS2339。
+   * @type {{re: RegExp, short: string}[]}
+   */
+  var STATUS_SHORT = [
+    { re: /准备本地运行时/, short: '准备运行时' },
+    { re: /仍在启动/, short: '仍在启动' },
+    { re: /已就绪.*Shell/i, short: '启动 Shell' },
+    { re: /已就绪/, short: '启动 Pi' },
+    { re: /进程已启动/, short: '等待输出' },
+    { re: /正在登录/, short: '登录中' },
+    { re: /正在安装/, short: '安装中' },
+    { re: /正在校验/, short: '校验中' },
+    { re: /正在下载/, short: '下载中' },
+    { re: /正在解压/, short: '解压中' }
+  ];
+  /**
+   * 把任意状态文案收敛成一行放得下的短标签（≤5 字）。
+   * 原生 boot 的长句子（「本地运行时已就绪，正在启动 Pi…」）会在这里换掉；
+   * 完整句子仍照原样进聊天区的 boot 通知，所以信息没丢。
+   * @param {string} text
+   * @returns {string}
+   */
+  function shortStatus(text) {
+    var s = String(text || '').replace(/[\s…\.]+$/, '').trim();
+    for (var i = 0; i < STATUS_SHORT.length; i++) {
+      if (STATUS_SHORT[i].re.test(s)) return STATUS_SHORT[i].short;
+    }
+    return s;
+  }
+
+  /**
+   * 写状态行。statusLine 只允许一行：
+   *   #statusText  状态标签，≤5 字
+   *   #statusTimer 秒数（可选，例如「12s」），跟标签分开放
+   * 两者合起来在窄屏上仍然会超宽，所以秒数单独一个元素、单独省略。
+   */
+  function setStatus(kind, text, secs) {
     if (!isVisibleSlot()) {
       var sl = slots[renderSlot];
       sl.statusKind = kind || '';
       sl.statusText = text || '';
+      sl.statusSecs = secs || 0;
       return;
     }
     statusDot.className = kind || '';
-    statusText.textContent = text || '';
+    statusText.textContent = shortStatus(text);
+    statusText.title = text || '';
+    if (statusTimer) {
+      var hasSecs = secs != null && secs > 0;
+      statusTimer.textContent = hasSecs ? (secs + 's') : '';
+      statusTimer.classList.toggle('hidden', !hasSecs);
+    }
     if (statusLine) statusLine.classList.toggle('busy', kind === 'busy');
     if (kind === 'busy') curveStart(); else curveStop();
   }
@@ -1583,16 +1634,16 @@
 
   function startRpc() {
     if (!bridge) {
-      setStatus('err', '未连接 Android 运行时');
+      setStatus('err', '未连接');
       return;
     }
     ensureSlotStarted(activeSlot);
-    setStatus('busy', '正在启动 Pi…');
+    setStatus('busy', '启动中');
   }
 
   function restartRpc() {
     if (!bridge) {
-      setStatus('err', '未连接 Android 运行时');
+      setStatus('err', '未连接');
       return;
     }
     for (var ri = 0; ri < SLOT_MAX; ri++) {
@@ -1604,7 +1655,7 @@
     S.rpcRunning = false;
     slots[activeSlot].started = false;
     slots[activeSlot].rpcRunning = false;
-    setStatus('busy', '正在启动 Pi…');
+    setStatus('busy', '启动中');
     var target = activeSlot;
     if (bridge.restartRpc) bridge.restartRpc();
     else bridge.startRpc();
@@ -2258,7 +2309,7 @@
                 title: String(d.title || old.title || ('子任务 ' + (idx + 1))),
                 prompt: old.prompt || '',
                 state: dstate,
-                detail: old.state === 'stopping' && dstate === 'stopping' ? '正在停止…' : String(d.detail || old.detail || '等待启动'),
+                detail: old.state === 'stopping' && dstate === 'stopping' ? '停止中' : String(d.detail || old.detail || '等待启动'),
                 startedAt: stamp || Date.now(),
                 chars: d.chars || old.chars || 0,
                 pid: d.pid || old.pid || 0
@@ -3445,8 +3496,8 @@
         try { syncDrawerRunningMarks(); } catch (e) {}
         try { updateQueueHint(); } catch (e) {}
         var qn0 = (asl.queuedPrompts || []).length;
-        setStatus('busy', qn0 ? ('正在执行当前任务 · 已排队 ' + qn0 + ' 条') : '正在干活…');
-        if (slot === activeSlot) notifyWork(qn0 ? ('正在执行任务，已排队 ' + qn0 + ' 条') : '正在干活…', true);
+        setStatus('busy', qn0 ? ('排队 ' + qn0) : '干活中');
+        if (slot === activeSlot) notifyWork(qn0 ? ('正在执行任务，已排队 ' + qn0 + ' 条') : '干活中', true);
         setSendStop(true, slot);
         try { renderTaskStrip(); } catch (e) {}
         // The first prompt creates the session file; fetch its path so this
@@ -3456,7 +3507,7 @@
         break;
       }
       case 'agent_end':
-        if (ev.willRetry) setStatus('busy', '准备重试…');
+        if (ev.willRetry) setStatus('busy', '重试中');
         break;
       case 'agent_settled': {
         var fsl = slots[slot];
@@ -3473,7 +3524,7 @@
           fsl.turnState = 'idle';
           if (!ev.aborted && !fsl.sawAssistant) {
             addNotice('Pi 本轮没有返回内容。可能是接口报错、模型不可用或上下文过长，请检查接口与日志。');
-            setStatus('err', '没有回复');
+            setStatus('err', '无回复');
           }
           try { document.dispatchEvent(new CustomEvent('pi:assistant-done')); } catch (e) {}
         } else {
@@ -3502,7 +3553,7 @@
             addUser(item.text || '请看这些图片', item.images || []);
             setSendStop(true, slot);
             if (slot === activeSlot) {
-              setStatus('busy', '正在执行排队消息');
+              setStatus('busy', '发排队');
               addNotice('上一轮完成，正在发送排队消息：' + String(item.text || '图片').slice(0, 60));
             }
             sendCmdTo(slot, 'prompt', { message: item.text, images: item.images }, function (r) {
@@ -3551,12 +3602,12 @@
         break;
       case 'queue_update': {
         var n = (ev.steering ? ev.steering.length : 0) + (ev.followUp ? ev.followUp.length : 0);
-        if (n > 0) setStatus('busy', '排队中 ' + n);
+        if (n > 0) setStatus('busy', '排队 ' + n);
         break;
       }
       case 'compaction_start':
         addNotice('正在压缩上下文…');
-        setStatus('busy', '压缩上下文…');
+        setStatus('busy', '压缩中');
         break;
       case 'compaction_end':
         if (ev.aborted) addNotice('压缩已取消');
@@ -3565,7 +3616,7 @@
         setStatus('live', '就绪');
         break;
       case 'auto_retry_start':
-        setStatus('busy', '重试 ' + ev.attempt + '/' + ev.maxAttempts + '…');
+        setStatus('busy', '重试 ' + ev.attempt + '/' + ev.maxAttempts);
         break;
       case 'auto_retry_end':
         if (!ev.success) addNotice('自动重试失败：' + (ev.finalError || ''));
@@ -3594,7 +3645,7 @@
         return;
       }
       if (rec.command !== 'abort') {
-        setStatus('err', '操作失败');
+        setStatus('err', '失败');
         if (rec.error) addNotice(rec.error.split('\n')[0]);
         if (rec.command === 'prompt') {
           if (!S.promptWasStreaming) setSendStop(false, slot == null ? renderSlot : slot);
@@ -3637,7 +3688,7 @@
         adoptSessionTitle(slot == null ? renderSlot : slot, S.sessionFile);
         if (d.isStreaming) {
           setSendStop(true, slot == null ? renderSlot : slot);
-          setStatus('busy', '正在干活…');
+          setStatus('busy', '干活中');
         }
         break;
       case 'get_available_models':
@@ -3964,7 +4015,7 @@
     slots[activeSlot].rpcRunning = false;
     slots[activeSlot].started = false;
     startRpc();
-    setStatus('busy', '正在连接 Pi…');
+    setStatus('busy', '连接中');
   }
 
   // ---------------- model sheet / drawer ----------------
@@ -6511,7 +6562,7 @@
       markPiRestartNeeded();
     } else if (msg) {
       addNotice('「' + name + '」登录失败：' + msg.slice(0, 200));
-      toast('登录失败');
+      toast('失败');
     }
   };
 
@@ -7626,11 +7677,11 @@ var slashCache = { at: 0, prompts: [], skills: [] };
         q.unshift(item);
         renderQueuedPrompts();
         updateQueueHint();
-        setStatus('err', '立即发送失败');
+        setStatus('err', '失败');
         addNotice('立即发送失败：' + (r.error || '未连接'));
       }
     });
-    setStatus('busy', S.streaming ? '已插入当前轮' : '正在发送…');
+    setStatus('busy', S.streaming ? '已插入' : '发送中');
     toast(S.streaming ? '已立即插入当前轮' : '已立即发送');
   }
 
@@ -8181,7 +8232,7 @@ var slashCache = { at: 0, prompts: [], skills: [] };
         var rsSecs = Math.round((Date.now() - rs.turnStartedAt) / 1000);
         if (rsSecs >= 2) {
           var rsTool = rs.currentTool ? String(rs.currentTool).trim() : '';
-          setStatus('busy', rsSecs + 's · ' + (rsTool ? '正在' + rsTool : '等待模型响应'));
+          setStatus('busy', rsTool || '等模型', rsSecs);
         }
       }
     } catch (e) {}
@@ -8629,7 +8680,7 @@ var slashCache = { at: 0, prompts: [], skills: [] };
           index: t.index,
           runId: t.runId || sl.subagentRunId || '',
           title: cleanToolSummary(t.title, 64) || ('子任务 ' + (t.index + 1)),
-          detail: t.state === 'stopping' ? '正在停止…' : (cleanToolSummary(t.detail, 96) || '运行中'),
+          detail: t.state === 'stopping' ? '停止中' : (cleanToolSummary(t.detail, 96) || '运行中'),
           startedAt: t.startedAt || sl.turnStartedAt || Date.now(),
           stopping: t.state === 'stopping'
         });
@@ -8659,7 +8710,7 @@ var slashCache = { at: 0, prompts: [], skills: [] };
       try {
         if (it.runId && bridge && bridge.cancelSubagent) sent = !!bridge.cancelSubagent(it.runId, it.index);
       } catch (e) {}
-      if (t) { t.state = 'stopping'; t.detail = '正在停止…'; }
+      if (t) { t.state = 'stopping'; t.detail = '停止中'; }
       if (!sent) {
         // Older plugin or the child has not registered yet: aborting this
         // slot's turn cancels the whole sub-agent batch (fail safe).
@@ -9538,7 +9589,7 @@ var slashCache = { at: 0, prompts: [], skills: [] };
       if (S.pendingSwitchPath) { S.pendingSwitchPath = path; return; }   // 换目标：连接好后切最新点的那个
       S.pendingSwitchPath = path;
       toast('正在连接 Pi，连接后切换会话');
-      setStatus('busy', '正在连接 Pi…');
+      setStatus('busy', '连接中');
       startRpc();
       var tries = 0;
       var timer = setInterval(function () {
@@ -9551,7 +9602,7 @@ var slashCache = { at: 0, prompts: [], skills: [] };
         } else if (tries > 60) {
           clearInterval(timer);
           S.pendingSwitchPath = null;
-          setStatus('err', '连接超时');
+          setStatus('err', '超时');
           toast('连接 Pi 超时，请稍后再试');
         }
       }, 250);
@@ -9597,7 +9648,7 @@ var slashCache = { at: 0, prompts: [], skills: [] };
     try { if (input && input.value) saveDraft(); clearTimeout(draftTimer); } catch (e) {}
     closeSessions();
     S.switching = path;
-    setStatus('busy', '正在切换会话…');
+    setStatus('busy', '切换中');
     sendCmd('switch_session', { sessionPath: path }, function (r) {
       S.switching = null;
       if (r.success && !(r.data && r.data.cancelled)) {
@@ -10799,7 +10850,7 @@ var slashCache = { at: 0, prompts: [], skills: [] };
       toast('已保存，正在连接…');
       S.pendingProvider = id;
       S.model = null;
-      setStatus('busy', '正在连接…');
+      setStatus('busy', '连接中');
       restartRpc();
       setTimeout(reload, 1200);
     } else {
@@ -10842,7 +10893,7 @@ var slashCache = { at: 0, prompts: [], skills: [] };
       toast('接口已保存，正在连接…');
       S.pendingProvider = id;
       S.model = null;
-      setStatus('busy', '正在连接…');
+      setStatus('busy', '连接中');
       restartRpc();
       setTimeout(reload, 1800);
     } else {
@@ -10947,7 +10998,7 @@ var slashCache = { at: 0, prompts: [], skills: [] };
     setSendStop(false);
     $('oauthFlow').classList.remove('hidden');
     $('oauthStatus').textContent = '正在启动 ' + (name || id) + ' 登录…';
-    setStatus('busy', '正在登录…');
+    setStatus('busy', '登录中');
     if (bridge) bridge.startOAuth(id);
   }
 
@@ -11031,7 +11082,7 @@ var slashCache = { at: 0, prompts: [], skills: [] };
 
   function piAuthState(state, detail) {
     if (state === 'running') {
-      setStatus('busy', '正在登录…');
+      setStatus('busy', '登录中');
       authViewStatus('等待授权…');
     } else if (state === 'success') {
       resetAuthFlow();
@@ -11040,14 +11091,14 @@ var slashCache = { at: 0, prompts: [], skills: [] };
       toast('登录成功');
       S.pendingProvider = null;
       S.model = null;
-      setStatus('busy', '正在连接…');
+      setStatus('busy', '连接中');
       restartRpc();
       setTimeout(reload, 1200);
     } else if (state === 'cancelled') {
       authViewStatus('登录已取消');
     } else if (state === 'error') {
       S.authActive = false;
-      setStatus('err', '登录失败');
+      setStatus('err', '失败');
       $('oauthFlow').classList.remove('hidden');
       $('oauthCodeRow').classList.remove('hidden');
       authViewStatus('登录失败：\n' + (detail || ''));
@@ -11277,7 +11328,7 @@ var slashCache = { at: 0, prompts: [], skills: [] };
     if (!imgs.length) { sendWith(text, [], { images: [], notes: [] }); return; }
     // Decoding a photo or pulling video frames takes a moment; paint the status
     // first so the tap does not feel dead.
-    setStatus('busy', '正在处理附件…');
+    setStatus('busy', '处理附件');
     setTimeout(function () {
       var packed = { images: [], notes: [] };
       try { packed = packAttachments(imgs); } catch (e) { packed = { images: [], notes: [] }; }
@@ -11312,7 +11363,7 @@ var slashCache = { at: 0, prompts: [], skills: [] };
       renderAttachChips();
       updateSendBtn();
       clearDraft();
-      setStatus('busy', '正在连接 Pi…');
+      setStatus('busy', '连接中');
       addBootNotice('正在连接 Pi，连接后自动发送这条消息…');
       if (ps.pendingTimer) clearTimeout(ps.pendingTimer);
       ps.pendingTimer = setTimeout(function () {
@@ -11329,7 +11380,7 @@ var slashCache = { at: 0, prompts: [], skills: [] };
         renderAttachChips(); autoGrow(); updateSendBtn();
         saveDraft();
         clearBootNotice();
-        setStatus('err', '连接超时');
+        setStatus('err', '超时');
         toast('Pi 启动超时，消息已放回输入框');
         addNotice('Pi 启动超时，待发消息和附件已放回输入框，可重试。');
       }, 20000);
@@ -11365,7 +11416,7 @@ var slashCache = { at: 0, prompts: [], skills: [] };
         text: text || '请看这些图片',
         images: modelImages
       });
-      setStatus('busy', '已排队 ' + qs.queuedPrompts.length + ' 条');
+      setStatus('busy', '排队 ' + qs.queuedPrompts.length);
       try { updateQueueHint(); } catch (e) {}
       try { renderQueuedPrompts(); } catch (e) {}
       toast('已排队，本轮结束后自动发送');
@@ -11459,12 +11510,10 @@ var slashCache = { at: 0, prompts: [], skills: [] };
       if (slot !== activeSlot) return; // 后台会话不抢状态行
       var secs = Math.round((Date.now() - t0) / 1000);
       if (secs < 2) return;
-      // 模型在跑工具时不该说「等待模型响应」——那时它在执行命令、读文件。
-      // 但工具名只取「短标签」：以前把整段参数摘要也拼进来，
-      // 「正在向用户提问 · 超时测试：这一轮我不给任何选项…」在状态行里
-      // 连「提问」两个字都显示不完。
+      // 秒数走独立的 #statusTimer，状态标签本身必须短：
+      // 拼成「12s · 正在向你提问」时，单行放不下，省略号会把语义吃掉。
       var tool = sl.currentTool ? String(sl.currentTool).trim() : '';
-      setStatus('busy', secs + 's · ' + (tool ? '正在' + tool : '等待模型响应'));
+      setStatus('busy', tool || '等模型', secs);
     }, 1000);
   }
 
@@ -11485,7 +11534,7 @@ var slashCache = { at: 0, prompts: [], skills: [] };
       S.current = null;
       v.el.parentNode.removeChild(v.el);
     }
-    setStatus('busy', '正在停止…');
+    setStatus('busy', '停止中');
   }
 
   function newSession(force) {
@@ -11539,7 +11588,7 @@ var slashCache = { at: 0, prompts: [], skills: [] };
       }
       try { sendCmd('abort'); } catch (e) {}
       markSlotFresh(activeSlot);
-      setStatus('busy', '正在结束当前任务…');
+      setStatus('busy', '结束中');
       toast('已停止当前轮，正在新建会话');
       var tries = 0;
       (function waitIdle() {
@@ -11551,7 +11600,7 @@ var slashCache = { at: 0, prompts: [], skills: [] };
     if (!S.rpcRunning) {
       slots[activeSlot].pendingNew = true;
       ensureSlotStarted(activeSlot);
-      setStatus('busy', '正在准备新会话…');
+      setStatus('busy', '新会话');
       addBootNotice('正在启动 Pi，连接后自动新建会话…');
       toast('正在启动新会话…');
       return;
@@ -12259,7 +12308,7 @@ var slashCache = { at: 0, prompts: [], skills: [] };
       S.ttyRunning = false;
       if (S.mode === 'terminal') {
         addNotice('终端进程已退出' + (detail ? '（' + detail + '）' : ''));
-        setStatus('err', '终端已退出');
+        setStatus('err', '已退出');
       }
     }
   };
@@ -12325,7 +12374,7 @@ var slashCache = { at: 0, prompts: [], skills: [] };
         clearBootNotice();
         if (hadPending) addNotice('Pi 没有启动，待发消息没有发送。');
         setSendStop(false, slot);
-        setStatus('err', '聊天进程已退出');
+        setStatus('err', '已退出');
         var er = document.createElement('div');
         er.className = 'card-error';
         er.textContent = 'Pi 聊天进程已退出' + (detail ? '（' + detail + '）' : '') + '\n可以点右上角菜单 → 刷新连接，或打开终端查看。';
@@ -12349,7 +12398,7 @@ var slashCache = { at: 0, prompts: [], skills: [] };
         clearBootNotice();
         if (hadPending2) addNotice('Pi 启动失败，待发消息没有发送。');
         setSendStop(false, slot);
-        setStatus('err', '启动失败');
+        setStatus('err', '失败');
         var er2 = document.createElement('div');
         er2.className = 'card-error';
         er2.textContent = 'Pi 聊天启动失败：\n' + (detail || '');
@@ -12528,7 +12577,7 @@ var slashCache = { at: 0, prompts: [], skills: [] };
     } catch (e) {}
     var showOnboarding = false;
     try { showOnboarding = !!(bridge.needsOnboarding && bridge.needsOnboarding()); } catch (e) {}
-    setStatus('busy', showOnboarding ? '等待设置' : '正在启动 Pi…');
+    setStatus('busy', showOnboarding ? '等设置' : '启动中');
     try {
       if (bridge && bridge.getApproveTools) $('approveTools').textContent = bridge.getApproveTools() ? '开' : '关';
     } catch (e) {}
@@ -12591,7 +12640,7 @@ var slashCache = { at: 0, prompts: [], skills: [] };
       setTimeout(enforceThink, 2700);
     }
   } else {
-    setStatus('err', '预览模式：未连接 Android 运行时');
+    setStatus('err', '未连接');
     setSendStop(false);
   }
 })();

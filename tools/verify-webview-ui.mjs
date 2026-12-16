@@ -112,6 +112,7 @@ function probeSource(names) {
       bridgeCalls: calls.length,
       globals: {},
       missingIds: [],
+      layout: {},
     };
     ${JSON.stringify(REQUIRED_GLOBALS)}.forEach(function (k) {
       out.globals[k] = typeof window[k];
@@ -119,11 +120,59 @@ function probeSource(names) {
     ${JSON.stringify(REQUIRED_IDS)}.forEach(function (id) {
       if (!document.getElementById(id)) out.missingIds.push(id);
     });
+    out.layout = measureLayout();
     var d = document.createElement('div');
     d.id = 'PROBE_RESULT';
     d.textContent = JSON.stringify(out);
     document.body.appendChild(d);
   }
+
+  // 布局实测：有些 bug 只有真排版才暴露，静态正则查不到。
+  //   statusLineH  状态行高度。多一行就说明状态文字折行了（输入框会被顶高）。
+  //   tgMainH      工作记录标题栏里「标题 + 当前动作」那块的高度。column 布局是两行。
+  function measureLayout() {
+    var r = {};
+    var line = document.getElementById('statusLine');
+    var txt = document.getElementById('statusText');
+    if (line && txt) {
+      // 塞一句足够长的真实文案，再看它有没有把行撑成两行。
+      // 长度按状态行的实际可用宽度算：写死 24 个字在 800px 窗口里根本撑不满，
+      // 负例就永远不会红（自测里已经踩过这个坑）。
+      var keep = txt.textContent;
+      txt.textContent = '等模型';
+      var one = line.getBoundingClientRect().height;
+      var perChar = 12; // 11px 字号下中文字符约 11–12px 宽，取上限
+      var chars = Math.ceil((line.getBoundingClientRect().width || 400) / perChar) + 12;
+      var longText = '';
+      while (longText.length < chars) longText += '等模型';
+      txt.textContent = longText;
+      var long = line.getBoundingClientRect().height;
+      txt.textContent = keep;
+      r.statusLineH = Math.round(one * 100) / 100;
+      r.statusLineLongH = Math.round(long * 100) / 100;
+      r.statusLineWidth = Math.round(line.getBoundingClientRect().width);
+    }
+    // 工作记录标题栏：临时插一个，量完就拆。
+    var host = document.createElement('div');
+    host.className = 'tool-group';
+    host.innerHTML = '<div class="tg-head">' +
+      '<span class="tg-ico"></span>' +
+      '<span class="tg-main"><b class="tg-title">工作记录</b><small class="tg-now">向你提问 · 请选择一个选项</small></span>' +
+      '<span class="tg-count">1 步</span></div>';
+    var wrap = document.getElementById('chat') || document.body;
+    wrap.appendChild(host);
+    var main = host.querySelector('.tg-main');
+    var title = host.querySelector('.tg-title');
+    var now = host.querySelector('.tg-now');
+    if (main && title && now) {
+      r.tgMainH = Math.round(main.getBoundingClientRect().height * 100) / 100;
+      // 同一行时两者顶边几乎齐平；两行时 now 会掉到 title 下面。
+      r.tgOffsetY = Math.round((now.getBoundingClientRect().top - title.getBoundingClientRect().top) * 100) / 100;
+    }
+    wrap.removeChild(host);
+    return r;
+  }
+
   if (document.readyState === 'complete') setTimeout(report, 1200);
   else window.addEventListener('load', function () { setTimeout(report, 1200); });
 })();
@@ -291,6 +340,27 @@ function main() {
     }
     if (probe.bridgeCalls === 0) {
       problems.push("页面一次都没有调用 bridge —— boot 路径根本没跑起来");
+    }
+
+    // 布局实测：单行/双行靠真排版判定，静态正则数不出高度。
+    const L = probe.layout || {};
+    if (typeof L.statusLineH === "number" && typeof L.statusLineLongH === "number") {
+      // 塞 24 个字进去后行高不能变 —— 变了就是允许折行。
+      if (Math.abs(L.statusLineLongH - L.statusLineH) > 1) {
+        problems.push(`状态行被长文案撑高了（${L.statusLineH} → ${L.statusLineLongH}px）：` +
+          "状态文字必须 nowrap + ellipsis，折行会把输入框顶高一整行");
+      }
+    } else {
+      problems.push("探针没有量到状态行高度（#statusLine / #statusText 缺失）");
+    }
+    if (typeof L.tgOffsetY === "number") {
+      // 同一行时顶边基本齐平（baseline 对齐差几像素）；两行时差一整行高。
+      if (L.tgOffsetY > 6) {
+        problems.push(`工作记录标题栏是两行（标题与当前动作相差 ${L.tgOffsetY}px）：` +
+          "应压成一行，标题固定、当前动作吃剩余宽度并省略");
+      }
+    } else {
+      problems.push("探针没有量到工作记录标题栏（.tg-main / .tg-title / .tg-now 缺失）");
     }
 
     if (problems.length) {
