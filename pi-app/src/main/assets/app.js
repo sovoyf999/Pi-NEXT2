@@ -7978,18 +7978,32 @@ var slashCache = { at: 0, prompts: [], skills: [] };
    *   C. 窗口没缩、vv 也没报（老 WebView）→ 抬 ime
    *   D. 键盘收起                      → 86（底栏位置）
    *
-   * @param {{kbd:boolean, ime:number, vvGap:number, resizeGap:number, viewH:number}} m
+   * @param {{kbd:boolean, ime:number, vvGap:number, resizeGap:number, viewH:number, layoutH?:number, vvOffsetTop?:number}} m
    * @returns {number}
    */
   function composerBottomFor(m) {
     if (!m || !m.kbd) return 86;
     var bottom;
-    if (m.vvGap > 120) bottom = m.vvGap + 6;
+    // vvGap 是「可视区底到布局底的距离」。只要它 > 0 就说明
+    // visualViewport 在报告真实可见区 —— 必须用它，不能卡阈值。
+    //
+    // 真机日志：ask_user 卡片里的输入框获得焦点时，浏览器把可视区往下滚
+    // （vvOffsetTop 从 5 涨到 338），vvGap 随之从 354 掉到 16.57。
+    // 旧代码 `if (vvGap > 120)` 判 false → 掉进 ime 分支 → bottom 算成 360
+    // → composer 飞到屏幕中间盖住卡片。这就是第五轮的「起飞」。
+    // offsetTop > 0 也算「vv 在报告」：真机日志里键盘关闭过渡时出现
+    // vvGap=0（被 clamp）+ vvOffsetTop=355 —— 此时可视区已滚到底，
+    // 该贴底 6，而不是掉进 ime 分支算成 360（又飞一下）。
+    if (m.vvGap > 1 || m.vvOffsetTop > 0) bottom = m.vvGap + 6;
     else if (m.resizeGap > 120) bottom = 6;
     else if (m.ime > 120) bottom = m.ime + 6;
     else bottom = 6;
-    // 上限：不能超过可视高度的 55%，否则 composer 会飞到屏幕中间。
-    var cap = Math.max(120, Math.round((m.viewH || 800) * 0.55));
+    // 上限用布局高度（innerHeight），不能用 vv.height。
+    // 真机实测：键盘弹起后 vv.height 会缩到 560（914 的 61%），
+    // 拿它 ×0.55 算出 308，把本该 360 的 bottom 截成 308 ——
+    // composer 反而沉进键盘 46px。这是第四轮那个 cap 引入的 bug。
+    var h = m.layoutH || m.viewH || 800;
+    var cap = Math.max(120, h - 140);
     return bottom > cap ? cap : bottom;
   }
 
@@ -8006,10 +8020,17 @@ var slashCache = { at: 0, prompts: [], skills: [] };
       ime = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--ime-b')) || 0;
     } catch (e) { ime = 0; }
     var kbd = ime > 120 || Math.max(vvGap, resizeGap) > 120;
-    if (!kbd) layoutBase = h;
-    var viewH = vv && vv.height ? vv.height : h;
+    // layoutBase 只增不减。
+    // 真机日志里出现过过渡态：vv.height 已缩到 560、vv.offsetTop 307，
+    // vvGap 只剩 47 → kbd 判成 false → 旧代码把 layoutBase 写成了当时的 h。
+    // 若那一刻 innerHeight 已经缩过，layoutBase 就永久变小，之后 resizeGap
+    // 永远是 0 —— 键盘弹起时走「ime 分支」把 bottom 算成 ime，composer 飞到
+    // 屏幕中间。改成只取最大值，过渡态写不进去。
+    if (h > layoutBase) layoutBase = h;
     var bottom = composerBottomFor({
-      kbd: kbd, ime: ime, vvGap: vvGap, resizeGap: resizeGap, viewH: viewH,
+      kbd: kbd, ime: ime, vvGap: vvGap, resizeGap: resizeGap,
+      layoutH: h, viewH: vv && vv.height ? vv.height : h,
+      vvOffsetTop: vv ? (vv.offsetTop || 0) : 0,
     });
     return { kbd: kbd, bottom: bottom, vvGap: vvGap, resizeGap: resizeGap, ime: ime };
   }
@@ -8027,6 +8048,7 @@ var slashCache = { at: 0, prompts: [], skills: [] };
     }
     return m;
   }
+
   var dockSig = '';
   function syncNativeDock() {
     var metrics = syncComposerPosition();

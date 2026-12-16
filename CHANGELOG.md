@@ -22,6 +22,34 @@
 「页面能不能跑起来」；类型错误、未定义变量、死代码仍然没人管。这一版补上这两类，
 并修了设置页、收藏页、项目页里肉眼可见的问题。
 
+### 修复：键盘位置根治（Shizuku 可用后真机取证）
+
+上一轮虽然写了测试，但还是在模拟环境里量。这次 Shizuku 恢复可用，直接装上
+诊断版 APK、用 `priv input` 模拟点击、从 logcat 读 `console.log` 打出的真实数值：
+
+```
+kbd|bottom|ime|vvGap|resizeGap|innerH|vvH|vvOffsetTop|composerBottom
+1|360.57|354.57|0|0|914|914|0|554
+1|308|354.57|354.29|0|914|560|0|606
+1|360.57|354.57|16.57|0|914|560|338|554   ← 起飞
+```
+
+一处一处挖出三个真根因：
+
+- **cap 用 vv.height 算**：键盘弹起后 `vv.height` 缩到 560（914 的 61%），
+  `round(560×0.55)=308`，把本该 360 的 bottom 截成 308 → composer 沉进键盘 46px。
+  改成按布局高度 `innerHeight − 140` 封顶。
+- **vvGap 阈值卡 120**：ask_user 卡片里的输入框获得焦点时，浏览器把可视区往下滚
+  （`vvOffsetTop` 从 5 涨到 338），`vvGap` 随之从 354 掉到 16.57 → 旧代码
+  `if (vvGap > 120)` 判 false → 掉进 ime 分支 → bottom=360 → 飞。改成 `vvGap > 1` 就用。
+- **vvGap 被 clamp 成 0 但 offsetTop 还很大**：键盘关闭过渡时出现
+  `vvGap=0、vvOffsetTop=355` → 又掉进 ime 分支。`offsetTop > 0` 也算「vv 在报告」。
+
+还顺手修了 `layoutBase` 只增不减（过渡态会把写小，之后 resizeGap 永远 0）。
+
+真机验证（同一台设备、同一个 ask_user 卡片）：`vvOffsetTop` 20→337 的整个过程中
+`bottom` 跟着 `vvGap` 从 340 掉到 23.7、composer 底边 574→891 始终贴可视区底部。
+
 ### 修复：键盘位置这个 bug 改为「先测再修」
 
 这个 bug 修了四轮，每轮我都是读代码 + 推理，从没在真实浏览器里把布局跑一遍，

@@ -75,7 +75,7 @@ scenario("old_formula_ime_minus_resize",
     const p = path.join(d, "pi-app/src/main/assets/app.js");
     const s = fs.readFileSync(p, "utf8");
     const next = s.replace(
-      /    if \(m\.vvGap > 120\) bottom = m\.vvGap \+ 6;\n    else if \(m\.resizeGap > 120\) bottom = 6;\n    else if \(m\.ime > 120\) bottom = m\.ime \+ 6;\n    else bottom = 6;/,
+      /    if \(m\.vvGap > 1 \|\| m\.vvOffsetTop > 0\) bottom = m\.vvGap \+ 6;\n    else if \(m\.resizeGap > 120\) bottom = 6;\n    else if \(m\.ime > 120\) bottom = m\.ime \+ 6;\n    else bottom = 6;/,
       "    bottom = Math.max(6, m.ime - m.resizeGap + 6);",
     );
     fs.writeFileSync(p, next);

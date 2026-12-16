@@ -34,6 +34,13 @@ chk("formula_exists", fnSrc !== "", "缺少 composerBottomFor()");
 chk("formula_used", /composerBottomFor\(/.test(app.replace(/function composerBottomFor\([\s\S]*?\n  \}/, "")),
   "composerBottomFor() 定义了但没被调用");
 
+// layoutBase 必须只增不减 —— 过渡态里 vvGap 会短暂变小，旧写法把它写坏，
+// 之后 resizeGap 永远 0，键盘弹起时 composer 就飞到屏幕中间。
+chk("layoutBase_monotonic", /if \(h > layoutBase\) layoutBase = h;/.test(app),
+  "layoutBase 仍会在过渡态被写小（if (!kbd) layoutBase = h）");
+chk("layoutBase_no_kbd_write", !/if \(!kbd\) layoutBase = h;/.test(app),
+  "还在用 if (!kbd) layoutBase = h");
+
 // ---- 2. 公式的单元断言（不依赖浏览器） ----
 if (fnSrc) {
   const tmp = path.join(os.tmpdir(), "cbf-" + process.pid + ".mjs");
@@ -61,9 +68,32 @@ if (fnSrc) {
   chk("C_ime", f({ kbd: true, ime: 360, vvGap: 0, resizeGap: 0, viewH: 800 }) === 366,
     f({ kbd: true, ime: 360, vvGap: 0, resizeGap: 0, viewH: 800 }));
 
-  // D. 上限：任何情况下都不超过可视高度的 55%
-  const capped = f({ kbd: true, ime: 700, vvGap: 0, resizeGap: 0, viewH: 800 });
-  chk("D_cap", capped <= Math.round(800 * 0.55) + 1, capped);
+  // D. 上限：不能把 composer 推到屏幕顶（布局高度 - 140 是硬上限）
+  const capped = f({ kbd: true, ime: 700, vvGap: 0, resizeGap: 0, layoutH: 800, viewH: 800 });
+  chk("D_cap", capped === 800 - 140, capped);
+
+  // F. 真机回归：键盘弹起后 vv.height 缩到 560、ime 354 → bottom 必须是 360
+  //    （cap 不能用 vv.height 算，否则截成 308，composer 沉进键盘）
+  const real = f({ kbd: true, ime: 354.57, vvGap: 354.29, resizeGap: 0, layoutH: 914, viewH: 560 });
+  chk("F_real_device_values", Math.abs(real - (354.29 + 6)) < 0.01, real);
+
+  // G. 真机回归：ask_user 卡片里的输入框获得焦点时，浏览器把可视区往下滚
+  //    （vvOffsetTop 5 → 338），vvGap 从 354 掉到 16.57。
+  //    旧代码 `if (vvGap > 120)` 判 false → 掉进 ime 分支 → bottom=360 → 起飞。
+  //    vvGap 是正数就必须用它。
+  const scrolled = f({ kbd: true, ime: 354.57, vvGap: 16.57, resizeGap: 0, layoutH: 914, viewH: 560 });
+  chk("G_scrolled_vv", Math.abs(scrolled - (16.57 + 6)) < 0.01, scrolled);
+  // 滚动中途（vvGap 80.57）同理
+  const mid = f({ kbd: true, ime: 354.57, vvGap: 80.57, resizeGap: 0, layoutH: 914, viewH: 560 });
+  chk("G_mid_scroll", Math.abs(mid - (80.57 + 6)) < 0.01, mid);
+
+  // H. 真机回归：键盘关闭过渡时 vvGap 被 clamp 成 0、但 vvOffsetTop=355
+  //    → 此时该贴底 6，而不是掉进 ime 分支算成 360（又飞一下）
+  const tailState = f({ kbd: true, ime: 354.57, vvGap: 0, resizeGap: 0, layoutH: 914, viewH: 560, vvOffsetTop: 355 });
+  chk("H_offset_only_bottom", tailState === 6, tailState);
+  // 对照：offsetTop=0、vvGap=0 时应走 ime 分支（C 已覆盖）
+  const noOff = f({ kbd: true, ime: 354.57, vvGap: 0, resizeGap: 0, layoutH: 914, viewH: 914, vvOffsetTop: 0 });
+  chk("H_no_offset_uses_ime", Math.abs(noOff - (354.57 + 6)) < 0.01, noOff);
 
   // E. 键盘很矮（<120 阈值）时不该当键盘处理
   chk("E_short_ime", f({ kbd: false, ime: 80, vvGap: 0, resizeGap: 0, viewH: 800 }) === 86);
