@@ -1,0 +1,585 @@
+/* ═══════════════════════════════════════════════════════════════════
+   界面风格：Miuix / Material
+   ───────────────────────────────────────────────────────────────────
+   两套设计语言各写一份 token，组件样式只读 token，不直接写死数值。
+   切换靠 body 上的 .ui-miuix / .ui-material，二者互斥。
+
+   为什么单独一个文件、并且最后加载：
+     app.css 有 6000 多行、七百多个 !important，同一条规则会在文件后段被
+     body.light / body.dark / .native-shell 反复覆盖。往中间插风格规则会被
+     后面的规则盖掉，且极难排查。这里只做「覆盖」，全部选择器都带
+     body.ui-* 前缀（特异性 +1 层），保证后加载即可稳定生效。
+
+   设计语言差异（这才是「换风格」看得见的地方）：
+     Miuix    HyperOS 风：大圆角（20–28px）、柔和中性面、发丝级描边、
+              分组卡片带内部分隔线、开关是胶囊、按下只做轻微压暗、
+              动效克制（180ms，接近 iOS 的 ease-out）。
+     Material M3 Expressive：中等圆角（12–20px）、胶囊控件、色调面
+              （primary/secondary container）、按下是状态层叠加、
+              动效更有弹性（240ms，带轻微回弹）。
+   ═══════════════════════════════════════════════════════════════════ */
+
+/* ── token：Miuix（HyperOS 风） ─────────────────────────────────── */
+body.ui-miuix {
+  --ui-radius-card: 22px;
+  --ui-radius-row: 18px;
+  --ui-radius-pill: 999px;
+  --ui-radius-bubble: 20px;
+  --ui-radius-bubble-tail: 6px;
+
+  /* 面：HyperOS 用「同一块中性底上略微提亮」的分层，不做强对比 */
+  --ui-surface: var(--bg2);
+  --ui-surface-raised: var(--bg3);
+  --ui-surface-sunken: var(--bg);
+  --ui-border: color-mix(in srgb, var(--fg) 9%, transparent);
+  --ui-border-strong: color-mix(in srgb, var(--fg) 14%, transparent);
+  --ui-divider: color-mix(in srgb, var(--fg) 7%, transparent);
+
+  /* 强调色：Miuix 用淡染的色块承载图标，而不是整块实心 */
+  --ui-accent-fill: var(--accent);
+  --ui-accent-soft: color-mix(in srgb, var(--accent) 12%, transparent);
+  --ui-accent-soft-strong: color-mix(in srgb, var(--accent) 20%, transparent);
+  --ui-on-accent: var(--on-accent, #fff);
+
+  /* 阴影：极轻，主要靠描边分隔 */
+  --ui-shadow-card: 0 1px 2px rgba(0, 0, 0, .04);
+  --ui-shadow-float: 0 10px 34px rgba(0, 0, 0, .16);
+
+  /* 控件 */
+  --ui-row-h: 62px;
+  --ui-row-pad: 10px 16px;
+  --ui-control-h: 38px;
+  --ui-icon-box: 34px;
+  --ui-icon-radius: 11px;
+
+  /* 动效：克制、接近 iOS */
+  --ui-dur: 180ms;
+  --ui-ease: cubic-bezier(.22, 1, .36, 1);
+  --ui-press: brightness(.94);
+}
+
+/* ── token：Material（M3 Expressive 风） ───────────────────────── */
+body.ui-material {
+  --ui-radius-card: 16px;
+  --ui-radius-row: 14px;
+  --ui-radius-pill: 999px;
+  --ui-radius-bubble: 18px;
+  --ui-radius-bubble-tail: 4px;
+
+  /* 面：M3 用「色调面」分层，表面之间有明确色差。
+     这里刻意不用 color-mix()：把它写进 background-color 时，这个 WebView
+     会算成纯白（实测 oklab(0.999994 …)，深色下顶栏变成白条）。改用 --bg3
+     这类现成实色 —— 它本来就比 --bg2 亮一档，正好是 M3 的容器层级。 */
+  --ui-surface: var(--bg2);
+  --ui-surface-raised: var(--bg3);
+  --ui-surface-highest: var(--bg4);
+  --ui-surface-sunken: var(--bg);
+  --ui-border: transparent;
+  --ui-border-strong: color-mix(in srgb, var(--accent) 22%, transparent);
+  --ui-divider: color-mix(in srgb, var(--fg) 6%, transparent);
+
+  /* 强调色：M3 用实心 primary + container 成对出现 */
+  --ui-accent-fill: var(--accent);
+  --ui-accent-soft: color-mix(in srgb, var(--accent) 14%, transparent);
+  --ui-accent-soft-strong: color-mix(in srgb, var(--accent) 24%, transparent);
+  --ui-on-accent: var(--on-accent, #fff);
+
+  --ui-shadow-card: 0 1px 3px rgba(0, 0, 0, .06), 0 1px 2px rgba(0, 0, 0, .04);
+  --ui-shadow-float: 0 12px 32px rgba(0, 0, 0, .2);
+
+  --ui-row-h: 60px;
+  --ui-row-pad: 12px 18px;
+  --ui-control-h: 40px;
+  --ui-icon-box: 36px;
+  --ui-icon-radius: 999px;
+
+  /* 动效：M3 expressive 有回弹 */
+  --ui-dur: 240ms;
+  --ui-ease: cubic-bezier(.2, 0, 0, 1);
+  --ui-press: brightness(.96);
+}
+
+/* 没选风格时按 Miuix 走，保证老用户升级后界面不突变。 */
+body:not(.ui-miuix):not(.ui-material) {
+  --ui-radius-card: 22px;
+  --ui-radius-row: 18px;
+  --ui-radius-pill: 999px;
+  --ui-radius-bubble: 20px;
+  --ui-radius-bubble-tail: 6px;
+  --ui-surface: var(--bg2);
+  --ui-surface-raised: var(--bg3);
+  --ui-surface-sunken: var(--bg);
+  --ui-border: color-mix(in srgb, var(--fg) 9%, transparent);
+  --ui-border-strong: color-mix(in srgb, var(--fg) 14%, transparent);
+  --ui-divider: color-mix(in srgb, var(--fg) 7%, transparent);
+  --ui-accent-fill: var(--accent);
+  --ui-accent-soft: color-mix(in srgb, var(--accent) 12%, transparent);
+  --ui-accent-soft-strong: color-mix(in srgb, var(--accent) 20%, transparent);
+  --ui-on-accent: var(--on-accent, #fff);
+  --ui-shadow-card: 0 1px 2px rgba(0, 0, 0, .04);
+  --ui-shadow-float: 0 10px 34px rgba(0, 0, 0, .16);
+  --ui-row-h: 62px;
+  --ui-row-pad: 10px 16px;
+  --ui-control-h: 38px;
+  --ui-icon-box: 34px;
+  --ui-icon-radius: 11px;
+  --ui-dur: 180ms;
+  --ui-ease: cubic-bezier(.22, 1, .36, 1);
+  --ui-press: brightness(.94);
+}
+
+/* ═══ 组件：用 token 重写 ═════════════════════════════════════════ */
+
+/* ── 消息气泡 ───────────────────────────────────────────────────
+   app.css 里有 `body.light .msg.user .bubble { ... !important }` 多条，
+   特异性相同但都带 !important，所以这里也必须带，且要匹配 .native-shell
+   那条更高特异的写法。 */
+body.ui-miuix .msg.user .bubble,
+body.ui-miuix.light .msg.user .bubble,
+body.ui-miuix.dark .msg.user .bubble {
+  background: var(--ui-accent-soft) !important;
+  border-color: transparent !important;
+  color: var(--fg) !important;
+  border-radius: var(--ui-radius-bubble) var(--ui-radius-bubble)
+                 var(--ui-radius-bubble-tail) var(--ui-radius-bubble) !important;
+  box-shadow: none !important;
+}
+body.ui-material .msg.user .bubble,
+body.ui-material.light .msg.user .bubble,
+body.ui-material.dark .msg.user .bubble {
+  background: var(--ui-accent-soft-strong) !important;
+  border-color: transparent !important;
+  color: var(--fg) !important;
+  border-radius: var(--ui-radius-bubble) var(--ui-radius-bubble)
+                 var(--ui-radius-bubble-tail) var(--ui-radius-bubble) !important;
+  box-shadow: none !important;
+}
+/* Material 的机器人回复也带一块色调面；Miuix 保持通透 */
+body.ui-material .msg.bot .body,
+body.ui-material.light .msg.bot .body,
+body.ui-material.dark .msg.bot .body {
+  background: var(--ui-surface);
+  border-radius: var(--ui-radius-card);
+  padding: 12px 14px;
+}
+body.ui-material .msg.bot.ask-card .body { background: transparent; padding: 0; }
+
+/* 思考卡 / 工具组：app.css 里也有 ！important 的底色覆盖，这里必须同样抬 */
+body.ui-miuix details.thinking,
+body.ui-material details.thinking,
+body.ui-miuix.light details.thinking,
+body.ui-material.light details.thinking {
+  background: var(--ui-surface) !important;
+  border-color: var(--ui-border) !important;
+}
+
+/* ── 输入框卡片 ─────────────────────────────────────────────────
+   app.css 里 #composer 的圆角在后段被写了 24px / 26px，liquid-glass.css 里
+   还有 `.lg-glass { border-radius: var(--lg-radius) !important }`，而
+   `body.native-shell #composer` 的特异性比单写 body.ui-* 更高。
+   所以这里统一：特异性抬到「body.ui-* + .native-shell + #id」并用 !important，
+   否则怎么改都看不出区别（第一版就是这么白改的）。 */
+body.ui-miuix #composer,
+body.ui-miuix.native-shell #composer,
+body.ui-miuix #composer.lg-glass {
+  border-radius: var(--ui-radius-card) !important;
+  border: 1px solid var(--ui-border) !important;
+  background: var(--ui-surface) !important;
+  box-shadow: var(--ui-shadow-card) !important;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  transition: border-color var(--ui-dur) var(--ui-ease),
+              box-shadow var(--ui-dur) var(--ui-ease);
+}
+body.ui-miuix #composer:focus-within,
+body.ui-miuix.native-shell #composer:focus-within {
+  border-color: var(--ui-border-strong) !important;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, .06) !important;
+}
+body.ui-material #composer,
+body.ui-material.native-shell #composer,
+body.ui-material #composer.lg-glass {
+  border-radius: 28px !important;
+  border: 0 !important;
+  background: var(--ui-surface-raised) !important;
+  box-shadow: var(--ui-shadow-card) !important;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  transition: box-shadow var(--ui-dur) var(--ui-ease),
+              background var(--ui-dur) var(--ui-ease);
+}
+body.ui-material #composer:focus-within,
+body.ui-material.native-shell #composer:focus-within {
+  background: var(--ui-surface) !important;
+  box-shadow: 0 3px 14px rgba(0, 0, 0, .1) !important;
+}
+/* 发送键尺寸跟着控件高度走 */
+body.ui-miuix #sendBtn { width: var(--ui-control-h); height: var(--ui-control-h); border-radius: 50%; }
+body.ui-material #sendBtn { width: var(--ui-control-h); height: var(--ui-control-h); border-radius: 50%; }
+
+/* ── 底栏 ───────────────────────────────────────────────────────
+   app.css 里 `#dock .dock-inner` / `#dock .dock-bg` 都写死了 999px !important，
+   特异性是 id+class。所以这里也带上 #dock，否则压不住。 */
+body.ui-miuix #dock .dock-inner,
+body.ui-miuix #dock .dock-inner.lg-glass,
+body.ui-miuix #dock .dock-bg {
+  border-radius: 30px !important;
+  border: .5px solid var(--ui-border) !important;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, .14) !important;
+}
+body.ui-material #dock .dock-inner,
+body.ui-material #dock .dock-inner.lg-glass,
+body.ui-material #dock .dock-bg {
+  border-radius: 20px !important;
+  border: 0 !important;
+  background: var(--ui-surface-raised) !important;
+  box-shadow: var(--ui-shadow-float) !important;
+  -webkit-backdrop-filter: blur(24px) saturate(1.6);
+  backdrop-filter: blur(24px) saturate(1.6);
+}
+/* Material 的选中项是胶囊底；Miuix 只染色图标 */
+body.ui-material .dock-item.on .dock-ico {
+  background: var(--ui-accent-soft-strong);
+  border-radius: 999px;
+  transform: none;
+}
+body.ui-material .dock-item.on .dock-label { font-weight: 600; }
+body.ui-miuix .dock-item.on .dock-ico { transform: translateY(-1px) scale(1.06); }
+
+/* ── 设置页：分组卡片与行 ─────────────────────────────────────── */
+body.ui-miuix .mi-card,
+body.ui-material .mi-card {
+  border-radius: var(--ui-radius-card);
+  background: var(--ui-surface);
+  border: 1px solid var(--ui-border);
+  box-shadow: var(--ui-shadow-card);
+  overflow: hidden;
+}
+body.ui-miuix .mi-sec,
+body.ui-material .mi-sec {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: .2px;
+  color: var(--fg3);
+  padding: 18px 12px 7px;
+}
+body.ui-miuix .mi-row,
+body.ui-material .mi-row {
+  min-height: var(--ui-row-h);
+  padding: var(--ui-row-pad);
+  border-bottom: 1px solid var(--ui-divider);
+  transition: background var(--ui-dur) var(--ui-ease);
+}
+body.ui-miuix .mi-card > .mi-row:last-child,
+body.ui-material .mi-card > .mi-row:last-child { border-bottom: 0; }
+body.ui-miuix .mi-row:active { background: color-mix(in srgb, var(--fg) 5%, transparent); }
+body.ui-material .mi-row:active { background: var(--ui-accent-soft); }
+
+/* 图标块：Miuix 圆角方块 + 淡染；Material 圆形 + 淡染 */
+body.ui-miuix .mi-ico,
+body.ui-material .mi-ico {
+  width: var(--ui-icon-box);
+  height: var(--ui-icon-box);
+  border-radius: var(--ui-icon-radius);
+  background: var(--ui-accent-soft);
+  color: var(--accent);
+  font-size: 15px;
+}
+body.ui-material .mi-ico { font-size: 16px; }
+
+/* ── 胶囊按钮 / 分段控件 ─────────────────────────────────────── */
+body.ui-miuix .mi-pill {
+  border: 1px solid var(--ui-border);
+  background: var(--ui-surface-raised);
+  color: var(--fg2);
+  border-radius: 12px;
+  padding: 7px 12px;
+  font-size: 12px;
+  transition: background var(--ui-dur) var(--ui-ease),
+              color var(--ui-dur) var(--ui-ease),
+              border-color var(--ui-dur) var(--ui-ease);
+}
+body.ui-miuix .mi-pill.on {
+  background: var(--ui-accent-soft-strong);
+  border-color: var(--ui-border-strong);
+  color: var(--accent);
+  font-weight: 600;
+}
+body.ui-material .mi-pill {
+  border: 0;
+  background: var(--ui-surface-raised);
+  color: var(--fg2);
+  border-radius: var(--ui-radius-pill);
+  padding: 8px 14px;
+  font-size: 12.5px;
+  font-weight: 500;
+  transition: background var(--ui-dur) var(--ui-ease),
+              color var(--ui-dur) var(--ui-ease);
+}
+body.ui-material .mi-pill.on {
+  background: var(--ui-accent-fill);
+  color: var(--ui-on-accent);
+  font-weight: 600;
+}
+body.ui-material .mi-pill:active { background: var(--ui-accent-soft-strong); }
+
+/* ── 开关 ─────────────────────────────────────────────────────── */
+body.ui-miuix .mi-switch {
+  width: 50px; height: 30px; border-radius: 15px;
+  background: var(--bg4);
+  transition: background var(--ui-dur) var(--ui-ease);
+}
+body.ui-miuix .mi-switch.on { background: var(--ui-accent-fill); }
+body.ui-miuix .mi-switch::after {
+  top: 3px; left: 3px; width: 24px; height: 24px;
+  transition: transform var(--ui-dur) var(--ui-ease);
+}
+body.ui-miuix .mi-switch.on::after { transform: translateX(20px); }
+
+body.ui-material .mi-switch {
+  width: 52px; height: 32px; border-radius: 16px;
+  background: color-mix(in srgb, var(--fg) 14%, transparent);
+  transition: background var(--ui-dur) var(--ui-ease);
+}
+body.ui-material .mi-switch.on { background: var(--ui-accent-fill); }
+body.ui-material .mi-switch::after {
+  top: 4px; left: 4px; width: 24px; height: 24px;
+  transition: transform var(--ui-dur) var(--ui-ease);
+}
+body.ui-material .mi-switch.on::after { transform: translateX(20px); }
+
+/* ── 弹层 / 抽屉 ──────────────────────────────────────────────── */
+body.ui-miuix #drawer {
+  border-right: 1px solid var(--ui-border);
+  background: var(--ui-surface);
+}
+body.ui-material #drawer {
+  border-right: 0;
+  background: var(--ui-surface);
+  box-shadow: var(--ui-shadow-float);
+}
+body.ui-miuix #accentWheelSheet,
+body.ui-material #accentWheelSheet {
+  border-radius: var(--ui-radius-card);
+  background: var(--ui-surface);
+  border: 1px solid var(--ui-border);
+  box-shadow: var(--ui-shadow-float);
+}
+
+/* ── 工具记录 / 思考卡 ───────────────────────────────────────── */
+body.ui-miuix .tool-group,
+body.ui-material .tool-group {
+  border-radius: var(--ui-radius-row);
+  border: 1px solid var(--ui-border);
+  background: var(--ui-surface);
+}
+body.ui-material .tool-group { border: 0; background: var(--ui-surface-raised); }
+body.ui-miuix details.thinking,
+body.ui-material details.thinking {
+  border-radius: var(--ui-radius-row);
+  border: 1px solid var(--ui-border);
+  background: var(--ui-surface);
+}
+body.ui-material details.thinking { border: 0; background: var(--ui-surface-raised); }
+
+/* ── 提问卡片 ─────────────────────────────────────────────────── */
+body.ui-miuix .msg.bot.ask-card,
+body.ui-material .msg.bot.ask-card {
+  border-radius: var(--ui-radius-card);
+  background: var(--ui-surface);
+  border: 1px solid var(--ui-border);
+  box-shadow: var(--ui-shadow-card);
+}
+body.ui-material .msg.bot.ask-card { border: 0; box-shadow: var(--ui-shadow-card); }
+body.ui-miuix .ask-opt,
+body.ui-material .ask-opt {
+  border-radius: var(--ui-radius-row);
+  border: 1px solid var(--ui-border);
+  transition: border-color var(--ui-dur) var(--ui-ease),
+              background var(--ui-dur) var(--ui-ease);
+}
+body.ui-material .ask-opt { border: 1px solid var(--ui-divider); }
+body.ui-miuix .ask-opt.on {
+  border-color: var(--accent);
+  background: var(--ui-accent-soft);
+}
+body.ui-material .ask-opt.on {
+  border-color: transparent;
+  background: var(--ui-accent-soft-strong);
+}
+body.ui-miuix .ask-submit,
+body.ui-material .ask-submit {
+  border-radius: var(--ui-radius-pill);
+  background: var(--ui-accent-fill);
+  color: var(--ui-on-accent);
+}
+body.ui-miuix .ask-skip,
+body.ui-material .ask-skip {
+  border-radius: var(--ui-radius-pill);
+  border: 1px solid var(--ui-border);
+}
+body.ui-material .ask-skip { border: 0; background: var(--ui-surface-raised); }
+body.ui-miuix .ask-free,
+body.ui-material .ask-free {
+  border-radius: var(--ui-radius-row);
+  border: 1px solid var(--ui-border);
+  background: var(--ui-surface-sunken);
+}
+body.ui-material .ask-free { border: 0; background: var(--ui-surface-raised); }
+
+/* ── 顶栏 ───────────────────────────────────────────────────────
+   顶栏的背景被 body[data-glass=...] 与 body.light/dark 的多条 !important 抢着写。
+   Miuix 要「有发丝分割线、无阴影」，Material 要「无分割线、有高度阴影」——
+   这个差别必须靠 !important 才能压过那几条。 */
+body.ui-miuix #topbar,
+body.ui-miuix #topbar.lg-glass,
+body.ui-miuix #ctxBar,
+body.ui-miuix.native-shell #topbar,
+body.ui-miuix.light.native-shell #topbar,
+body.ui-miuix.dark.native-shell #topbar,
+body.ui-miuix.native-shell #ctxBar,
+body.ui-miuix.light.native-shell #ctxBar,
+body.ui-miuix.dark.native-shell #ctxBar {
+  /* 必须用 background 简写，不能只写 background-color：
+     #topbar 带 lg-glass 类，app.css 的 `.lg-glass { background: var(--lg-bg) !important }`
+     是简写，简写会重置 background-color，只写 background-color 会被它盖掉
+     （实测深色下顶栏一直是白条）。而简写里直接放 var(--ui-surface) 是实色，
+     不会触发 color-mix 那个算成纯白的坑。 */
+  background: var(--ui-surface) !important;
+  border-bottom: 1px solid var(--ui-divider) !important;
+  box-shadow: none !important;
+}
+body.ui-material #topbar,
+body.ui-material #topbar.lg-glass,
+body.ui-material #ctxBar,
+body.ui-material.native-shell #topbar,
+body.ui-material.light.native-shell #topbar,
+body.ui-material.dark.native-shell #topbar,
+body.ui-material.native-shell #ctxBar,
+body.ui-material.light.native-shell #ctxBar,
+body.ui-material.dark.native-shell #ctxBar {
+  background: var(--ui-surface) !important;
+  border-bottom: 0 !important;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, .06) !important;
+}
+
+/* ── 风格切换行：设置页里的分段控件 ───────────────────────────── */
+.ui-style-preview {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+/* 每个选项左边画一个 22px 的小样，用形状而不是文字表达风格差异。 */
+.ui-style-swatch {
+  width: 22px; height: 22px;
+  flex: 0 0 auto;
+  border: 1.5px solid currentColor;
+  opacity: .85;
+}
+body.ui-miuix .ui-style-swatch { border-radius: 7px; }
+body.ui-material .ui-style-swatch { border-radius: 11px; }
+
+/* ═══ Vue 设置页（miuix-settings.js）═══════════════════════════════
+   设置页是打包好的第三方 bundle，组件类名是 .m-*，尺寸全走 --m-* token。
+   直接覆盖 token 就能同时改圆角、控件高度与配色，不用碰它的 DOM。
+   下面只覆盖 token 和少数必须改的规则，其余交给 bundle 自己算。 */
+
+/* Miuix：HyperOS 的卡片是大圆角 + 发丝边，行高更松 */
+body.ui-miuix #miuixSettingsRoot {
+  --m-radius-md: 20px;
+  --m-radius-full: 9999px;
+}
+body.ui-miuix #miuixSettingsRoot .m-card {
+  border-radius: 20px !important;
+}
+body.ui-miuix #miuixSettingsRoot .m-card + .m-card { margin-top: 10px; }
+
+/* Material：M3 的卡片是 16px 圆角 + 色调面，行更紧凑 */
+body.ui-material #miuixSettingsRoot {
+  --m-radius-md: 16px;
+  --m-radius-full: 9999px;
+}
+body.ui-material #miuixSettingsRoot .m-card {
+  border-radius: 16px !important;
+  background: var(--ui-surface-raised) !important;
+  box-shadow: var(--ui-shadow-card) !important;
+}
+/* M3 的主按钮是胶囊；Miuix 是中圆角方块 */
+body.ui-material #miuixSettingsRoot .m-button { border-radius: 999px !important; }
+body.ui-miuix #miuixSettingsRoot .m-button { border-radius: 12px !important; }
+body.ui-material #miuixSettingsRoot .m-button--primary {
+  background: var(--ui-accent-fill) !important;
+  color: var(--ui-on-accent) !important;
+}
+
+/* 风格切换的预览小样（设置页里那两行用） */
+.ui-style-hint {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.ui-style-hint b { font-weight: 600; }
+.ui-style-hint small { color: var(--fg3); font-size: 11.5px; line-height: 1.4; }
+
+/* ── 注入到 Vue 设置页的「界面风格」行 ─────────────────────────
+   结构照 extras.js 的 .ms-parallel：标题 + 说明 + 一排 chip。
+   这里的 chip 比别处多一个小样方块，用形状直接表达两套风格的区别。 */
+.ms-ui-style {
+  padding: 14px 16px 4px;
+}
+.ms-ui-style-head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-bottom: 10px;
+}
+.ms-ui-style-head span {
+  font-size: 14.5px;
+  font-weight: 600;
+  color: var(--fg);
+}
+.ms-ui-style-head small {
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: var(--fg3);
+}
+.ms-ui-style-chips {
+  display: flex;
+  gap: 8px;
+}
+.ms-ui-style-chips button {
+  flex: 1 1 0;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 10px 10px;
+  border: 1px solid var(--ui-border, var(--line));
+  border-radius: 12px;
+  background: transparent;
+  color: var(--fg2);
+  font-size: 13px;
+  font-weight: 500;
+  transition: background var(--ui-dur, 180ms) var(--ui-ease, ease),
+              color var(--ui-dur, 180ms) var(--ui-ease, ease),
+              border-color var(--ui-dur, 180ms) var(--ui-ease, ease);
+}
+.ms-ui-style-chips button.on {
+  border-color: var(--ui-border-strong, var(--line));
+  background: var(--ui-accent-soft-strong, rgba(128,128,140,.14));
+  color: var(--accent);
+  font-weight: 600;
+}
+/* Material 的 chip 是胶囊，Miuix 是中圆角 —— 开关本身也要体现风格 */
+body.ui-material .ms-ui-style-chips button { border-radius: 999px; }
+body.ui-miuix .ms-ui-style-chips button { border-radius: 12px; }
+.ms-ui-style-swatch {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 auto;
+  border: 1.5px solid currentColor;
+  opacity: .8;
+}
+
+
