@@ -198,9 +198,17 @@ need(/input\.closest\([^)]*\.ask-card/.test(app),
   `${APP}: scrollAskInputIntoView 只盯着输入框，没按整张卡片判断可见性`);
 need(/card\.scrollHeight > card\.clientHeight/.test(app),
   `${APP}: 没有「卡片内部滚动」的分支（卡片一高就顶飞）`);
-// 可见下界必须扣掉 composer：它是 absolute + z-index，会盖住内容。
-need(/Math\.min\(scRect\.bottom, cwTop\)/.test(app),
-  `${APP}: 可见区没有扣掉 composer 占的高度，卡片的按钮会被它压住`);
+// 卡片只在自己内部滚，绝不滚聊天区 —— 滚聊天区会把卡片顶部裁掉。
+// 实测过：滚 36px，卡片顶部就被裁 12px，看起来像「起飞」。
+need(/card\.scrollTop = Math\.max\(0, target\)/.test(app),
+  `${APP}: 没有滚卡片内部`);
+{
+  // scrollAskInputIntoView 里不允许出现 chatScroll.scrollTop += 之类的写操作。
+  const fn = (app.match(/function scrollAskInputIntoView\([\s\S]*?\n  \}/) || [""])[0];
+  need(fn !== "", `${APP}: 找不到 scrollAskInputIntoView()`);
+  need(!/chatScroll\.scrollTop\s*[+\-]?=/.test(fn),
+    `${APP}: scrollAskInputIntoView 仍在改聊天区滚动位置（会把卡片顶部裁掉）`);
+}
 
 // 13. 状态行不能被 chip 挤坏。
 //     实机上「等待模型响应」被压成「等待模型响…」，chip 被压成「思…」。

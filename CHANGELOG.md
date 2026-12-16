@@ -22,6 +22,22 @@
 「页面能不能跑起来」；类型错误、未定义变量、死代码仍然没人管。这一版补上这两类，
 并修了设置页、收藏页、项目页里肉眼可见的问题。
 
+### 修复：键盘弹起时 composer 沉到键盘底下（第四轮）
+
+这轮终于量清楚了，两个独立问题：
+
+- **composer 沉底**：`keyboardMetrics` 里写的是 `bottom = ime - resizeGap`，前提是
+  「adjustResize 会把窗口缩掉」。实测本机 WebView 的 `innerHeight` 在键盘弹起后
+  **一直是 733**（完全没缩），`resizeGap` 就是 0，于是走「保守贴底」分支
+  `bottom = 6` —— composer 被键盘整个盖住。改成窗口没缩时 `bottom = ime + 6`，
+  并加一条上限（不超过可视高度的 55%），任何情况下 composer 都不会飞到屏幕中间。
+- **卡片顶部被裁**：`scrollAskInputIntoView` 里还留着一条「卡片放得下就滚聊天区」
+  的分支，它把聊天区滚了 36px，卡片顶部被裁掉 12px。卡片现在自己能滚，
+  这条分支永远不该触发 —— 删掉，滚动函数只允许碰 `card.scrollTop`。
+
+探针实测（模拟 ime=360、窗口不缩）：composer 底边 367 ≤ 键盘顶 373；
+卡片顶 113 > 聊天区顶 90；`chatScrollTop: 0`（聊天区没被滚）；状态行不截断。
+
 ### 新增：待办清单与计划模式（照 Claude Code 工作流搬的）
 
 读 `ultraworkers/claw-code`（第三方 Rust 实现，MIT）的 `rust/crates/tools/src/lib.rs`

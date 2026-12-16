@@ -3247,37 +3247,22 @@
       tries++;
       if (!input || !input.isConnected) return;
       var card = input.closest ? input.closest('.ask-card') : null;
-      // 卡片自己滚（CSS max-height + overflow），所以这里滚的是卡片内部，
-      // 不是聊天区。滚聊天区必然把整张卡片推出屏幕 —— 那正是「起飞」。
-      if (card && card.scrollHeight > card.clientHeight + 2) {
+      if (!card) return;
+
+      // 只滚卡片内部，绝不滚聊天区。
+      //
+      // 卡片有 max-height + overflow-y:auto，能自己滚。之前还留了一条
+      // 「卡片放得下就滚聊天区」的分支，结果它把聊天区滚了 36px，
+      // 卡片顶部被裁掉 12px —— 实机上就是「起飞」。整张卡片的位置交给
+      // 聊天区自己的滚动（用户滚的），我们只负责让输入框在卡片里可见。
+      if (card.scrollHeight > card.clientHeight + 2) {
         var cRect = card.getBoundingClientRect();
         var iRect = input.getBoundingClientRect();
-        // 输入框已经在卡片可见区里就不动。
-        if (iRect.top >= cRect.top + 4 && iRect.bottom <= cRect.bottom - 4) {
-          if (tries < 3) setTimeout(place, 100);
-          return;
-        }
-        // 滚到输入框位于卡片中部偏下：上面留出题干，下面留出按钮。
+        if (iRect.top >= cRect.top + 4 && iRect.bottom <= cRect.bottom - 4) return;
         var target = card.scrollTop + (iRect.top - cRect.top) - (cRect.height * 0.55);
         card.scrollTop = Math.max(0, target);
-        if (tries < 3) setTimeout(place, 100);
-        return;
       }
-      // 卡片放得下（没有内部滚动）：只在聊天区里把它挪进可见区。
-      var sc = chatScroll;
-      if (!sc) return;
-      var scRect = sc.getBoundingClientRect();
-      var cw = $('composerWrap');
-      var cwTop = cw ? cw.getBoundingClientRect().top : scRect.bottom;
-      var visTop = scRect.top + 8;
-      var visBottom = Math.min(scRect.bottom, cwTop) - 10;
-      if (visBottom - visTop < 80) return;
-      var r = (card || input).getBoundingClientRect();
-      if (r.top >= visTop && r.bottom <= visBottom) return;
-      var delta = r.bottom > visBottom ? r.bottom - visBottom : r.top - visTop;
-      if (!delta) return;
-      sc.scrollTop += delta;
-      followBottom = false;
+      // 键盘还在动就再等一帧重算；最多三次，避免和用户的滚动打架。
       if (tries < 3) setTimeout(place, 100);
     }
     requestAnimationFrame(function () { requestAnimationFrame(place); });
@@ -7997,9 +7982,32 @@ var slashCache = { at: 0, prompts: [], skills: [] };
     if (!kbd) layoutBase = h;
     var bottom = 86;
     if (kbd) {
-      if (ime > 120) bottom = Math.max(6, ime - resizeGap + 6); // lift by whatever the window did not consume
-      else if (resizeGap > 120) bottom = 6;
-      else bottom = vvGap + 6;
+      // composer 是 position:absolute，bottom 是「距窗口底边多少」。
+      //
+      // 之前写成 `ime - resizeGap`，假设窗口一定缩了。但 adjustResize 下
+      // WebView 的 innerHeight 有时不跟着缩（尤其带 edge-to-edge / 沉浸式时），
+      // resizeGap 就是 0，于是 bottom = 整个键盘高度，composer 被顶到屏幕中间，
+      // 底下留一大片空白 —— 实机上看到的就是这个。
+      //
+      // 正确的判据是 visualViewport：它反映真正可见的那块。vvGap 就是被键盘
+      // 挡住的高度，且已经扣掉了窗口自身的收缩。拿它当 bottom 最稳。
+      if (vvGap > 120) {
+        // visualViewport 最可信：它已经扣掉了窗口自身的收缩。
+        bottom = vvGap + 6;
+      } else if (resizeGap > 120) {
+        // 窗口自己缩够了（innerHeight 变小），贴着窗口底边即可。
+        bottom = 6;
+      } else if (ime > 120) {
+        // 窗口没缩、vv 也没报：说明 WebView 完全没跟着键盘变（本机就是这种）。
+        // 这时 composer 必须自己抬 ime 那么高，否则整块被键盘盖住。
+        bottom = ime + 6;
+      } else {
+        bottom = 6;
+      }
+      // 兜底：任何情况下 bottom 都不能超过可视高度的一半，否则 composer
+      // 会飞到屏幕中间。
+      var cap = Math.max(120, Math.round((vv && vv.height ? vv.height : h) * 0.55));
+      if (bottom > cap) bottom = cap;
     }
     return { kbd: kbd, bottom: bottom, vvGap: vvGap, resizeGap: resizeGap, ime: ime };
   }
@@ -8007,7 +8015,13 @@ var slashCache = { at: 0, prompts: [], skills: [] };
     var m = keyboardMetrics();
     var cw = $('composerWrap');
     if (cw) {
-      try { cw.style.setProperty('bottom', m.bottom + 'px', 'important'); } catch (e) {}
+      try {
+        cw.style.setProperty('bottom', m.bottom + 'px', 'important');
+        // CSS 里 body.kbd-open.native-shell #composerWrap 用 var(--composer-bottom)
+        // 并带 !important，优先级和这里的内联样式打平；两边必须同步写，
+        // 否则 CSS 那条会把计算值按回 6px（composer 就沉到键盘底下）。
+        document.documentElement.style.setProperty('--composer-bottom', m.bottom + 'px');
+      } catch (e) {}
     }
     return m;
   }
@@ -8030,6 +8044,10 @@ var slashCache = { at: 0, prompts: [], skills: [] };
       // 这里再拉一次底会把题干和选项顶飞（实机上就是这么「飞上去」的）。
       var ae = document.activeElement;
       if (ae && ae.closest && ae.closest('.ask-card')) return;
+      // 焦点可能还没落到输入框（键盘动画和 focus 时序不定），所以再加一条：
+      // 页面上只要还有没回答的提问卡片，就别自动滚到底 —— 卡片会自己
+      // 摆进可见区，外面再拉一次就把它顶出去了。
+      if (document.querySelector('.ask-card:not(.done)')) return;
       scrollBottom(true);
     }, 140);
   }
