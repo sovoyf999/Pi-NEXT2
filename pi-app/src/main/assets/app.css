@@ -1159,7 +1159,20 @@ body.dark .extui-acts button, body.dark #extuiOptions .set-btn { background: rgb
   border: 1px solid var(--line); border-radius: var(--radius);
   background: var(--bg2);
   box-shadow: 0 1px 2px rgba(0,0,0,.04);
+  /* 卡片比可见区高时，让它自己滚，而不是把整张卡片推出屏幕。
+     之前靠滚动聊天区来「保证输入框可见」，卡片一高就必然把题干顶飞。 */
+  max-height: calc(100vh - 200px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
+/* 键盘弹起时可见区更矮：把上限压到 composer 之上，卡片内部滚动。 */
+body.kbd-open .msg.bot.ask-card {
+  max-height: calc(100vh - var(--chat-pad, 220px) - 90px);
+}
+/* 卡片被限高后，内边距会把内容挤到边缘；给上下留出滚动空间，
+   不然第一行和最后一行贴着边框，看起来像被切掉。 */
+.msg.bot.ask-card { scroll-padding-block: 8px; }
+.msg.bot.ask-card > :first-child { margin-top: 0; }
 body.dark .msg.bot.ask-card { background: var(--bg3); }
 .msg.bot.ask-card.done { opacity: .82; }
 .ask-head { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
@@ -1690,12 +1703,18 @@ body.dark .fork-item { background: rgba(36,37,42,.68); border-color: rgba(255,25
 #statusLine.busy #curveLoader.on ~ #statusDot { display: none; }
 #statusText {
   flex: 1 1 auto;
-  /* 状态行要同时放下状态文字和三个 chip。chip 文案已经压短（「思考 最大」
-     「确认 开」），这里给状态文字一个够放「等待模型响应」的下限。 */
-  min-width: 8.5em;
+  /* 状态行要同时放下状态文字和三个 chip。之前用 nowrap + ellipsis，
+     窄屏上「37s · 正在向你提问」还是会被切成「37s · 正在向用户…」。
+     改成允许换行：行高只有 1.25，多占一行也比看不见强。 */
+  min-width: 0;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.25;
+  max-height: 2.5em;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
 }
 /* chip 一律不收缩：收缩会把「思考 最大」压成「思…」，比省空间更糟。
    真要放不下时由状态文字省略（它有 text-overflow，看得懂是「被截断」）。 */

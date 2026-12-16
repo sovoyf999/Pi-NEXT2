@@ -563,6 +563,16 @@ public class PiService extends Service implements RuntimeInstaller.Progress {
         return extensionAsset("pi-ask.js", usr, null);
     }
 
+    /** todo_write：多步任务的可视清单（照 Claude Code 的 TodoWrite 搬的）。 */
+    private File todoExtensionFile(File usr) {
+        return extensionAsset("pi-todo.js", usr, null);
+    }
+
+    /** enter_plan_mode / exit_plan_mode：动手前先把工具收成只读，方案要人批准。 */
+    private File planExtensionFile(File usr) {
+        return extensionAsset("pi-plan.js", usr, null);
+    }
+
     /** The user may already have the pi-subagents package installed; loading
      *  our own copy then fails with a duplicate tool name and kills Pi. */
     private boolean installedSubagentPackage() {
@@ -1132,6 +1142,16 @@ public class PiService extends Service implements RuntimeInstaller.Progress {
                         tuiCmd.add("--extension");
                         tuiCmd.add(askExt.getAbsolutePath());
                     }
+                    File todoExt = todoExtensionFile(usr);
+                    if (todoExt != null) {
+                        tuiCmd.add("--extension");
+                        tuiCmd.add(todoExt.getAbsolutePath());
+                    }
+                    File planExt = planExtensionFile(usr);
+                    if (planExt != null) {
+                        tuiCmd.add("--extension");
+                        tuiCmd.add(planExt.getAbsolutePath());
+                    }
                     File subExt = (pref("subagent_mode", true)
                             && (pref("ext_isolation", true) || !installedSubagentPackage()))
                             ? subagentExtensionFile(usr) : null;
@@ -1400,6 +1420,16 @@ public class PiService extends Service implements RuntimeInstaller.Progress {
                 if (askExt != null) {
                     rpcCmd.add("--extension");
                     rpcCmd.add(askExt.getAbsolutePath());
+                }
+                File todoExt = todoExtensionFile(usr);
+                if (todoExt != null) {
+                    rpcCmd.add("--extension");
+                    rpcCmd.add(todoExt.getAbsolutePath());
+                }
+                File planExt = planExtensionFile(usr);
+                if (planExt != null) {
+                    rpcCmd.add("--extension");
+                    rpcCmd.add(planExt.getAbsolutePath());
                 }
                 File subExt = (pref("subagent_mode", true)
                         && (pref("ext_isolation", true) || !installedSubagentPackage()))

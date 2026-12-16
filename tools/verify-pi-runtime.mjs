@@ -165,8 +165,8 @@ need(/addEventListener\('focus', function \(\) \{\s*scrollAskInputIntoView\(inpu
   `${APP}: 卡片输入框没有挂 focus → scrollAskInputIntoView`);
 
 // 9. 状态行要显示中文工具名，不是原始 ask_user。
-need(/tsl\.currentTool = cleanToolSummary\(human/.test(app),
-  `${APP}: 状态行仍在显示原始工具名（ask_user 会显示成「正在ask_u…」）`);
+need(/tsl\.currentTool = human;/.test(app),
+  `${APP}: 状态行仍在显示原始工具名或带摘要的长文案（ask_user 会显示成「正在ask_u…」）`);
 
 // 10. 多选：模型的工具描述必须写明支持多选，否则它会告诉用户「不支持」。
 //     实机上就发生过：schema 里明明有 multiple，模型只读 options 就下了结论。
@@ -196,8 +196,8 @@ need(/ae\.closest\('\.ask-card'\)/.test(app),
 // 可见区必须按卡片整体判断，不能只盯输入框 —— 只盯输入框会把题干和选项顶出去。
 need(/input\.closest\([^)]*\.ask-card/.test(app),
   `${APP}: scrollAskInputIntoView 只盯着输入框，没按整张卡片判断可见性`);
-need(/cr\.height <= visH/.test(app),
-  `${APP}: 没有「卡片放得下就整张摆进来」的分支`);
+need(/card\.scrollHeight > card\.clientHeight/.test(app),
+  `${APP}: 没有「卡片内部滚动」的分支（卡片一高就顶飞）`);
 // 可见下界必须扣掉 composer：它是 absolute + z-index，会盖住内容。
 need(/Math\.min\(scRect\.bottom, cwTop\)/.test(app),
   `${APP}: 可见区没有扣掉 composer 占的高度，卡片的按钮会被它压住`);
@@ -207,8 +207,8 @@ need(/Math\.min\(scRect\.bottom, cwTop\)/.test(app),
 //     两处都要保证：状态文字有下限，chip 不收缩。
 {
   const st = (css.match(/#statusText\s*\{[^}]*\}/) || [""])[0];
-  need(/min-width:\s*8\.5em/.test(st),
-    `${CSS}: #statusText 的最小宽度太小（chip 会把状态文字挤成省略号）`);
+  need(/-webkit-line-clamp/.test(st),
+    `${CSS}: #statusText 没有换行上限（要么被 ellipsis 吃字，要么撑爆状态行）`);
   const chipRule = (css.match(/#statusLine > #thinkChip,[\s\S]{0,120}?\{[^}]*\}/) || [""])[0];
   need(/flex:\s*0 0 auto/.test(chipRule),
     `${CSS}: 状态行 chip 允许收缩会被压成「思…」，应固定为 flex: 0 0 auto`);
@@ -257,7 +257,66 @@ need(/onPercent/.test(read("pi-app/src/main/java/dev/pidesktop/PiUpdater.kt")),
 need(!/ub\.classList\.toggle\('hidden', !hasNew/.test(app),
   `${APP}: 「更新 Pi」按钮仍在新版本未知时隐藏（用户看不出这里能更新）`);
 
-// 18. 轮盘的 HEX/透明度必须插进弹层，不能被设置页里那个 .ms-picker 抢走。
+// 18. 卡片自己滚，而不是把整张卡片推出屏幕。
+//     实机上「点输入框卡片起飞」修了两轮才干净：第一轮改滚动函数、第二轮
+//     才发现 syncNativeDock 也在抢。第三轮的正解是让卡片内部滚动。
+{
+  const card = (css.match(/\.msg\.bot\.ask-card\s*\{[^}]*\}/) || [""])[0];
+  need(/overflow-y:\s*auto/.test(card),
+    `${CSS}: .ask-card 没有内部滚动 —— 卡片比可见区高时只能把题干顶飞`);
+  need(/max-height:/.test(card), `${CSS}: .ask-card 缺少 max-height`);
+  need(/body\.kbd-open \.msg\.bot\.ask-card\s*\{[^}]*max-height/.test(css),
+    `${CSS}: 键盘弹起时没有压卡片高度上限`);
+  // 滚动的目标必须是卡片内部，不是聊天区。
+  need(/card\.scrollTop = Math\.max\(0, target\)/.test(app),
+    `${APP}: scrollAskInputIntoView 没有滚卡片内部（滚聊天区必然顶飞）`);
+}
+
+// 19. 状态行不能再被省略。
+//     实机上「正在向你提问」被切成「正在向用户…」。两处都要改：
+//     状态行只放短标签（不带参数摘要），并且允许换行而不是 ellipsis。
+need(/tsl\.currentTool = human;/.test(app),
+  `${APP}: 状态行仍把参数摘要拼进工具名，窄屏上必然被省略`);
+need(/tsl\.currentToolDetail = sm/.test(app),
+  `${APP}: 摘要没有单独存起来（应放 currentToolDetail，供工具卡片用）`);
+{
+  const st = (css.match(/#statusText\s*\{[^}]*\}/) || [""])[0];
+  need(/white-space:\s*normal/.test(st),
+    `${CSS}: #statusText 仍是 nowrap，长文案会被 ellipsis 吃掉`);
+  need(/-webkit-line-clamp/.test(st), `${CSS}: #statusText 没有限制最大行数`);
+}
+
+// 20. 计时器要跨重进/切会话保留。
+//     实机上退后台再回来，秒数从 0 重数。起点必须存在 slot 上，不是局部变量。
+need(/slWait\.turnStartedAt = Date\.now\(\)/.test(app),
+  `${APP}: 计时起点没有存到 slot 上（重进就归零）`);
+need(/function startTurnTicker\(/.test(app), `${APP}: 缺少 startTurnTicker()`);
+need(/rs\.turnStartedAt/.test(app),
+  `${APP}: piOnResume 没有按 turnStartedAt 重算秒数（后台回来会停在旧数字）`);
+
+// 21. 待办清单与计划模式：照 Claude Code 搬过来的两套工作流。
+for (const f of ["pi-todo.js", "pi-plan.js"]) {
+  need(read(`pi-app/src/main/assets/${f}`) !== "", `缺少 pi-app/src/main/assets/${f}`);
+}
+{
+  // PiService.java 在自测 fixture 里是桩文件（没有真实挂载代码），
+  // 所以这组只在仓库里有完整实现时才检查 —— 否则自测会因为桩文件假红。
+  const svc = read("pi-app/src/main/java/dev/pidesktop/PiService.java");
+  if (/class PiService\s+extends\s+Service/.test(svc)) {
+    for (const f of ["pi-todo.js", "pi-plan.js"]) {
+      // 用字符串包含而不是拼正则：文件名是常量，拼正则既要转义又容易被
+      // CodeQL 判成 incomplete-sanitization，纯属给自己找麻烦。
+      need(svc.includes(`extensionAsset("${f}"`), `PiService.java: ${f} 没有挂载点`);
+    }
+    for (const cmd of ["tuiCmd", "rpcCmd"]) {
+      const has = svc.split(cmd + ".add(\"--extension\")").length - 1;
+      // permission + memory + ask + todo + plan = 5 处挂载
+      need(has >= 5, `PiService.java: ${cmd} 只挂了 ${has} 个扩展，应为 5 个`);
+    }
+  }
+}
+
+// 22. 轮盘的 HEX/透明度必须插进弹层，不能被设置页里那个 .ms-picker 抢走。
 {
   const wheel = read("pi-app/src/main/assets/accent-wheel.js");
   need(wheel !== "", "缺少 pi-app/src/main/assets/accent-wheel.js");
