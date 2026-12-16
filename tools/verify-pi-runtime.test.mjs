@@ -216,16 +216,19 @@ scenario("kbd_steals_scroll",
   },
   "无条件滚到底会把提问卡片顶飞");
 
-scenario("visible_area_ignores_composer",
+scenario("scroll_function_touches_chat",
   (d) => {
-    // 可见下界不扣 composer：卡片的按钮会被浮在上面的输入框压住。
+    // 滚动函数去改聊天区：会把卡片顶部裁掉（实测裁 12px）。
     const p = path.join(d, "pi-app/src/main/assets/app.js");
     const c = fs.readFileSync(p, "utf8");
-    const next = c.replace("Math.min(scRect.bottom, cwTop)", "scRect.bottom");
+    const next = c.replace(
+      "        card.scrollTop = Math.max(0, target);",
+      "        chatScroll.scrollTop += 36;\n        card.scrollTop = Math.max(0, target);",
+    );
     fs.writeFileSync(p, next);
     return next !== c;
   },
-  "没有扣掉 composer 占的高度");
+  "仍在改聊天区滚动位置");
 
 scenario("status_text_min_too_small",
   (d) => {

@@ -4419,7 +4419,12 @@ body.native-shell #composerWrap::after { display: none !important; }
 @keyframes chatEnter { from { opacity: .2; transform: translateY(10px) scale(.995); } to { opacity: 1; transform: none; } }
 
 /* keyboard open: the floating composer sits right on the IME, no big gap */
-body.kbd-open.native-shell #composerWrap { bottom: 6px !important; }
+/* 键盘弹起时 composer 要抬到键盘之上。
+   这里原本写死 `bottom: 6px !important`，前提是「adjustResize 会把窗口缩掉」。
+   实测本机 adjustResize 下 WebView 的 innerHeight 不变（一直是 733），
+   composer 就被按在窗口底边、整个被键盘盖住，看起来像「浮在屏幕中间」。
+   bottom 由 JS 按 visualViewport 实时算，这里不要再抢。 */
+body.kbd-open.native-shell #composerWrap { bottom: var(--composer-bottom, 6px) !important; }
 
 /* tool-approval chip + status row: glass instead of a flat pill */
 #statusLine .access-chip, .access-chip {
