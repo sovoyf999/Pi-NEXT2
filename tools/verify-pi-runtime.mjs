@@ -222,6 +222,49 @@ need(/'确认 ' \+ \(on \? '开' : '关'\)/.test(app),
 need(!/var txt = \$\('accessChip'\)\.textContent/.test(app),
   `${APP}: accessChip 的点击仍在从文案反推状态，文案一改就会点反`);
 
+// 14. 更新面板的说明文字不能被全局样式藏掉。
+//     实机上「版本号 / 下载位置 / 关于更新」三行全是空的，看着像没做完。
+//     根因是一条 `.mi-row-main small { display: none }`，设置页靠 !important
+//     单独救回来了，更新面板不在那个容器里，于是整片说明消失。
+need(!/\.mi-row-main small\s*\{\s*display:\s*none/.test(css),
+  `${CSS}: 存在 .mi-row-main small { display: none } —— 会把更新面板的版本号/下载位置/关于更新全部藏掉`);
+for (const id of ["updAppVer", "updRuntimeVer"]) {
+  need(new RegExp(`id="${id}"`).test(html), `${HTML}: 缺少 #${id}`);
+}
+// 这两行只有 small 有内容，small 一藏就是空行。
+need(/<small id="updAppVer">/.test(html), `${HTML}: #updAppVer 必须挂在 <small> 上（渲染版本号）`);
+
+// 15. 更新面板两排按钮必须同一种对齐方式，否则看起来一高一低。
+{
+  const rowA = (css.match(/#updRuntimeRow\s*\{[^}]*\}/) || [""])[0];
+  need(/justify-content:\s*flex-end/.test(rowA),
+    `${CSS}: #updRuntimeRow 与下面那排按钮对齐方式不一致（应同为 flex-end）`);
+}
+
+// 16. 下载必须有进度。
+need(/window\.piRuntimePercent/.test(app), `${APP}: 缺少 window.piRuntimePercent 回调`);
+need(/function piUpdBar\(/.test(app), `${APP}: 缺少进度条渲染 piUpdBar()`);
+need(/id="updPiBarFill"/.test(html) && /id="updPiBarPct"/.test(html),
+  `${HTML}: 缺少下载进度条元素（#updPiBarFill / #updPiBarPct）`);
+need(/piUpdBar\(-1\)/.test(app), `${APP}: 开始更新时没有先把不确定进度条转起来`);
+need(/piUpdBar\(null\)/.test(app), `${APP}: 更新结束后没有收起进度条`);
+need(/onPercent/.test(read("pi-app/src/main/java/dev/pidesktop/PiUpdater.kt")),
+  "PiUpdater.kt: 缺少 onPercent 进度回调（只有文字没有百分比）");
+
+// 17. 「更新 Pi」按钮不能一直藏着。
+//     之前只有查到新版本才显示，用户看到一排只剩「检查 Pi 新版本」，
+//     根本不知道这里能更新。
+need(!/ub\.classList\.toggle\('hidden', !hasNew/.test(app),
+  `${APP}: 「更新 Pi」按钮仍在新版本未知时隐藏（用户看不出这里能更新）`);
+
+// 18. 轮盘的 HEX/透明度必须插进弹层，不能被设置页里那个 .ms-picker 抢走。
+{
+  const wheel = read("pi-app/src/main/assets/accent-wheel.js");
+  need(wheel !== "", "缺少 pi-app/src/main/assets/accent-wheel.js");
+  need(/getElementById\('accentWheelSheet'\)/.test(wheel),
+    "accent-wheel.js: ensureFields 没有限定在 #accentWheelSheet 内查找 —— 会把 HEX/透明度插到设置页里");
+}
+
 if (problems.length) {
   console.error("PI RUNTIME UPDATE: FAIL");
   for (const p of problems) console.error("  x " + p);

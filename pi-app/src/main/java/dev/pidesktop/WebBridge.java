@@ -4062,6 +4062,10 @@ final class WebBridge {
                                     host.js("window.piRuntimeProgress && window.piRuntimeProgress(" +
                                             MainActivity.quote(msg) + ")");
                                 }
+
+                                @Override public void onPercent(final int pct) {
+                                    host.js("window.piRuntimePercent && window.piRuntimePercent(" + pct + ")");
+                                }
                             });
                 } catch (Throwable t) {
                     r = fileError(String.valueOf(t.getMessage()));

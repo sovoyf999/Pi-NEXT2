@@ -8933,6 +8933,25 @@ var slashCache = { at: 0, prompts: [], skills: [] };
     el.textContent = text || '';
     el.className = 'upd-msg' + (kind ? ' ' + kind : '');
   }
+  /** 进度条：pct < 0 表示不确定进度（一直转），>=0 显示百分比。 */
+  function piUpdBar(pct) {
+    var row = $('updPiBarRow');
+    var fill = $('updPiBarFill');
+    var label = $('updPiBarPct');
+    if (!row || !fill) return;
+    var on = pct != null && pct >= 0;
+    row.classList.toggle('hidden', pct == null);
+    row.classList.toggle('indeterminate', !on);
+    if (!on) {
+      fill.style.width = '35%';
+      if (label) label.textContent = '';
+      return;
+    }
+    var v = Math.max(0, Math.min(100, Math.round(pct)));
+    fill.style.width = v + '%';
+    if (label) label.textContent = v + '%';
+  }
+
   function piUpdBusy(on, label) {
     piUpdState.busy = !!on;
     ['updPiCheck', 'updPiUpdate', 'updPiRollback'].forEach(function (id) {
@@ -8972,7 +8991,19 @@ var slashCache = { at: 0, prompts: [], skills: [] };
     }
     if (ub) {
       var hasNew = !!(piUpdState.latest && cur && cmpVersion(piUpdState.latest, cur) > 0);
-      ub.classList.toggle('hidden', !hasNew || piUpdState.busy);
+      // 没检查过也要让按钮在：整排只剩「检查 Pi 新版本」一颗，用户看不出
+      // 这里能更新。没查到新版本时置灰并说明原因，比直接藏起来清楚。
+      ub.classList.remove('hidden');
+      if (piUpdState.busy) {
+        ub.disabled = true;
+        ub.textContent = '更新中…';
+      } else if (hasNew) {
+        ub.disabled = false;
+        ub.textContent = '更新到 ' + piUpdState.latest;
+      } else {
+        ub.disabled = true;
+        ub.textContent = '更新 Pi';
+      }
     }
   }
 
@@ -9026,6 +9057,7 @@ var slashCache = { at: 0, prompts: [], skills: [] };
       if (!ok) return;
       piUpdBusy(true, '更新中…');
       piUpdMsg('正在准备更新到 Pi ' + ver + '…', '');
+      piUpdBar(-1); // 先转起来，等原生报出百分比再换成定值
       bridge.piRuntimeUpdateAsync(ver);
     });
   }
@@ -9034,8 +9066,14 @@ var slashCache = { at: 0, prompts: [], skills: [] };
     piUpdMsg(String(msg || ''), '');
   };
 
+  window.piRuntimePercent = function (pct) {
+    var n = Number(pct);
+    piUpdBar(isFinite(n) ? n : -1);
+  };
+
   window.piRuntimeUpdateResult = function (r) {
     piUpdBusy(false);
+    piUpdBar(null);
     if (!r || !r.ok) {
       piUpdMsg('更新失败：' + ((r && r.error) || '未知错误'), 'err');
       toast('Pi 更新失败');

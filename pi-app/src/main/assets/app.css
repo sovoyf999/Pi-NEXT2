@@ -830,7 +830,10 @@ body.dark .mi-card { background: #1c1c1e; }
 body.dark .mi-row { border-bottom-color: rgba(255,255,255,.07); }
 .mi-ico { display: none; }
 .mi-row-main b { font-size: 17px; font-weight: 500; letter-spacing: -.1px; }
-.mi-row-main small { display: none; }
+/* 说明文字不能藏：版本号、下载位置、关于更新这些行只有 small 有内容，
+   藏掉之后整行看起来就是「点了没反应」。设置页之前用 !important 单独救回来，
+   更新面板不在 .settings-page 里，于是三条说明全部消失 —— 别再按容器打补丁。 */
+.mi-row-main small { color: #8e8e93; font-size: 12px; line-height: 1.4; }
 .mi-chev { font-size: 22px; color: #c7c7cc; }
 .mi-val { font-size: 16px; color: #8e8e93; }
 .mi-select { background: transparent; color: #8e8e93; font-size: 16px; padding: 4px 0; }
@@ -4658,8 +4661,12 @@ body.native-shell .mi-scroll { padding-bottom: calc(128px + var(--safe-b)) !impo
 }
 #accentWheelSheet.hidden { display: none; }
 .aw-picker {
-  width: min(88vw, 360px); background: var(--bg2); color: var(--fg);
+  width: min(88vw, 360px); max-height: 88vh; overflow-y: auto;
+  background: var(--bg2); color: var(--fg);
   border-radius: 24px; padding: 16px; box-shadow: 0 18px 60px rgba(0,0,0,.35);
+  /* 弹层必须真的挡住后面的设置页：只靠外层 rgba 背景，页面滚动时
+     底下的文字会从圆角外透出来，看起来像内容叠在一起。 */
+  position: relative; z-index: 1;
 }
 .aw-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; font-size: 16px; }
 .ms-wheel-wrap { position: relative; width: 100%; aspect-ratio: 1; }
@@ -6132,10 +6139,37 @@ html body #updateSheet .sheet-title { font-size: 21px; font-weight: 700; letter-
 .upd-state.ok { background: color-mix(in srgb, var(--accent) 13%, transparent); color: var(--accent); }
 .upd-state.new { background: color-mix(in srgb, var(--accent) 20%, transparent); color: var(--accent); font-weight: 600; }
 /* Pi 运行时那一行：三颗按钮要能换行，手机上挤在一行会互相压字。 */
-#updRuntimeRow { flex-wrap: wrap; justify-content: flex-start; gap: 8px; }
+/* Pi 运行时那一排按钮：和下面「检查更新/更新日志/打开 Release 页」对齐方式
+   必须一致（都靠右），否则两排看起来一高一低、左右参差。 */
+#updRuntimeRow { flex-wrap: wrap; justify-content: flex-end; gap: 10px; }
 #updRuntimeRow .mi-pill { flex: 0 1 auto; }
 #updRuntimeRow .mi-pill:disabled { opacity: .55; }
 #updPiMsgRow .upd-msg { word-break: break-word; }
+/* 下载进度条：确定进度显示百分比，不确定进度（还在解析包）走循环动画。 */
+.upd-bar-row { gap: 10px; align-items: center; border-bottom: 0; padding-top: 6px; padding-bottom: 10px; }
+.upd-bar {
+  flex: 1 1 auto; min-width: 0; height: 6px; border-radius: 3px; overflow: hidden;
+  background: color-mix(in srgb, var(--fg) 12%, transparent);
+}
+.upd-bar > i {
+  display: block; height: 100%; width: 0;
+  background: var(--accent); border-radius: 3px;
+  transition: width .25s var(--ease-ios);
+}
+.upd-bar-row.indeterminate .upd-bar > i {
+  transition: none;
+  animation: updBarSlide 1.1s ease-in-out infinite;
+}
+@keyframes updBarSlide {
+  0%   { transform: translateX(-100%); }
+  100% { transform: translateX(285%); }
+}
+.upd-bar-pct {
+  flex: 0 0 auto; min-width: 3.2em; text-align: right;
+  font-size: 11.5px; font-family: var(--mono); color: var(--fg3);
+}
+/* 更新面板里所有按钮统一高度和内边距，避免不同排之间高低不齐。 */
+#updateSheet .mi-pill { min-height: 34px; display: inline-flex; align-items: center; justify-content: center; }
 .upd-msg-row { min-height: 0; padding-top: 12px; padding-bottom: 12px; }
 .upd-msg { font-size: 12.5px; line-height: 1.55; color: var(--fg3); }
 .upd-msg.pending { color: var(--fg2); }

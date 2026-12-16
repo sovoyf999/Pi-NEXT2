@@ -23,6 +23,7 @@ const FILES = [
   "pi-app/src/main/assets/app.js",
   "pi-app/src/main/assets/app.css",
   "pi-app/src/main/assets/pi-ask.js",
+  "pi-app/src/main/assets/accent-wheel.js",
   "pi-app/src/main/java/dev/pidesktop/WebBridge.java",
   "pi-app/src/main/java/dev/pidesktop/PiUpdater.kt",
 ];
@@ -269,6 +270,62 @@ scenario("access_chip_parses_text",
     return next !== c;
   },
   "仍在从文案反推状态");
+
+// ---- 2d. 更新面板说明文字与进度（第三轮实机回归） ----
+scenario("small_hidden_globally",
+  (d) => {
+    // 全局藏掉 .mi-row-main small：更新面板的版本号/下载位置/关于更新全变空行。
+    const p = path.join(d, "pi-app/src/main/assets/app.css");
+    const c = fs.readFileSync(p, "utf8");
+    const next = c.replace(/\.mi-row-main small \{ color: #8e8e93; font-size: 12px; line-height: 1\.4; \}/,
+      ".mi-row-main small { display: none; }");
+    fs.writeFileSync(p, next);
+    return next !== c;
+  },
+  "会把更新面板的版本号/下载位置/关于更新全部藏掉");
+
+scenario("runtime_row_misaligned",
+  (d) => {
+    const p = path.join(d, "pi-app/src/main/assets/app.css");
+    const c = fs.readFileSync(p, "utf8");
+    const next = c.replace(/#updRuntimeRow \{ flex-wrap: wrap; justify-content: flex-end;/,
+      "#updRuntimeRow { flex-wrap: wrap; justify-content: flex-start;");
+    fs.writeFileSync(p, next);
+    return next !== c;
+  },
+  "对齐方式不一致");
+
+scenario("no_download_progress",
+  (d) => {
+    // 去掉百分比回调：只剩一句静态文字，用户不知道下到哪了。
+    const p = path.join(d, "pi-app/src/main/assets/app.js");
+    const c = fs.readFileSync(p, "utf8");
+    const next = c.replace(/window\.piRuntimePercent = function \(pct\) \{/, "window.__removedPercent = function (pct) {");
+    fs.writeFileSync(p, next);
+    return next !== c;
+  },
+  "缺少 window.piRuntimePercent");
+
+scenario("update_button_always_hidden",
+  (d) => {
+    const p = path.join(d, "pi-app/src/main/assets/app.js");
+    const c = fs.readFileSync(p, "utf8");
+    const next = c.replace("ub.classList.remove('hidden');", "ub.classList.toggle('hidden', !hasNew || piUpdState.busy);");
+    fs.writeFileSync(p, next);
+    return next !== c;
+  },
+  "仍在新版本未知时隐藏");
+
+scenario("wheel_fields_stolen",
+  (d) => {
+    // 不限定在弹层里找 .ms-picker：HEX/透明度会插进设置页那个轮盘。
+    const p = path.join(d, "pi-app/src/main/assets/accent-wheel.js");
+    const c = fs.readFileSync(p, "utf8");
+    const next = c.replace(/var host = document\.getElementById\('accentWheelSheet'\);/, "var host = null;");
+    fs.writeFileSync(p, next);
+    return next !== c;
+  },
+  "没有限定在 #accentWheelSheet 内查找");
 
 // ---- 3. 缺文件也要红 ----
 scenario("missing_updater_file",

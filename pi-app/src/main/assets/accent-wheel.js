@@ -132,7 +132,13 @@
 
   function ensureFields(cv) {
     if (fields) return;
-    var picker = (cv && cv.closest && cv.closest('.ms-picker')) || document.querySelector('.ms-picker');
+    // 只在轮盘弹层里找：设置页里也有一个 .ms-picker（自带 canvas），
+    // 用 document.querySelector 会先命中它，把 HEX/透明度插到设置页里，
+    // 弹层这边就只剩一个孤零零的色相环 —— 实机上看到的就是这种错位。
+    var host = document.getElementById('accentWheelSheet');
+    var picker = (cv && cv.closest && cv.closest('.ms-picker'))
+      || (host && host.querySelector('.ms-picker'))
+      || document.querySelector('.ms-picker');
     if (!picker) return;
     fields = document.createElement('div');
     fields.className = 'ms-accent-fields';
