@@ -41,6 +41,8 @@ jobs:
           node --check pi-app/src/main/assets/pi-subagent.js
           node --check pi-app/src/main/assets/pi-memory.js
           node --check pi-app/src/main/assets/pi-ask.js
+          node --check pi-app/src/main/assets/pi-todo.js
+          node --check pi-app/src/main/assets/pi-plan.js
           node --check pi-app/src/main/assets/pi-protocol.js
           node --check permission-extension.js
 
@@ -49,6 +51,7 @@ jobs:
           node tools/verify-permission-unit.mjs
           node tools/verify-subagent-unit.mjs
           node tools/verify-ask-unit.mjs
+          node tools/verify-workflow-unit.mjs
 
       - name: WebView UI gate (headless chromium)
         # 前五道门禁全是静态文本检查，没有一条会真正执行 app.js。这一道跑真页面：

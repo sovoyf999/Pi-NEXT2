@@ -24,6 +24,8 @@ const FILES = [
   "pi-app/src/main/assets/app.css",
   "pi-app/src/main/assets/pi-ask.js",
   "pi-app/src/main/assets/accent-wheel.js",
+  "pi-app/src/main/assets/pi-todo.js",
+  "pi-app/src/main/assets/pi-plan.js",
   "pi-app/src/main/java/dev/pidesktop/WebBridge.java",
   "pi-app/src/main/java/dev/pidesktop/PiUpdater.kt",
 ];
@@ -193,7 +195,7 @@ scenario("raw_tool_name_in_status",
   (d) => {
     const p = path.join(d, "pi-app/src/main/assets/app.js");
     const c = fs.readFileSync(p, "utf8");
-    const next = c.replace("tsl.currentTool = cleanToolSummary(human", "tsl.currentTool = cleanToolSummary(String(name");
+    const next = c.replace("tsl.currentTool = human;", "tsl.currentTool = String(name);");
     fs.writeFileSync(p, next);
     return next !== c;
   },
@@ -229,11 +231,13 @@ scenario("status_text_min_too_small",
   (d) => {
     const p = path.join(d, "pi-app/src/main/assets/app.css");
     const c = fs.readFileSync(p, "utf8");
-    const next = c.replace(/min-width:\s*8\.5em/, "min-width: 5em");
+    // 只改 #statusText 那条：app.css 里还有两处 line-clamp，改错地方就是假绿。
+    const next = c.replace(/(#statusText\s*\{[^}]*?)-webkit-line-clamp: 2;/,
+      "$1");
     fs.writeFileSync(p, next);
     return next !== c;
   },
-  "最小宽度太小");
+  "没有换行上限");
 
 scenario("chip_allowed_to_shrink",
   (d) => {

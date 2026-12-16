@@ -101,6 +101,8 @@ export default [
       "pi-app/src/main/assets/pi-subagent.js",
       "pi-app/src/main/assets/pi-permission.js",
       "pi-app/src/main/assets/pi-ask.js",
+      "pi-app/src/main/assets/pi-todo.js",
+      "pi-app/src/main/assets/pi-plan.js",
     ],
   },
   js.configs.recommended,

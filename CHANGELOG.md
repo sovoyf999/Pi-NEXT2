@@ -22,6 +22,35 @@
 「页面能不能跑起来」；类型错误、未定义变量、死代码仍然没人管。这一版补上这两类，
 并修了设置页、收藏页、项目页里肉眼可见的问题。
 
+### 新增：待办清单与计划模式（照 Claude Code 工作流搬的）
+
+读 `ultraworkers/claw-code`（第三方 Rust 实现，MIT）的 `rust/crates/tools/src/lib.rs`
+时发现 Pi 缺了 Claude Code 工作流的两块骨架，补上：
+
+- **`todo_write`**（`pi-todo.js`）：语义逐条对齐 claw-code 的 `TodoWrite` ——
+  每次提交**完整**清单（不是增量）、全部完成时清空持久化文件、状态只有三种。
+  还搬了它的 `verification_nudge_needed`：全部完成、条目 ≥3、却没有一条写的是
+  验证时，在结果里加一句提醒。这条治的是「模型干完就宣布胜利、从没跑过测试」。
+- **`enter_plan_mode` / `exit_plan_mode`**（`pi-plan.js`）：进入后工具集换成只读
+  （read/ls/find/grep/ask_user/todo_write），模型只能看不能改；方案写好调
+  `exit_plan_mode` 让人批准，批准后按**进入前的工具集**恢复（不是恢复成全部 ——
+  用户可能在进入前就关过某些能力）。
+
+两条都挂在 TUI 和 RPC 两条拉起路径上，新增 `tools/verify-workflow-unit.mjs`（14 例）。
+
+### 修复：卡片起飞、计时归零、状态行省略
+
+- **点输入框卡片起飞（第三轮）**：前两轮改的是滚动函数，这次改结构 —— 卡片
+  `max-height + overflow-y: auto` **自己滚**，整张卡片固定在可见区内；滚动目标
+  从聊天区改成卡片内部。探针实测：卡片 172px 高、内部内容 1141px、输入框在卡片内可见。
+- **秒数重进归零**：计时起点从局部变量 `waitT0` 改存 `slots[n].turnStartedAt`，
+  切会话/退后台都在；`piOnResume` 回来立刻按它重算一次（后台时定时器被系统挂起，
+  不重算会停在旧数字）。
+- **「正在向你提问」被省略**：状态行原来把参数摘要也拼进工具名
+  （`向用户提问 · 超时测试：这一轮我不给任何选项…`），窄屏上连「提问」都显示不完。
+  改成状态行只放短标签，摘要存 `currentToolDetail` 给工具卡片用；
+  `#statusText` 从 `nowrap + ellipsis` 改成允许换行 + 最多两行。
+
 ### 新增：Pi 运行时独立更新（不再随 APK 走）
 
 此前 Pi 本体（`@earendil-works/pi-coding-agent`）躺在 `usr.zip` 里，上游发一版就得重打

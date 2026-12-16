@@ -1958,7 +1958,7 @@
 
   function toolLabel(name) {
     var n = String(name || '').toLowerCase();
-    if (/ask_user|askuser/.test(n)) return '向用户提问';
+    if (/ask_user|askuser/.test(n)) return '向你提问';
     if (/bash|shell|exec|command/.test(n)) return '运行命令';
     if (/read/.test(n)) return '读取文件';
     if (/write/.test(n)) return '写入文件';
@@ -2196,9 +2196,12 @@
         var isSub = String(name || '').toLowerCase() === 'subagent';
         if (stateText === '运行中') {
           var sm = toolSummaryArg(name, args);
-          // 状态行显示给人看的中文名，不是原始工具名（ask_user → 向用户提问）。
+          // 状态行只放短标签：它还要和三个 chip 挤在一行里。
+          // 以前把参数摘要也拼进来（「向用户提问 · 超时测试：这一轮我不给任何选项…」），
+          // 结果连「提问」两个字都显示不完。摘要去工具卡片里看。
           var human = toolLabel(name);
-          tsl.currentTool = cleanToolSummary(human + (sm ? ' · ' + sm : ''), 100);
+          tsl.currentTool = human;
+          tsl.currentToolDetail = sm || '';
           if (isBackgroundTool(name, args)) {
             var bl = tsl.backgroundTasks;
             if (!bl) bl = tsl.backgroundTasks = [];
@@ -3243,51 +3246,38 @@
     function place() {
       tries++;
       if (!input || !input.isConnected) return;
+      var card = input.closest ? input.closest('.ask-card') : null;
+      // 卡片自己滚（CSS max-height + overflow），所以这里滚的是卡片内部，
+      // 不是聊天区。滚聊天区必然把整张卡片推出屏幕 —— 那正是「起飞」。
+      if (card && card.scrollHeight > card.clientHeight + 2) {
+        var cRect = card.getBoundingClientRect();
+        var iRect = input.getBoundingClientRect();
+        // 输入框已经在卡片可见区里就不动。
+        if (iRect.top >= cRect.top + 4 && iRect.bottom <= cRect.bottom - 4) {
+          if (tries < 3) setTimeout(place, 100);
+          return;
+        }
+        // 滚到输入框位于卡片中部偏下：上面留出题干，下面留出按钮。
+        var target = card.scrollTop + (iRect.top - cRect.top) - (cRect.height * 0.55);
+        card.scrollTop = Math.max(0, target);
+        if (tries < 3) setTimeout(place, 100);
+        return;
+      }
+      // 卡片放得下（没有内部滚动）：只在聊天区里把它挪进可见区。
       var sc = chatScroll;
       if (!sc) return;
-      var card = input.closest ? input.closest('.ask-card') : null;
       var scRect = sc.getBoundingClientRect();
       var cw = $('composerWrap');
-      var cwRect = cw ? cw.getBoundingClientRect() : null;
-      var cwTop = cwRect ? cwRect.top : scRect.bottom;
-      // 可见下界取「聊天区底部」和「composer 顶边」里更靠上的那个。
-      // composer 是 position:absolute + z-index，键盘弹起时它浮在内容之上，
-      // 不让出这一块，卡片的按钮就被压在它底下。
+      var cwTop = cw ? cw.getBoundingClientRect().top : scRect.bottom;
       var visTop = scRect.top + 8;
       var visBottom = Math.min(scRect.bottom, cwTop) - 10;
-      var visH = visBottom - visTop;
-      if (visH < 80) return; // 空间小到没法摆，交给系统
-
-      var delta = 0;
-      if (card) {
-        var cr = card.getBoundingClientRect();
-        if (cr.height <= visH) {
-          // 卡片放得下：整张摆进来。已经在里面就一动不动。
-          if (cr.top >= visTop && cr.bottom <= visBottom) return;
-          delta = cr.bottom > visBottom ? cr.bottom - visBottom : cr.top - visTop;
-        } else {
-          // 卡片比可见区高，「看到题干」和「看到输入框」不能兼得。
-          // 用户此刻在打字，优先输入框：滚到输入框可见为止。
-          // 若输入框已经可见，再尽量把卡片顶边往上拉（不把它顶出去）。
-          var r0 = input.getBoundingClientRect();
-          if (r0.bottom > visBottom) delta = r0.bottom - visBottom;
-          else if (r0.top < visTop) delta = r0.top - visTop;
-          else if (cr.top < visTop) delta = cr.top - visTop;
-          else if (cr.top > visTop) {
-            // 还能往上挪多少而不让输入框出界
-            delta = Math.min(cr.top - visTop, visBottom - r0.bottom);
-            if (delta < 0) delta = 0;
-          }
-        }
-      } else {
-        var r = input.getBoundingClientRect();
-        if (r.top >= visTop && r.bottom <= visBottom) return;
-        delta = r.bottom > visBottom ? r.bottom - visBottom : r.top - visTop;
-      }
+      if (visBottom - visTop < 80) return;
+      var r = (card || input).getBoundingClientRect();
+      if (r.top >= visTop && r.bottom <= visBottom) return;
+      var delta = r.bottom > visBottom ? r.bottom - visBottom : r.top - visTop;
       if (!delta) return;
       sc.scrollTop += delta;
       followBottom = false;
-      // 键盘还在动就再等一帧重算；最多三次，避免和用户的滚动打架。
       if (tries < 3) setTimeout(place, 100);
     }
     requestAnimationFrame(function () { requestAnimationFrame(place); });
@@ -8140,6 +8130,19 @@ var slashCache = { at: 0, prompts: [], skills: [] };
     try { window.piTakeShare(); } catch (e) {}
     // 回到前台时如果这一轮还在跑而状态栏的加载动画被停掉了，把它接上
     try { if (statusLine && statusLine.classList.contains('busy')) curveStart(); } catch (e) {}
+    // 后台时定时器被系统挂起，秒数会停住不动。回来立刻按 turnStartedAt 重算一次，
+    // 不然用户看到的是「退出去 30 秒，回来还是 12s」。
+    try {
+      var rs = slots[activeSlot];
+      if (rs && rs.turnStartedAt && rs.turnEpoch === (S.turnEpoch || 0)) {
+        startTurnTicker(activeSlot, S.turnEpoch || 0);
+        var rsSecs = Math.round((Date.now() - rs.turnStartedAt) / 1000);
+        if (rsSecs >= 2) {
+          var rsTool = rs.currentTool ? String(rs.currentTool).trim() : '';
+          setStatus('busy', rsSecs + 's · ' + (rsTool ? '正在' + rsTool : '等待模型响应'));
+        }
+      }
+    } catch (e) {}
     // The visible conversation is single-slot by design; never revive tabs.
     try { if (parallelLimit !== 1) applyParallelLimit(1); } catch (e) {}
   };
@@ -11375,28 +11378,52 @@ var slashCache = { at: 0, prompts: [], skills: [] };
         setSendStop(false);
       }
     }, 10000);
-    // 等待模型响应时把已等待时长写进状态行：只说「等待模型响应…」的话，
-    // 用户分不清是卡住了还是模型在慢速思考，只能盯着省略号猜。
-    var waitT0 = Date.now();
-    var waitTick = setInterval(function () {
-      if (promptSlot !== activeSlot || (S.turnEpoch || 0) !== turnEpoch || !S.streaming) {
-        clearInterval(waitTick);
-        return;
-      }
-      var secs = Math.round((Date.now() - waitT0) / 1000);
-      if (secs < 2) return;
-      // 模型在跑工具时不该说「等待模型响应」——那时它在执行命令、读文件。
-      // 有 currentTool 就报工具名，否则才是真的在等模型吐字。
-      var sl0 = slots[promptSlot];
-      var tool = sl0 && sl0.currentTool ? String(sl0.currentTool).trim() : '';
-      // 秒数放前面：状态行在窄屏上会被 chip 挤，末尾最先被省略，
-      // 把「· N 秒」放尾巴上等于永远看不见。
-      setStatus('busy', secs + 's · ' + (tool ? '正在' + tool : '等待模型响应'));
-    }, 1000);
+    // 等待模型响应时把已等待时长写进状态行。
+    //
+    // 起点存在 slot 上（slots[n].turnStartedAt），不是局部变量：切到别的会话
+    // 再切回来、退到后台再回来，局部计时器早没了，秒数会从 0 重新数 ——
+    // 用户看到的是「明明等了 40 秒，怎么又变成 3s」。
+    var slWait = slots[promptSlot];
+    if (slWait) {
+      if (!slWait.turnStartedAt) slWait.turnStartedAt = Date.now();
+      slWait.turnEpoch = turnEpoch;
+    }
+    startTurnTicker(promptSlot, turnEpoch);
     setTimeout(function () { scrollBottom(true); }, 90);
     clearDraft();
     S.images = [];
     renderAttachChips();
+  }
+
+  /**
+   * 状态行的秒数计时器。
+   *
+   * 起点读 slots[n].turnStartedAt（跨重进/切会话都在），只在真正开始新一轮时
+   * 由调用方重置。计时器本身允许重复调用：同一轮里再调一次只是重排，不会
+   * 出现两个 interval 同时改状态行。
+   */
+  function startTurnTicker(slot, epoch) {
+    slot = clampSlot(slot);
+    var sl = slots[slot];
+    if (!sl) return;
+    if (sl.turnTimer) { clearInterval(sl.turnTimer); sl.turnTimer = 0; }
+    sl.turnTimer = setInterval(function () {
+      // 轮次换了、或这一轮已经结束，就停。
+      if ((S.turnEpoch || 0) !== epoch || sl.turnEpoch !== epoch) {
+        clearInterval(sl.turnTimer); sl.turnTimer = 0; return;
+      }
+      var t0 = sl.turnStartedAt || 0;
+      if (!t0) { clearInterval(sl.turnTimer); sl.turnTimer = 0; return; }
+      if (slot !== activeSlot) return; // 后台会话不抢状态行
+      var secs = Math.round((Date.now() - t0) / 1000);
+      if (secs < 2) return;
+      // 模型在跑工具时不该说「等待模型响应」——那时它在执行命令、读文件。
+      // 但工具名只取「短标签」：以前把整段参数摘要也拼进来，
+      // 「正在向用户提问 · 超时测试：这一轮我不给任何选项…」在状态行里
+      // 连「提问」两个字都显示不完。
+      var tool = sl.currentTool ? String(sl.currentTool).trim() : '';
+      setStatus('busy', secs + 's · ' + (tool ? '正在' + tool : '等待模型响应'));
+    }, 1000);
   }
 
   function abort() {
