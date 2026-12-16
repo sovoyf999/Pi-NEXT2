@@ -3228,24 +3228,67 @@
    * 可视高度改好，第一帧算出来的位置是错的，滚了等于没滚。所以等两帧再滚，
    * 并且按「可视高度减去键盘高度」来留白，让输入框落在可见区下三分之一处。
    */
+  /**
+   * 键盘弹起来时把提问卡片摆到可见区里。
+   *
+   * 目标不是「让输入框露出来」，而是「让整张卡片尽量完整地露出来」：
+   * 卡片通常比键盘之上那块空间高，只盯着输入框滚就会把题干和选项顶飞，
+   * 用户看到的是半截卡片，不知道该选什么。
+   *
+   * 所以优先把卡片顶边对齐到可见区顶；只有卡片比可见区还矮时才退回
+   * 「滚到输入框可见」。可见区取 chatScroll 的矩形再被 composer 截一刀。
+   */
   function scrollAskInputIntoView(input) {
     var tries = 0;
     function place() {
       tries++;
       if (!input || !input.isConnected) return;
-      var m = keyboardMetrics();
-      var kbd = m.kbd ? m.bottom : 0;
-      var viewH = window.innerHeight || layoutBase;
-      var usable = Math.max(160, viewH - kbd);
-      var r = input.getBoundingClientRect();
-      // 已经舒适可见就不动，别在用户想看一眼上文时抢滚动。
-      if (r.top > usable * 0.18 && r.bottom < usable - 24) return;
-      var delta = r.bottom - (usable - 24);
-      if (r.top < usable * 0.18) delta = r.top - usable * 0.18;
-      chatScroll.scrollTop += delta;
+      var sc = chatScroll;
+      if (!sc) return;
+      var card = input.closest ? input.closest('.ask-card') : null;
+      var scRect = sc.getBoundingClientRect();
+      var cw = $('composerWrap');
+      var cwRect = cw ? cw.getBoundingClientRect() : null;
+      var cwTop = cwRect ? cwRect.top : scRect.bottom;
+      // 可见下界取「聊天区底部」和「composer 顶边」里更靠上的那个。
+      // composer 是 position:absolute + z-index，键盘弹起时它浮在内容之上，
+      // 不让出这一块，卡片的按钮就被压在它底下。
+      var visTop = scRect.top + 8;
+      var visBottom = Math.min(scRect.bottom, cwTop) - 10;
+      var visH = visBottom - visTop;
+      if (visH < 80) return; // 空间小到没法摆，交给系统
+
+      var delta = 0;
+      if (card) {
+        var cr = card.getBoundingClientRect();
+        if (cr.height <= visH) {
+          // 卡片放得下：整张摆进来。已经在里面就一动不动。
+          if (cr.top >= visTop && cr.bottom <= visBottom) return;
+          delta = cr.bottom > visBottom ? cr.bottom - visBottom : cr.top - visTop;
+        } else {
+          // 卡片比可见区高，「看到题干」和「看到输入框」不能兼得。
+          // 用户此刻在打字，优先输入框：滚到输入框可见为止。
+          // 若输入框已经可见，再尽量把卡片顶边往上拉（不把它顶出去）。
+          var r0 = input.getBoundingClientRect();
+          if (r0.bottom > visBottom) delta = r0.bottom - visBottom;
+          else if (r0.top < visTop) delta = r0.top - visTop;
+          else if (cr.top < visTop) delta = cr.top - visTop;
+          else if (cr.top > visTop) {
+            // 还能往上挪多少而不让输入框出界
+            delta = Math.min(cr.top - visTop, visBottom - r0.bottom);
+            if (delta < 0) delta = 0;
+          }
+        }
+      } else {
+        var r = input.getBoundingClientRect();
+        if (r.top >= visTop && r.bottom <= visBottom) return;
+        delta = r.bottom > visBottom ? r.bottom - visBottom : r.top - visTop;
+      }
+      if (!delta) return;
+      sc.scrollTop += delta;
       followBottom = false;
       // 键盘还在动就再等一帧重算；最多三次，避免和用户的滚动打架。
-      if (tries < 3) setTimeout(place, 90);
+      if (tries < 3) setTimeout(place, 100);
     }
     requestAnimationFrame(function () { requestAnimationFrame(place); });
   }
@@ -4225,7 +4268,11 @@
     var b = $('thinkChip');
     if (!b) return;
     var lv = S.thinkingLevel || '';
-    b.textContent = '思考强度: ' + (THINK_LABEL[lv] || lv);
+    var label = THINK_LABEL[lv] || lv;
+    // 状态行要同时放下状态文字和三个 chip，长文案（「思考强度: 最大」）
+    // 会把状态文字挤成「等待模型响…」。chip 上只留值，完整说明进 title。
+    b.textContent = '思考 ' + label;
+    b.title = '思考强度: ' + label;
     b.classList.toggle('off', lv === 'off');
   }
   function loadThinkingLevels() {
@@ -4948,7 +4995,10 @@
     var on = true, deny = false;
     try { if (bridge && bridge.getApproveTools) on = !!bridge.getApproveTools(); } catch (e) {}
     try { if (bridge && bridge.getPermissionDeny) deny = !!bridge.getPermissionDeny(); } catch (e) {}
-    b.textContent = deny ? '工具确认 拒绝' : ('工具确认 ' + (on ? '开' : '关'));
+    // 同 thinkChip：状态行只有一行，chip 上留短值，完整含义进 title。
+    var short = deny ? '确认 拒绝' : ('确认 ' + (on ? '开' : '关'));
+    b.textContent = short;
+    b.title = deny ? '工具确认: 全部拒绝' : ('工具确认: ' + (on ? '开' : '关'));
     b.classList.toggle('off', !on && !deny);
     var at = $('approveTools');
     if (at) { at.classList.toggle('on', on && !deny); at.textContent = deny ? '拒绝' : (on ? '开' : '关'); }
@@ -7985,7 +8035,13 @@ var slashCache = { at: 0, prompts: [], skills: [] };
     try { document.body.classList.toggle('kbd-open', kbd); } catch (e) {}
     nativeDockVisible(!modal && !kbd);
     syncChatPadding(metrics.bottom);
-    if (kbd) setTimeout(function () { scrollBottom(true); }, 140);
+    if (kbd) setTimeout(function () {
+      // 用户正在提问卡片里打字时别抢滚动：卡片自己会摆到合适位置，
+      // 这里再拉一次底会把题干和选项顶飞（实机上就是这么「飞上去」的）。
+      var ae = document.activeElement;
+      if (ae && ae.closest && ae.closest('.ask-card')) return;
+      scrollBottom(true);
+    }, 140);
   }
   function installNativeDockWatch() {
     // The old observer synced on every class/style change under <body> — every
@@ -11798,14 +11854,16 @@ var slashCache = { at: 0, prompts: [], skills: [] };
       });
     });
     $('accessChip').addEventListener('click', function () {
-      var txt = $('accessChip').textContent;
-      var deny = txt.indexOf('拒绝') >= 0;
-      var on = deny ? true : (txt.indexOf('开') < 0);
+      // 从文案反推状态太脆（chip 文案一改就错）。直接读当前值再取反。
+      var on = true, deny = false;
+      try { if (bridge && bridge.getApproveTools) on = !!bridge.getApproveTools(); } catch (e) {}
+      try { if (bridge && bridge.getPermissionDeny) deny = !!bridge.getPermissionDeny(); } catch (e) {}
+      var next = deny ? true : !on;
       savePiPref('approve_deny', false);
-      savePiPref('approve_tools', on);
-      var s = $('approveTools'); if (s) setSwitch(s, on);
+      savePiPref('approve_tools', next);
+      var s = $('approveTools'); if (s) setSwitch(s, next);
       applyAccessChip();
-      toast('工具确认已' + (on ? '打开' : '关闭') + '，重启 Pi 生效');
+      toast('工具确认已' + (next ? '打开' : '关闭') + '，重启 Pi 生效');
     });
     $('allowAll').addEventListener('click', function () { setAllApprovals(false); });
     $('approveAll').addEventListener('click', function () { setAllApprovals(true); });

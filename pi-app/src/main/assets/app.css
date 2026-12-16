@@ -1687,19 +1687,21 @@ body.dark .fork-item { background: rgba(36,37,42,.68); border-color: rgba(255,25
 #statusLine.busy #curveLoader.on ~ #statusDot { display: none; }
 #statusText {
   flex: 1 1 auto;
-  /* 之前是 5em，「等待模型响应 · 12 秒」这类文案会被 chip 挤到只剩三四个字。
-     给一个够放「等待模型响应」的下限；真挤不下时由下面那条规则让 chip 收。 */
+  /* 状态行要同时放下状态文字和三个 chip。chip 文案已经压短（「思考 最大」
+     「确认 开」），这里给状态文字一个够放「等待模型响应」的下限。 */
   min-width: 8.5em;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-/* 状态行宽度不够时，优先保证状态文字可读：chip 按比例收缩，但不低于自身文字。 */
+/* chip 一律不收缩：收缩会把「思考 最大」压成「思…」，比省空间更糟。
+   真要放不下时由状态文字省略（它有 text-overflow，看得懂是「被截断」）。 */
 #statusLine > #thinkChip,
-#statusLine > #accessChip { flex: 0 1 auto; }
-/* 极窄屏（<360px）上 chip 只显示开关状态，把空间让给状态文字。 */
-@media (max-width: 359px) {
-  #statusText { min-width: 0; }
+#statusLine > #accessChip { flex: 0 0 auto; }
+/* 窄屏（<380px）上再收紧一点 chip 内边距，多挤出的宽度留给状态文字。 */
+@media (max-width: 379px) {
+  #statusLine > #thinkChip,
+  #statusLine > #accessChip { padding-inline: 6px; font-size: 10px; }
 }
 #queueMode { flex: 0 0 auto; }
 .status-spacer { display: none; }
