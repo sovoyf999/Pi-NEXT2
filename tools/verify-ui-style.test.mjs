@@ -151,6 +151,34 @@ try {
     ok(r.code !== 0, "缺少旧版设置入口时门禁必须变红");
     ok(/界面风格/.test(r.out), "应当报出缺少设置行");
   }
+  // 9. 设置页退回「只换圆角不换结构」——第一版就是这么糊弄的，必须变红。
+  {
+    const d = makeRepo(); dirs.push(d);
+    const p = path.join(d, "pi-app/src/main/assets/ui-style.css");
+    const c = fs.readFileSync(p, "utf8");
+    const next = c.replace(/body\.ui-miuix #settingsSheet \.mi-title \{[\s\S]*?\n\}/,
+      "body.ui-miuix #settingsSheet .mi-title { font-size: 20px !important; }");
+    assert.ok(next !== c, "负例准备失败：找不到 Miuix 的大标题规则");
+    fs.writeFileSync(p, next);
+    const r = run(d);
+    ok(r.code !== 0, "设置页标题字号差异太小时门禁必须变红");
+    ok(/设置页标题字号差异太小/.test(r.out), "应当报出标题字号差异太小");
+  }
+
+  // 10. 底栏退回四枚按钮 —— 参考图里只有「主页 / 设置」两枚。
+  {
+    const d = makeRepo(); dirs.push(d);
+    const p = path.join(d, "pi-app/src/main/assets/ui-style.css");
+    const c = fs.readFileSync(p, "utf8");
+    const next = c.replace(/body\.ui-miuix #dock \.dock-item\[data-dock="projects"\],[\s\S]*?display: none !important;\n\}/,
+      "");
+    assert.ok(next !== c, "负例准备失败：找不到底栏隐藏中间 tab 的规则");
+    fs.writeFileSync(p, next);
+    const r = run(d);
+    ok(r.code !== 0, "底栏不是两枚胶囊时门禁必须变红");
+    ok(/底栏不是两枚胶囊/.test(r.out), "应当报出底栏按钮数量不对");
+  }
+
 } finally {
   for (const d of dirs) fs.rmSync(d, { recursive: true, force: true });
 }

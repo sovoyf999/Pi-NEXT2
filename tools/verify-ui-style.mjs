@@ -162,6 +162,23 @@ function probeSource(names) {
       miCard: grab('.mi-card', ['border-top-left-radius']),
       miPill: grab('.mi-pill', ['border-top-left-radius']),
       miIco: grab('.mi-ico', ['border-top-left-radius']),
+      // 设置页的「结构」差异：大标题/小标题、返回箭头显隐、图标显隐、
+      // 卡片是否独立、底栏是不是两枚胶囊。这些才是截图里一眼能看出的区别。
+      settingsTitle: grab('#settingsSheet .mi-title', ['font-size']),
+      settingsBack: grab('#settingsSheet .mi-back', ['display']),
+      settingsCard: grab('#settingsSheet .mi-card', ['border-radius','margin-bottom','box-shadow']),
+      settingsIco: grab('#settingsSheet .mi-ico', ['display','width']),
+      settingsRow: grab('#settingsSheet .mi-row', ['min-height']),
+      dockVisible: (function(){
+        var out = [];
+        var items = document.querySelectorAll('#dock .dock-item');
+        for (var i = 0; i < items.length; i++) {
+          if (getComputedStyle(items[i]).display !== 'none') {
+            out.push(items[i].getAttribute('data-dock'));
+          }
+        }
+        return out;
+      })(),
       tokens: {
         radius: bs.getPropertyValue('--ui-radius-card').trim(),
         dur: bs.getPropertyValue('--ui-dur').trim(),
@@ -327,6 +344,53 @@ try {
         const comp = snapDark.composer && snapDark.composer["background-color"];
         if (comp && isWhite(comp)) {
           problems.push(`${label} 深色下输入框是白底（${comp}）：--ui-surface 没跟着主题走`);
+        }
+      }
+
+      // 2.2b 设置页结构必须真的不一样（截图一眼可见的差异）。
+      // 第一版只换了圆角和颜色、布局完全没动，门禁当时是绿的 —— 这次补上。
+      {
+        const mt = ML && ML.settingsTitle, tt = TL && TL.settingsTitle;
+        if (!mt || !tt) problems.push("量不到设置页标题");
+        else if (parseFloat(mt["font-size"]) < parseFloat(tt["font-size"]) + 10) {
+          problems.push(`设置页标题字号差异太小（Miuix ${mt["font-size"]} / Material ${tt["font-size"]}）：` +
+            "Miuix 应是整页大字标题，Material 应是小标题");
+        }
+        const mb = ML && ML.settingsBack, tb = TL && TL.settingsBack;
+        if (!mb || !tb) problems.push("量不到设置页返回箭头");
+        else if (mb.display === tb.display) {
+          problems.push(`设置页返回箭头显隐相同（${mb.display}）：Miuix 无返回，Material 有返回箭头`);
+        }
+        const mi = ML && ML.settingsIco, ti = TL && TL.settingsIco;
+        if (!mi || !ti) problems.push("量不到设置页图标块");
+        else if (mi.display === ti.display) {
+          problems.push(`设置页图标块显隐相同（${mi.display}）：Miuix 有彩色图标块，Material 无图标`);
+        }
+        const mc = ML && ML.settingsCard, tc = TL && TL.settingsCard;
+        if (!mc || !tc) problems.push("量不到设置页卡片");
+        else {
+          if (mc["border-radius"] === tc["border-radius"]) {
+            problems.push(`设置页卡片圆角相同（${mc["border-radius"]}）：Miuix 独立圆角卡片，Material 直角列表`);
+          }
+          if (mc["margin-bottom"] === tc["margin-bottom"]) {
+            problems.push("设置页卡片间距相同：Miuix 每张卡片独立留白，Material 分组紧凑排列");
+          }
+        }
+        const dvM = ML && ML.dockVisible, dvT = TL && TL.dockVisible;
+        if (!Array.isArray(dvM) || !Array.isArray(dvT)) problems.push("量不到底栏可见按钮");
+        else {
+          if (dvM.length !== 2 || dvT.length !== 2) {
+            problems.push(`底栏不是两枚胶囊（Miuix ${dvM.length} 枚 / Material ${dvT.length} 枚）：` +
+              "参考图里只有「主页 / 设置」两个按钮");
+          }
+          if (dvM.join(",") !== "chat,settings" || dvT.join(",") !== "chat,settings") {
+            problems.push(`底栏可见按钮不对（Miuix ${dvM.join(",")} / Material ${dvT.join(",")}）`);
+          }
+        }
+        const mr = ML && ML.settingsRow, tr = TL && TL.settingsRow;
+        if (!mr || !tr) problems.push("量不到设置页行高");
+        else if (Math.abs(parseFloat(mr["min-height"]) - parseFloat(tr["min-height"])) < 2) {
+          problems.push(`设置页行高相同（${mr["min-height"]}）：两套风格应是不同的排版密度`);
         }
       }
 
