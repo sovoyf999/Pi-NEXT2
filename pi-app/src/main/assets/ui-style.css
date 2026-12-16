@@ -583,3 +583,209 @@ body.ui-miuix .ms-ui-style-chips button { border-radius: 12px; }
 }
 
 
+
+/* ═══════════════════════════════════════════════════════════════════
+   按参考截图重做的结构性差异
+   ───────────────────────────────────────────────────────────────────
+   上面那版只换了圆角和颜色，布局没动，跟截图不是一回事。这里才是对照
+   material-settings / miuix-settings / material-theme / miuix-theme
+   四张图逐项还原的部分。全部只靠 body.ui-* 覆盖，不改 app.js。
+   ═══════════════════════════════════════════════════════════════════ */
+
+/* ── Miuix：整页大字标题 + 独立白色卡片 + 彩色图标块 ─────────── */
+body.ui-miuix #settingsSheet.settings-page {
+  background: var(--bg) !important;
+}
+body.ui-miuix #settingsSheet .mi-top {
+  padding: calc(var(--safe-t) + 30px) 24px 14px !important;
+  background: var(--bg) !important;
+}
+body.ui-miuix #settingsSheet .mi-back { display: none !important; }
+body.ui-miuix #settingsSheet .mi-title {
+  font-size: 36px !important;
+  font-weight: 650 !important;
+  letter-spacing: -.8px !important;
+  color: var(--fg) !important;
+}
+body.ui-miuix #settingsSheet .mi-sub { display: none !important; }
+body.ui-miuix #settingsSheet .mi-scroll {
+  padding: 0 18px calc(28px + var(--safe-b)) !important;
+}
+/* 卡片：每张独立、圆角 22px、纯白/深色面 */
+body.ui-miuix #settingsSheet .mi-card {
+  background: var(--ui-surface) !important;
+  border-radius: 22px !important;
+  margin: 0 0 16px !important;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .04) !important;
+  border: 1px solid var(--ui-border) !important;
+}
+body.ui-miuix #settingsSheet .mi-sec {
+  font-size: 13px !important;
+  font-weight: 500 !important;
+  color: var(--fg3) !important;
+  padding: 6px 6px 10px !important;
+}
+/* 行：图标可见 + 标题说明两行，和截图的 20px 圆角卡片一致 */
+body.ui-miuix #settingsSheet .mi-ico {
+  display: flex !important;
+  width: 38px !important;
+  height: 38px !important;
+  border-radius: 10px !important;
+  background: var(--ui-accent-soft) !important;
+  color: var(--accent) !important;
+  font-size: 18px !important;
+}
+body.ui-miuix #settingsSheet .mi-row {
+  min-height: 76px !important;
+  padding: 10px 18px !important;
+  gap: 14px !important;
+  border-bottom: 1px solid var(--ui-divider) !important;
+}
+body.ui-miuix #settingsSheet .mi-row-main b {
+  font-size: 16px !important;
+  font-weight: 550 !important;
+}
+body.ui-miuix #settingsSheet .mi-row-main small {
+  font-size: 12.5px !important;
+  color: var(--fg3) !important;
+}
+/* Miuix 的「界面风格」行右侧是灰色下拉箭头 + 当前值，不是两颗胶囊 */
+body.ui-miuix #settingsSheet #uiStyleRow .mi-acts { display: none !important; }
+body.ui-miuix #settingsSheet #uiStyleRow::after {
+  content: "Miuix  ⌄";
+  margin-left: auto;
+  color: var(--fg3);
+  font-size: 14px;
+}
+
+/* ── Material：浅灰分组底 + 白色整块列表 + 小标题 + 回退箭头 ─── */
+body.ui-material #settingsSheet.settings-page {
+  background: var(--bg) !important;
+}
+body.ui-material #settingsSheet .mi-top {
+  padding: calc(var(--safe-t) + 12px) 20px 10px !important;
+  gap: 14px !important;
+  background: var(--bg) !important;
+}
+/* Material 显示返回箭头，且和标题同一行（截图里就是 ← 主题设置） */
+body.ui-material #settingsSheet .mi-back {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: 32px !important;
+  height: 32px !important;
+  border-radius: 50% !important;
+  background: transparent !important;
+  font-size: 24px !important;
+}
+body.ui-material #settingsSheet .mi-title {
+  font-size: 20px !important;
+  font-weight: 500 !important;
+  letter-spacing: 0 !important;
+}
+body.ui-material #settingsSheet .mi-sub { display: none !important; }
+body.ui-material #settingsSheet .mi-scroll {
+  padding: 0 14px calc(24px + var(--safe-b)) !important;
+}
+/* 分组之间只有浅灰间隔，卡片本身没有圆角、没有描边、没有阴影 */
+body.ui-material #settingsSheet .mi-card {
+  background: var(--ui-surface) !important;
+  border-radius: 0 !important;
+  margin: 0 0 12px !important;
+  box-shadow: none !important;
+  border: 0 !important;
+}
+body.ui-material #settingsSheet .mi-card:first-of-type {
+  border-radius: 16px 16px 0 0 !important;
+}
+body.ui-material #settingsSheet .mi-sec {
+  font-size: 11.5px !important;
+  font-weight: 500 !important;
+  color: var(--fg3) !important;
+  padding: 14px 4px 8px !important;
+}
+/* Material 的行：无图标、左对齐文字、分隔线只到文字末尾 */
+body.ui-material #settingsSheet .mi-ico {
+  display: none !important;
+}
+body.ui-material #settingsSheet .mi-row {
+  min-height: 72px !important;
+  padding: 12px 18px !important;
+  gap: 8px !important;
+  border-bottom: 1px solid var(--ui-divider) !important;
+}
+body.ui-material #settingsSheet .mi-row-main b {
+  font-size: 15px !important;
+  font-weight: 500 !important;
+}
+body.ui-material #settingsSheet .mi-row-main small {
+  font-size: 12px !important;
+  color: var(--fg3) !important;
+}
+body.ui-material #settingsSheet .mi-chev {
+  font-size: 18px !important;
+  color: var(--fg3) !important;
+}
+body.ui-material #settingsSheet .mi-switch {
+  width: 48px !important;
+  height: 28px !important;
+  border-radius: 14px !important;
+}
+body.ui-material #settingsSheet .mi-switch::after {
+  top: 3px !important; left: 3px !important; width: 22px !important; height: 22px !important;
+}
+body.ui-material #settingsSheet .mi-switch.on::after { transform: translateX(20px) !important; }
+/* Material 的「界面风格」行右侧是紫色文字值 */
+body.ui-material #settingsSheet #uiStyleRow .mi-acts { display: none !important; }
+body.ui-material #settingsSheet #uiStyleRow::after {
+  content: "Material";
+  margin-left: auto;
+  color: var(--accent);
+  font-size: 14px;
+  font-weight: 500;
+}
+
+/* ── 底栏：按截图改成两枚胶囊 ───────────────────────────────────
+   参考图只有「主页 / 设置」两个按钮，选中项是一枚淡色胶囊。
+   用 CSS 隐藏中间两个 tab 并重新定位 blob，不改 DOM。 */
+body.ui-miuix #dock .dock-item[data-dock="projects"],
+body.ui-miuix #dock .dock-item[data-dock="bookmarks"],
+body.ui-material #dock .dock-item[data-dock="projects"],
+body.ui-material #dock .dock-item[data-dock="bookmarks"] {
+  display: none !important;
+}
+/* 两枚按钮平分 dock-inner 宽度 */
+body.ui-miuix #dock .dock-item,
+body.ui-material #dock .dock-item {
+  flex: 1 1 0 !important;
+}
+/* Miuix：白色胶囊底栏，选中项是灰色圆角块，无图标背景 */
+body.ui-miuix #dock .dock-inner,
+body.ui-miuix #dock .dock-bg {
+  background: var(--ui-surface) !important;
+  border: 1px solid var(--ui-border) !important;
+  box-shadow: var(--ui-shadow-float) !important;
+}
+body.ui-miuix #dock .dock-item.on .dock-glyph {
+  background: color-mix(in srgb, var(--fg) 8%, transparent) !important;
+  border-radius: 999px !important;
+  padding: 6px 12px !important;
+}
+body.ui-miuix #dock .dock-ico { background: transparent !important; }
+body.ui-miuix #dock .dock-item.on { color: var(--fg) !important; }
+body.ui-miuix #dock .dock-item.on .dock-label { color: var(--fg) !important; font-weight: 600 !important; }
+/* Material：淡紫胶囊底栏，选中项是淡紫圆角胶囊 */
+body.ui-material #dock .dock-inner,
+body.ui-material #dock .dock-bg {
+  background: var(--ui-accent-soft) !important;
+  border: 0 !important;
+  box-shadow: none !important;
+}
+body.ui-material #dock .dock-item.on .dock-glyph {
+  background: var(--ui-accent-soft-strong) !important;
+  border-radius: 999px !important;
+  padding: 6px 12px !important;
+}
+body.ui-material #dock .dock-ico { background: transparent !important; }
+body.ui-material #dock .dock-item.on { color: var(--accent) !important; }
+body.ui-material #dock .dock-item.on .dock-label { color: var(--accent) !important; font-weight: 600 !important; }

@@ -4925,7 +4925,16 @@
     if (!blob || !target) return;
     var tw = target.offsetWidth;
     var lw = blob.offsetWidth || 87;
-    var to = Math.round(target.offsetLeft + (tw - lw) / 2);
+    // 风格切换会隐藏中间两个 tab（两枚胶囊底栏）。display:none 的元素
+    // offsetLeft 是 0，直接拿 target.offsetLeft 会把 blob 算到最左边 ——
+    // 用「可见按钮里的序号 × 等分宽度」定位，两种 tab 数量都对。
+    var visible = [];
+    for (var vi = 0; vi < items.length; vi++) {
+      if (items[vi].offsetParent !== null) visible.push(items[vi]);
+    }
+    var idx = visible.indexOf(target);
+    var slotW = visible.length ? (target.parentNode.clientWidth || target.offsetWidth * visible.length) / visible.length : tw;
+    var to = Math.round(idx * slotW + (slotW - lw) / 2);
     if (!target.offsetWidth) return;
     var prev = parseFloat(blob.getAttribute('data-x'));
     if (animate === false || !isFinite(prev)) {
