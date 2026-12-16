@@ -26,6 +26,8 @@ internal class PiUpdater private constructor() {
 
     interface Progress {
         fun onProgress(msg: String)
+        /** pct 为 -1 表示不确定进度（还在解析包，不知道总量）。 */
+        fun onPercent(pct: Int) {}
     }
 
     companion object {
@@ -34,6 +36,9 @@ internal class PiUpdater private constructor() {
         private const val DIST_TAGS =
             "https://registry.npmjs.org/-/package/@earendil-works%2fpi-coding-agent/dist-tags"
         private const val NPM_TIMEOUT_MS = 10 * 60 * 1000L
+        /** 实测 1.10.0 装完 183 个包，用来把 fetch 条数换算成百分比。 */
+        private const val EST_PACKAGES = 183
+
         /** 暂存目录 + 换目录时两份并存，留足余量。 */
         private const val NEED_BYTES = 600L * 1024L * 1024L
 
@@ -133,6 +138,7 @@ internal class PiUpdater private constructor() {
                 val fail = runNpm(context, node, npmCli, stage, version, progress)
                 if (fail != null) return err(fail)
 
+                progress.onPercent(96)
                 progress.onProgress("正在校验安装结果…")
                 val staged = File(stage, "node_modules/$PKG")
                 val got = versionOf(staged)
@@ -142,6 +148,7 @@ internal class PiUpdater private constructor() {
                 }
                 if (!File(staged, "dist/bundle/cli.js").isFile) return err("安装结果缺少 cli.js")
 
+                progress.onPercent(98)
                 progress.onProgress("正在替换运行时…")
                 val target = pkgDir(context)
                 val prev = prevDir(context)
@@ -156,6 +163,7 @@ internal class PiUpdater private constructor() {
                     return err("替换失败，已恢复原版本")
                 }
                 Log.i(TAG, "pi runtime updated to $version (backup=${hadOld})")
+                progress.onPercent(100)
                 progress.onProgress("已更新到 Pi $version")
                 return JSONObject()
                     .put("ok", true)
@@ -219,7 +227,9 @@ internal class PiUpdater private constructor() {
                 "--ignore-scripts",
                 "--no-audit",
                 "--no-fund",
-                "--loglevel=error",
+                // http 级别会逐条打印每个包的下载，我们据此估算进度。
+                // 正常成功时这些行也只在日志里，不影响结果。
+                "--loglevel=http",
             )
             val pb = ProcessBuilder(cmd)
             pb.directory(stage)
@@ -236,6 +246,8 @@ internal class PiUpdater private constructor() {
                 return "启动 npm 失败：" + (t.message ?: "")
             }
             val tail = StringBuilder()
+            // 读取线程写、进度回调读，用原子量避免可见性问题（局部变量不能 @Volatile）。
+            val fetched = java.util.concurrent.atomic.AtomicInteger(0)
             val reader = Thread({
                 try {
                     process.inputStream.bufferedReader(Charsets.UTF_8).use { r ->
@@ -249,8 +261,14 @@ internal class PiUpdater private constructor() {
                                 if (tail.length > 4000) tail.delete(0, tail.length - 4000)
                             }
                             n++
-                            // npm 正常时几乎不说话；有输出多半是在下载，给个粗略进度。
-                            if (n % 8 == 0) progress.onProgress("正在下载 Pi $version …")
+                            // npm 每个包一行 "http fetch GET 200 <url> <ms>"。
+                            // 用已完成的 fetch 条数估进度：总包数装完后才知道，
+                            // 所以先按 183（实测）做分母，超过就封顶 95%。
+                            if (text.contains("http fetch") || text.contains("http GET")) {
+                                val got = fetched.incrementAndGet()
+                                progress.onPercent(Math.min(95, got * 100 / EST_PACKAGES))
+                                progress.onProgress("正在下载 Pi $version（已取 $got 个包）…")
+                            }
                         }
                     }
                 } catch (_: Throwable) {
