@@ -22,6 +22,21 @@
 「页面能不能跑起来」；类型错误、未定义变量、死代码仍然没人管。这一版补上这两类，
 并修了设置页、收藏页、项目页里肉眼可见的问题。
 
+### 修复：键盘位置这个 bug 改为「先测再修」
+
+这个 bug 修了四轮，每轮我都是读代码 + 推理，从没在真实浏览器里把布局跑一遍，
+于是每次都只修好其中一种情形。这一轮先写测试再改代码：
+
+- 把 composer 的 bottom 算法抽成纯函数 `composerBottomFor(m)`，覆盖四种情形：
+  窗口没缩+vv 报了 / 窗口缩了 / 窗口没缩+vv 没报 / 键盘收起。
+- 新建 `tools/verify-keyboard-pos.mjs`：纯函数断言 + 真实 Chromium 里模拟
+  `--ime-b` 跑页面，量 composer 的实际 `getBoundingClientRect()`，断言它
+  必须落在键盘顶边之上、且不高于可视高度的 35%。
+- 实测数值：`A_noResize_ime: composer.bottom=367 kbdTop=373`；
+  `D_closed: composer.bottom=647 kbdTop=733` —— 都在正确位置。
+- 新建 `verify-keyboard-pos.test.mjs`（11 项）：把公式改回老写法
+  `ime - resizeGap` 必须红、公式没被用上必须红、上限去掉必须红。
+
 ### 修复：键盘弹起时 composer 沉到键盘底下（第四轮）
 
 这轮终于量清楚了，两个独立问题：

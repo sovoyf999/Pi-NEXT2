@@ -134,6 +134,7 @@ const GATES = [
   "verify-permission-unit",
   "verify-ask-unit",
   "verify-pi-runtime",
+  "verify-keyboard-pos",
   "verify-webview-ui",
   "verify-css-vars",
   "verify-protocol",

@@ -7966,6 +7966,33 @@ var slashCache = { at: 0, prompts: [], skills: [] };
    *  - edge-to-edge/overlay: innerHeight stays, visualViewport shrinks.
    * Returns the offset the floating composer needs from the bottom edge.
    */
+  /**
+   * composer 的 bottom 该是多少。
+   *
+   * 抽成纯函数是为了能被真实浏览器里的门禁直接调用 —— 这个 bug 修了四轮
+   * 都是「读代码推理」，从没把四种布局情形都跑一遍，于是每次都只修好一种。
+   *
+   * 四种情形（真机上都会遇到）：
+   *   A. 窗口没缩、visualViewport 报了 → 抬 vvGap
+   *   B. 窗口缩了（经典 adjustResize）  → 贴底 6
+   *   C. 窗口没缩、vv 也没报（老 WebView）→ 抬 ime
+   *   D. 键盘收起                      → 86（底栏位置）
+   *
+   * @param {{kbd:boolean, ime:number, vvGap:number, resizeGap:number, viewH:number}} m
+   * @returns {number}
+   */
+  function composerBottomFor(m) {
+    if (!m || !m.kbd) return 86;
+    var bottom;
+    if (m.vvGap > 120) bottom = m.vvGap + 6;
+    else if (m.resizeGap > 120) bottom = 6;
+    else if (m.ime > 120) bottom = m.ime + 6;
+    else bottom = 6;
+    // 上限：不能超过可视高度的 55%，否则 composer 会飞到屏幕中间。
+    var cap = Math.max(120, Math.round((m.viewH || 800) * 0.55));
+    return bottom > cap ? cap : bottom;
+  }
+
   function keyboardMetrics() {
     var h = window.innerHeight || layoutBase;
     var vv = window.visualViewport;
@@ -7980,35 +8007,10 @@ var slashCache = { at: 0, prompts: [], skills: [] };
     } catch (e) { ime = 0; }
     var kbd = ime > 120 || Math.max(vvGap, resizeGap) > 120;
     if (!kbd) layoutBase = h;
-    var bottom = 86;
-    if (kbd) {
-      // composer 是 position:absolute，bottom 是「距窗口底边多少」。
-      //
-      // 之前写成 `ime - resizeGap`，假设窗口一定缩了。但 adjustResize 下
-      // WebView 的 innerHeight 有时不跟着缩（尤其带 edge-to-edge / 沉浸式时），
-      // resizeGap 就是 0，于是 bottom = 整个键盘高度，composer 被顶到屏幕中间，
-      // 底下留一大片空白 —— 实机上看到的就是这个。
-      //
-      // 正确的判据是 visualViewport：它反映真正可见的那块。vvGap 就是被键盘
-      // 挡住的高度，且已经扣掉了窗口自身的收缩。拿它当 bottom 最稳。
-      if (vvGap > 120) {
-        // visualViewport 最可信：它已经扣掉了窗口自身的收缩。
-        bottom = vvGap + 6;
-      } else if (resizeGap > 120) {
-        // 窗口自己缩够了（innerHeight 变小），贴着窗口底边即可。
-        bottom = 6;
-      } else if (ime > 120) {
-        // 窗口没缩、vv 也没报：说明 WebView 完全没跟着键盘变（本机就是这种）。
-        // 这时 composer 必须自己抬 ime 那么高，否则整块被键盘盖住。
-        bottom = ime + 6;
-      } else {
-        bottom = 6;
-      }
-      // 兜底：任何情况下 bottom 都不能超过可视高度的一半，否则 composer
-      // 会飞到屏幕中间。
-      var cap = Math.max(120, Math.round((vv && vv.height ? vv.height : h) * 0.55));
-      if (bottom > cap) bottom = cap;
-    }
+    var viewH = vv && vv.height ? vv.height : h;
+    var bottom = composerBottomFor({
+      kbd: kbd, ime: ime, vvGap: vvGap, resizeGap: resizeGap, viewH: viewH,
+    });
     return { kbd: kbd, bottom: bottom, vvGap: vvGap, resizeGap: resizeGap, ime: ime };
   }
   function syncComposerPosition() {
