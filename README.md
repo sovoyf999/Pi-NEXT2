@@ -311,6 +311,7 @@ node tools/verify-permission-unit.mjs     # 12 例
 node tools/verify-subagent-unit.mjs       # 8 例
 node tools/verify-ask-unit.mjs            # 9 例（ask_user 提问工具）
 node tools/verify-pi-runtime.mjs          # Pi 运行时独立更新：页面/前端/桥/原生四环
+node tools/verify-keyboard-pos.mjs        # 键盘弹起时 composer 位置（真实 chromium 跑三种布局）
 node tools/verify-governance.mjs          # 静态治理门禁
 node tools/check-anti-tamper.mjs          # 防篡改 / 核心冻结
 node tools/verify-pr-governance.mjs       # PR 生命周期（需 PR 上下文，本地跳过远端部分）
@@ -327,6 +328,7 @@ node tools/verify-permission-unit.test.mjs
 node tools/verify-subagent-unit.test.mjs
 node tools/verify-ask-unit.test.mjs
 node tools/verify-pi-runtime.test.mjs
+node tools/verify-keyboard-pos.test.mjs
 node tools/verify-webview-ui.test.mjs
 node tools/verify-css-vars.test.mjs
 node tools/verify-protocol.test.mjs

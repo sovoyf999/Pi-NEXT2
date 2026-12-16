@@ -353,6 +353,7 @@ node tools/verify-permission-unit.mjs     # 12 cases
 node tools/verify-subagent-unit.mjs       # 8 cases
 node tools/verify-ask-unit.mjs            # 9 cases (ask_user tool)
 node tools/verify-pi-runtime.mjs          # Pi runtime self-update: page/JS/bridge/native chain
+node tools/verify-keyboard-pos.mjs        # composer position under IME (real chromium, three layouts)
 node tools/verify-governance.mjs          # static governance gate
 node tools/check-anti-tamper.mjs          # anti-tamper / core freeze
 node tools/verify-pr-governance.mjs       # PR lifecycle (remote parts skipped without PR context)
@@ -369,6 +370,7 @@ node tools/verify-permission-unit.test.mjs
 node tools/verify-subagent-unit.test.mjs
 node tools/verify-ask-unit.test.mjs
 node tools/verify-pi-runtime.test.mjs
+node tools/verify-keyboard-pos.test.mjs
 node tools/verify-webview-ui.test.mjs
 node tools/verify-css-vars.test.mjs
 node tools/verify-protocol.test.mjs

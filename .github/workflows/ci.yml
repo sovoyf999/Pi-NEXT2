@@ -69,6 +69,10 @@ jobs:
         # 这一环断掉的表现是「点了没反应」，只能靠静态检查发现。
         run: node tools/verify-pi-runtime.mjs
 
+      - name: Keyboard position gate (real chromium)
+        # 这个 bug 修了四轮：每次都是读代码推理，从没把四种布局情形跑一遍。
+        run: node tools/verify-keyboard-pos.mjs
+
       - name: Protocol bundle gate
         run: node tools/verify-protocol.mjs
 
@@ -98,6 +102,7 @@ jobs:
           node tools/verify-subagent-unit.test.mjs
           node tools/verify-ask-unit.test.mjs
           node tools/verify-pi-runtime.test.mjs
+          node tools/verify-keyboard-pos.test.mjs
           node tools/verify-governance.test.mjs
           node tools/check-anti-tamper.test.mjs
           node tools/verify-pr-governance.test.mjs
