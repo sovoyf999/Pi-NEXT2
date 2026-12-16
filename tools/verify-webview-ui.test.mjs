@@ -147,6 +147,37 @@ try {
     const r = run(d);
     ok(r.code === 0, `注释里提到方法名不该让门禁变红：\n${r.out.slice(0, 400)}`);
   }
+
+  // 9. 状态行折回两行 —— 真机上「12s · 等待模型响应」把输入框顶高一整行。
+  //    这条只有真排版才量得出来，静态正则数不出高度。
+  {
+    const d = makeRepo(); dirs.push(d);
+    const p = path.join(d, "pi-app/src/main/assets/app.css");
+    const c = fs.readFileSync(p, "utf8");
+    const next = c.replace(/(#statusText\s*\{[^}]*?)white-space: nowrap;/,
+      "$1white-space: normal;");
+    assert.ok(next !== c, "负例准备失败：app.css 里找不到 #statusText 的 nowrap");
+    fs.writeFileSync(p, next);
+    const r = run(d);
+    ok(r.code !== 0, "状态行允许折行时门禁必须变红");
+    // 两条判据任一命中即可：计算样式（与字体无关，CI 上稳定）或真排版高度。
+    ok(/white-space 是 normal|状态行被长文案撑高/.test(r.out),
+      "应当报出状态行折行，而不是别的症状");
+  }
+
+  // 10. 工作记录标题栏退回 column —— 标题一行、当前动作一行，白占一行高度。
+  {
+    const d = makeRepo(); dirs.push(d);
+    const p = path.join(d, "pi-app/src/main/assets/app.css");
+    const c = fs.readFileSync(p, "utf8");
+    const next = c.replace(/(\.tg-main\s*\{[^}]*?)flex-direction: row;/,
+      "$1flex-direction: column;");
+    assert.ok(next !== c, "负例准备失败：app.css 里找不到 .tg-main 的 row");
+    fs.writeFileSync(p, next);
+    const r = run(d);
+    ok(r.code !== 0, "工作记录标题栏变回两行时门禁必须变红");
+    ok(/工作记录标题栏是两行/.test(r.out), "应当报出标题栏两行");
+  }
 } finally {
   for (const d of dirs) fs.rmSync(d, { recursive: true, force: true });
 }

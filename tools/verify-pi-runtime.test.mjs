@@ -230,17 +230,18 @@ scenario("scroll_function_touches_chat",
   },
   "仍在改聊天区滚动位置");
 
-scenario("status_text_min_too_small",
+scenario("status_text_wraps_again",
   (d) => {
+    // 状态行退回折两行：输入框被顶高一整行，chip 被挤到第二行。
     const p = path.join(d, "pi-app/src/main/assets/app.css");
     const c = fs.readFileSync(p, "utf8");
-    // 只改 #statusText 那条：app.css 里还有两处 line-clamp，改错地方就是假绿。
-    const next = c.replace(/(#statusText\s*\{[^}]*?)-webkit-line-clamp: 2;/,
-      "$1");
+    // 只改 #statusText 那条：app.css 里还有别的 nowrap，改错地方就是假绿。
+    const next = c.replace(/(#statusText\s*\{[^}]*?)white-space: nowrap;/,
+      "$1white-space: normal;\n  display: -webkit-box;\n  -webkit-line-clamp: 2;");
     fs.writeFileSync(p, next);
     return next !== c;
   },
-  "没有换行上限");
+  "不是单行");
 
 scenario("chip_allowed_to_shrink",
   (d) => {
