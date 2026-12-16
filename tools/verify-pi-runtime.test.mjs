@@ -26,6 +26,7 @@ const FILES = [
   "pi-app/src/main/assets/accent-wheel.js",
   "pi-app/src/main/assets/pi-todo.js",
   "pi-app/src/main/assets/pi-plan.js",
+  "pi-app/src/main/assets/pi-discipline.js",
   "pi-app/src/main/java/dev/pidesktop/WebBridge.java",
   "pi-app/src/main/java/dev/pidesktop/PiUpdater.kt",
 ];

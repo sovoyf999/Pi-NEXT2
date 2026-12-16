@@ -276,6 +276,7 @@ pi-app/src/main
    ├─ pi-permission.js               tool-confirmation extension (Pi side)
    ├─ pi-subagent.js                 sub-agent extension
    ├─ pi-memory.js                   long-term memory extension
+   ├─ pi-discipline.js               work-discipline extension (prompt + read-before-edit + loop hints)
    ├─ xterm.js marked.js purify.js   third-party libs (bundled)
    ├─ fonts/ OFL fonts
    └─ usr.zip                        local runtime (not committed; see Build)
@@ -342,8 +343,8 @@ The command used for local builds here (skips lint vital, about one minute):
 ## Verify
 
 ```sh
-# Syntax: same list CI runs (9 UI scripts + the permission extension)
-for f in app extras miuix-settings glass-editor accent-wheel pi-permission pi-subagent pi-memory pi-ask; do
+# Syntax: same list CI runs (UI scripts + Pi extensions)
+for f in app extras miuix-settings glass-editor accent-wheel ui-style pi-permission pi-subagent pi-memory pi-ask pi-todo pi-plan pi-protocol pi-discipline; do
   node --check "pi-app/src/main/assets/$f.js"
 done
 node --check permission-extension.js

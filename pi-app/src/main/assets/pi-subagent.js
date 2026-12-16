@@ -33,6 +33,10 @@ export function textOf(message) {
 
 export function buildChildArgs(provider, model) {
   const args = [process.argv[1], "--mode", "rpc", "--no-session", "--no-extensions"];
+  // Sub-agents get the same built-in search tools as the main session
+  // (pi's defaults are only read/bash/edit/write). They are read-only, so
+  // the permission gate below lets them through.
+  args.push("--tools", "+grep,+find,+ls");
   // Keep the same approval gate in the child; interactive requests are
   // auto-denied below, and only read-only tools are allow-listed.
   if (process.env.PI_PERMISSION_EXT) args.push("--extension", process.env.PI_PERMISSION_EXT);

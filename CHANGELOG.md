@@ -42,6 +42,24 @@
 `verify-ui-style` 补一条「按钮必须可见可点」断言（量真实矩形，宽高任一为 0
 就报错），并增加对应负例。自测 20 → 22 项。
 
+### 新增：工作纪律扩展（把 Claude Code 的壳层约束搬过来）
+
+「Pi 比 Claude Code 傻」里模型之外能补的部分，做在壳上（不换模型）：
+
+- **内置 grep / find / ls 工具已启用**：Pi 默认只有 read/bash/edit/write，现在
+  PiService 加 `--tools +grep,+find,+ls`（子代理也用同样的 flag）。搜内容/找文件/
+  列目录走专用工具，不用在 bash 里手拼命令——弱模型最容易拼错引号与选项的地方。
+- **新扩展 `pi-discipline.js`**：
+  - 每次开跑在系统提示词后面追加【工作纪律】（先读后改、用专用工具、改完验证、
+    多步先 todo、有歧义用 ask_user、报错如实、回复要短）+ 当前状态（待办清单 +
+    本会话改过的文件）。
+  - `edit` 前必须用 `read` 读过该文件（按解析后的绝对路径记在本进程里），没读过
+    就拦下并告诉模型先 read；`write` 新建的文件视为已读。
+  - 同一工具 + 同一参数（键序无关）连续第 3 次调用，或工具报错时，在工具结果末尾
+    追加提示：不要重复调用 / 先读报错再改。
+- `verify-workflow-unit` 增加 5 个用例（19 例），`verify-pi-runtime` 检查新扩展的
+  挂载点与 `--tools` 参数；README / CI 的语法清单同步。
+
 ### 新增：Miuix / Material 双风格可切换
 
 按 [KernelSU Style UI Kit](https://github.com/chenaizhang/KernelSU-Style-UI-Kit)

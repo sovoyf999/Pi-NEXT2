@@ -44,6 +44,7 @@ jobs:
           node --check pi-app/src/main/assets/ui-style.js
           node --check pi-app/src/main/assets/pi-todo.js
           node --check pi-app/src/main/assets/pi-plan.js
+          node --check pi-app/src/main/assets/pi-discipline.js
           node --check pi-app/src/main/assets/pi-protocol.js
           node --check permission-extension.js
 

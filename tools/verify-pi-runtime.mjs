@@ -335,8 +335,8 @@ need(/function startTurnTicker\(/.test(app), `${APP}: 缺少 startTurnTicker()`)
 need(/rs\.turnStartedAt/.test(app),
   `${APP}: piOnResume 没有按 turnStartedAt 重算秒数（后台回来会停在旧数字）`);
 
-// 21. 待办清单与计划模式：照 Claude Code 搬过来的两套工作流。
-for (const f of ["pi-todo.js", "pi-plan.js"]) {
+// 21. 待办清单、计划模式与工作纪律：照 Claude Code 搬过来的工作流。
+for (const f of ["pi-todo.js", "pi-plan.js", "pi-discipline.js"]) {
   need(read(`pi-app/src/main/assets/${f}`) !== "", `缺少 pi-app/src/main/assets/${f}`);
 }
 {
@@ -344,16 +344,19 @@ for (const f of ["pi-todo.js", "pi-plan.js"]) {
   // 所以这组只在仓库里有完整实现时才检查 —— 否则自测会因为桩文件假红。
   const svc = read("pi-app/src/main/java/dev/pidesktop/PiService.java");
   if (/class PiService\s+extends\s+Service/.test(svc)) {
-    for (const f of ["pi-todo.js", "pi-plan.js"]) {
+    for (const f of ["pi-todo.js", "pi-plan.js", "pi-discipline.js"]) {
       // 用字符串包含而不是拼正则：文件名是常量，拼正则既要转义又容易被
       // CodeQL 判成 incomplete-sanitization，纯属给自己找麻烦。
       need(svc.includes(`extensionAsset("${f}"`), `PiService.java: ${f} 没有挂载点`);
     }
     for (const cmd of ["tuiCmd", "rpcCmd"]) {
       const has = svc.split(cmd + ".add(\"--extension\")").length - 1;
-      // permission + memory + ask + todo + plan = 5 处挂载
-      need(has >= 5, `PiService.java: ${cmd} 只挂了 ${has} 个扩展，应为 5 个`);
+      // permission + memory + ask + todo + plan + discipline = 6 处挂载
+      need(has >= 6, `PiService.java: ${cmd} 只挂了 ${has} 个扩展，应为 6 个`);
     }
+    // 内置 grep/find/ls 必须通过 --tools +name 追加，模型才不用在 bash 里拼命令。
+    need(svc.includes("+grep,+find,+ls"),
+      "PiService.java: 没有用 --tools +grep,+find,+ls 启用内置的 grep/find/ls 工具");
   }
 }
 

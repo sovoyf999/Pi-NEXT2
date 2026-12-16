@@ -573,6 +573,11 @@ public class PiService extends Service implements RuntimeInstaller.Progress {
         return extensionAsset("pi-plan.js", usr, null);
     }
 
+    /** 工作纪律：提示词约束 + 改前必读 + 重复调用/报错提示。 */
+    private File disciplineExtensionFile(File usr) {
+        return extensionAsset("pi-discipline.js", usr, null);
+    }
+
     /** The user may already have the pi-subagents package installed; loading
      *  our own copy then fails with a duplicate tool name and kills Pi. */
     private boolean installedSubagentPackage() {
@@ -581,6 +586,11 @@ public class PiService extends Service implements RuntimeInstaller.Progress {
     }
 
     private void addPiFlags(java.util.List<String> cmd) {
+        // 内置的 grep / find / ls 默认不启用（pi 的默认只有 read/bash/edit/write）。
+        // 打开后模型能直接搜内容/找文件/列目录，不用在 bash 里手拼命令 —— 弱模型
+        // 最容易拼错引号/选项的地方。+name 是「在默认选择上追加」，不是替换。
+        cmd.add("--tools");
+        cmd.add("+grep,+find,+ls");
         boolean b = pref("tool_bash", true), r = pref("tool_read", true),
                 e = pref("tool_edit", true), w = pref("tool_write", true);
         if (!(b && r && e && w)) {
@@ -1137,6 +1147,11 @@ public class PiService extends Service implements RuntimeInstaller.Progress {
                         tuiCmd.add("--extension");
                         tuiCmd.add(memExt.getAbsolutePath());
                     }
+                    File discExt = disciplineExtensionFile(usr);
+                    if (discExt != null) {
+                        tuiCmd.add("--extension");
+                        tuiCmd.add(discExt.getAbsolutePath());
+                    }
                     File askExt = askExtensionFile(usr);
                     if (askExt != null) {
                         tuiCmd.add("--extension");
@@ -1415,6 +1430,11 @@ public class PiService extends Service implements RuntimeInstaller.Progress {
                 if (memExt != null) {
                     rpcCmd.add("--extension");
                     rpcCmd.add(memExt.getAbsolutePath());
+                }
+                File discExt = disciplineExtensionFile(usr);
+                if (discExt != null) {
+                    rpcCmd.add("--extension");
+                    rpcCmd.add(discExt.getAbsolutePath());
                 }
                 File askExt = askExtensionFile(usr);
                 if (askExt != null) {

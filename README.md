@@ -238,6 +238,7 @@ pi-app/src/main
    ├─ pi-permission.js                工具确认扩展（Pi 侧）
    ├─ pi-subagent.js                  子代理扩展
    ├─ pi-memory.js                    长期记忆扩展
+   ├─ pi-discipline.js                工作纪律扩展（提示词 + 改前必读 + 循环提示）
    ├─ xterm.js marked.js purify.js   第三方库（随包内联）
    ├─ fonts/ OFL 字体
    └─ usr.zip                        本地运行时（不入库，见「构建」）
@@ -300,8 +301,8 @@ keytool -genkeypair -keystore pi-app/keystore/debug.keystore -alias androiddebug
 ## 验证
 
 ```sh
-# 语法：与 CI 同一份清单（9 个界面脚本 + 权限扩展）
-for f in app extras miuix-settings glass-editor accent-wheel pi-permission pi-subagent pi-memory pi-ask; do
+# 语法：与 CI 同一份清单（界面脚本 + Pi 扩展）
+for f in app extras miuix-settings glass-editor accent-wheel ui-style pi-permission pi-subagent pi-memory pi-ask pi-todo pi-plan pi-protocol pi-discipline; do
   node --check "pi-app/src/main/assets/$f.js"
 done
 node --check permission-extension.js
