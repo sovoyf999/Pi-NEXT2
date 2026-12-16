@@ -178,6 +178,36 @@ try {
     ok(r.code !== 0, "工作记录标题栏变回两行时门禁必须变红");
     ok(/工作记录标题栏是两行/.test(r.out), "应当报出标题栏两行");
   }
+
+  // 11. 提问卡片上限退回 100vh —— 实机上卡片会顶出屏幕，题干被裁掉。
+  //     安卓 adjustResize 不缩窗口，100vh 恒等于布局高度，比可见区大得多。
+  {
+    const d = makeRepo(); dirs.push(d);
+    const p = path.join(d, "pi-app/src/main/assets/app.css");
+    const c = fs.readFileSync(p, "utf8");
+    const next = c.replace(/max-height: calc\(var\(--chat-view-h, 100vh\) - 16px\);/,
+      "max-height: calc(100vh - 200px);");
+    assert.ok(next !== c, "负例准备失败：app.css 里找不到 --chat-view-h 的上限");
+    fs.writeFileSync(p, next);
+    const r = run(d);
+    ok(r.code !== 0, "提问卡片上限退回 100vh 时门禁必须变红");
+    ok(/max-height 用了 vh 单位|比可见区还高/.test(r.out), "应当报出 vh 上限或卡片超出可见区");
+  }
+
+  // 12. 提问卡片退回 overscroll-behavior: contain —— 手指落在卡片上滑不动。
+  //     卡片比可见区高但内容不够滚时，contain 把整条滚动链切断。
+  {
+    const d = makeRepo(); dirs.push(d);
+    const p = path.join(d, "pi-app/src/main/assets/app.css");
+    const c = fs.readFileSync(p, "utf8");
+    const next = c.replace(/(\.msg\.bot\.ask-card \{[^}]*?)overscroll-behavior: auto;/,
+      "$1overscroll-behavior: contain;");
+    assert.ok(next !== c, "负例准备失败：app.css 里找不到 ask-card 的 overscroll: auto");
+    fs.writeFileSync(p, next);
+    const r = run(d);
+    ok(r.code !== 0, "提问卡片用 contain 时门禁必须变红");
+    ok(/overscroll-behavior: contain/.test(r.out), "应当报出 contain 切断滚动链");
+  }
 } finally {
   for (const d of dirs) fs.rmSync(d, { recursive: true, force: true });
 }
