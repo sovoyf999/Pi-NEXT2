@@ -187,6 +187,41 @@ need(/已选 ' \+ n \+ ' 项/.test(app),
 need(/followBottom = true;\s*\n\s*scrollHeightSeen = 0;\s*\n\s*setTimeout\(function \(\) \{ scrollBottom\(true\); \}, 30\)/.test(app),
   `${APP}: settleAskCard 没有在回答后滚到底（用户得自己往下滑）`);
 
+// 12. 键盘弹起时不能把卡片顶飞。
+//     实机上发生过两次：键盘一弹，整张卡片滚出屏幕，只剩按钮。
+//     两个来源：(a) 按「可视高度 × 比例」摆输入框，算出的位置在屏幕外；
+//     (b) syncNativeDock 无条件 scrollBottom，把卡片自己摆好的位置又拉回底部。
+need(/ae\.closest\('\.ask-card'\)/.test(app),
+  `${APP}: 键盘弹起时无条件滚到底会把提问卡片顶飞（activeElement 在卡片里时应跳过）`);
+// 可见区必须按卡片整体判断，不能只盯输入框 —— 只盯输入框会把题干和选项顶出去。
+need(/input\.closest\([^)]*\.ask-card/.test(app),
+  `${APP}: scrollAskInputIntoView 只盯着输入框，没按整张卡片判断可见性`);
+need(/cr\.height <= visH/.test(app),
+  `${APP}: 没有「卡片放得下就整张摆进来」的分支`);
+// 可见下界必须扣掉 composer：它是 absolute + z-index，会盖住内容。
+need(/Math\.min\(scRect\.bottom, cwTop\)/.test(app),
+  `${APP}: 可见区没有扣掉 composer 占的高度，卡片的按钮会被它压住`);
+
+// 13. 状态行不能被 chip 挤坏。
+//     实机上「等待模型响应」被压成「等待模型响…」，chip 被压成「思…」。
+//     两处都要保证：状态文字有下限，chip 不收缩。
+{
+  const st = (css.match(/#statusText\s*\{[^}]*\}/) || [""])[0];
+  need(/min-width:\s*8\.5em/.test(st),
+    `${CSS}: #statusText 的最小宽度太小（chip 会把状态文字挤成省略号）`);
+  const chipRule = (css.match(/#statusLine > #thinkChip,[\s\S]{0,120}?\{[^}]*\}/) || [""])[0];
+  need(/flex:\s*0 0 auto/.test(chipRule),
+    `${CSS}: 状态行 chip 允许收缩会被压成「思…」，应固定为 flex: 0 0 auto`);
+}
+// chip 文案要短：长文案（「思考强度: 最大」）在窄屏上放不下。
+need(/'思考 ' \+ label/.test(app),
+  `${APP}: thinkChip 仍用长文案，窄屏上会把状态文字挤掉`);
+need(/'确认 ' \+ \(on \? '开' : '关'\)/.test(app),
+  `${APP}: accessChip 仍用长文案`);
+// 从 chip 文案反推状态太脆（文案一改就错），要直接读设置值。
+need(!/var txt = \$\('accessChip'\)\.textContent/.test(app),
+  `${APP}: accessChip 的点击仍在从文案反推状态，文案一改就会点反`);
+
 if (problems.length) {
   console.error("PI RUNTIME UPDATE: FAIL");
   for (const p of problems) console.error("  x " + p);

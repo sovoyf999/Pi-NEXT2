@@ -198,6 +198,78 @@ scenario("raw_tool_name_in_status",
   },
   "状态行仍在显示原始工具名");
 
+// ---- 2c. 键盘遮挡与状态行（第二轮实机回归） ----
+scenario("kbd_steals_scroll",
+  (d) => {
+    // 键盘弹起时无条件滚到底：会把卡片自己摆好的位置拉回去，卡片顶飞。
+    const p = path.join(d, "pi-app/src/main/assets/app.js");
+    const c = fs.readFileSync(p, "utf8");
+    const next = c.replace(
+      /var ae = document\.activeElement;\s*\n\s*if \(ae && ae\.closest && ae\.closest\('\.ask-card'\)\) return;\s*\n\s*/,
+      "",
+    );
+    fs.writeFileSync(p, next);
+    return next !== c;
+  },
+  "无条件滚到底会把提问卡片顶飞");
+
+scenario("visible_area_ignores_composer",
+  (d) => {
+    // 可见下界不扣 composer：卡片的按钮会被浮在上面的输入框压住。
+    const p = path.join(d, "pi-app/src/main/assets/app.js");
+    const c = fs.readFileSync(p, "utf8");
+    const next = c.replace("Math.min(scRect.bottom, cwTop)", "scRect.bottom");
+    fs.writeFileSync(p, next);
+    return next !== c;
+  },
+  "没有扣掉 composer 占的高度");
+
+scenario("status_text_min_too_small",
+  (d) => {
+    const p = path.join(d, "pi-app/src/main/assets/app.css");
+    const c = fs.readFileSync(p, "utf8");
+    const next = c.replace(/min-width:\s*8\.5em/, "min-width: 5em");
+    fs.writeFileSync(p, next);
+    return next !== c;
+  },
+  "最小宽度太小");
+
+scenario("chip_allowed_to_shrink",
+  (d) => {
+    // chip 允许收缩：会被压成「思…」，比省空间更糟。
+    const p = path.join(d, "pi-app/src/main/assets/app.css");
+    const c = fs.readFileSync(p, "utf8");
+    const next = c.replace(/#statusLine > #thinkChip,\s*\n#statusLine > #accessChip \{ flex: 0 0 auto; \}/,
+      "#statusLine > #thinkChip,\n#statusLine > #accessChip { flex: 0 1 auto; }");
+    fs.writeFileSync(p, next);
+    return next !== c;
+  },
+  "允许收缩");
+
+scenario("chip_long_label",
+  (d) => {
+    const p = path.join(d, "pi-app/src/main/assets/app.js");
+    const c = fs.readFileSync(p, "utf8");
+    const next = c.replace("b.textContent = '思考 ' + label;", "b.textContent = '思考强度: ' + label;");
+    fs.writeFileSync(p, next);
+    return next !== c;
+  },
+  "仍用长文案");
+
+scenario("access_chip_parses_text",
+  (d) => {
+    // 从文案反推状态：文案一改就点反。
+    const p = path.join(d, "pi-app/src/main/assets/app.js");
+    const c = fs.readFileSync(p, "utf8");
+    const next = c.replace(
+      "var on = true, deny = false;\n      try { if (bridge && bridge.getApproveTools) on = !!bridge.getApproveTools(); } catch (e) {}\n      try { if (bridge && bridge.getPermissionDeny) deny = !!bridge.getPermissionDeny(); } catch (e) {}\n      var next = deny ? true : !on;",
+      "var txt = $('accessChip').textContent;\n      var deny = txt.indexOf('拒绝') >= 0;\n      var on = deny ? true : (txt.indexOf('开') < 0);\n      var next = on;",
+    );
+    fs.writeFileSync(p, next);
+    return next !== c;
+  },
+  "仍在从文案反推状态");
+
 // ---- 3. 缺文件也要红 ----
 scenario("missing_updater_file",
   (d) => { fs.rmSync(path.join(d, "pi-app/src/main/java/dev/pidesktop/PiUpdater.kt")); return true; },
