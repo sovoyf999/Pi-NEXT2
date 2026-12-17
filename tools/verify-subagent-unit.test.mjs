@@ -25,12 +25,12 @@ function runIn(dir) {
 
 // ---- 1. 真实仓库里跑通 ----
 const real = runIn(root);
-chk("real_repo_passes", real.code === 0 && /subagent unit gate OK: 8\/8/.test(real.out), real.out.slice(0, 300));
+chk("real_repo_passes", real.code === 0 && /subagent unit gate OK: 12\/12/.test(real.out), real.out.slice(0, 300));
 
 // ---- 2. 用例数对得上源码里的注释编号 ----
 const src = fs.readFileSync(path.join(here, "verify-subagent-unit.mjs"), "utf8");
 const caseNums = [...src.matchAll(/^\/\/ (\d+)\. /gm)].map((m) => Number(m[1]));
-chk("case_count_matches", caseNums.length > 0 && Math.max(...caseNums) === 8, {
+chk("case_count_matches", caseNums.length > 0 && Math.max(...caseNums) === 12, {
   maxCase: caseNums.length ? Math.max(...caseNums) : 0,
 });
 
