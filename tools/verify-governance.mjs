@@ -204,6 +204,7 @@ const GATES = [
   "verify-fermix",
   "verify-fmx-abi",
   "verify-doc-tavern",
+  "verify-webfetch-unit",
 ];
 for (const g of GATES) {
   const script = `tools/${g}.mjs`;
