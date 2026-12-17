@@ -17,6 +17,10 @@ function must(cond, msg) { if (!cond) failures.push(msg); }
 function read(rel) {
   try { return fs.readFileSync(path.join(root, rel), "utf8"); } catch { return ""; }
 }
+function readJavaOrKt(className) {
+  const dir = "pi-app/src/main/java/dev/pidesktop/";
+  return read(`${dir}${className}.kt`) || read(`${dir}${className}.java`);
+}
 
 let ssot = null;
 try { ssot = JSON.parse(read("ssot/manifest.json")); } catch { /* reported below */ }
@@ -60,6 +64,26 @@ for (const needle of ["Fermix", "Apache-2.0", "MulanPSL-2.0",
 const ci = read(".github/workflows/ci.yml");
 must(ci.includes("tools/verify-fermix.mjs"), "ci.yml 未运行 tools/verify-fermix.mjs");
 must(ci.includes("tools/verify-fermix.test.mjs"), "ci.yml 未运行 tools/verify-fermix.test.mjs");
+
+// 内置 Fermix Skill：APK assets 里的 SKILL.md 必须在首启时播种到 agent 的 skills 目录
+const SKILL_PATH = "pi-app/src/main/assets/skills/fermix/SKILL.md";
+const skill = read(SKILL_PATH);
+must(skill !== "", `缺少内置技能 ${SKILL_PATH}`);
+if (skill) {
+  const fm = skill.match(/^---\n([\s\S]*?)\n---/);
+  must(!!fm, "SKILL.md: 缺少 YAML frontmatter");
+  if (fm) {
+    must(/^name:\s*fermix\s*$/m.test(fm[1]), "SKILL.md: frontmatter name 必须是 fermix");
+    must(/^description:\s*\S/m.test(fm[1]), "SKILL.md: frontmatter description 不能为空");
+  }
+  for (const needle of ["check --format=json", "emit", "export-h", "bindgen-rust", "emit-fmxi",
+    "build", "run", "test", "let mut", "零依赖"]) {
+    must(skill.includes(needle), `SKILL.md: 缺少关键内容「${needle}」`);
+  }
+}
+const svc = readJavaOrKt("PiService");
+must(svc.includes("ensureBuiltinSkills"), "PiService: 缺少内置技能首启播种（ensureBuiltinSkills）");
+must(svc.includes("home/.pi/agent/skills"), "PiService: 播种逻辑没有指向 ~/.pi/agent/skills");
 
 if (failures.length) {
   console.error("FERMIX GATE: FAIL");

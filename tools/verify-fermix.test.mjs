@@ -38,6 +38,10 @@ function makeRepo() {
     "tools/check-runtime-pack.py": "# fermix check\n",
     "THIRD-PARTY.md": "| Fermix | Apache-2.0 / MulanPSL-2.0 | https://github.com/fermix-lang/fermix (1.0.0-beta.1) |\n",
     ".github/workflows/ci.yml": "steps:\n  - run: node tools/verify-fermix.mjs\n  - run: node tools/verify-fermix.test.mjs\n",
+    "pi-app/src/main/assets/skills/fermix/SKILL.md":
+      "---\nname: fermix\ndescription: \"Fermix helper\"\n---\n\n零依赖 check --format=json emit export-h bindgen-rust emit-fmxi build run test let mut\n",
+    "pi-app/src/main/java/dev/pidesktop/PiService.java":
+      "class PiService { void ensureBuiltinSkills() { /* home/.pi/agent/skills */ } }\n",
   };
   for (const [rel, body] of Object.entries(files)) {
     fs.mkdirSync(path.join(dir, path.dirname(rel)), { recursive: true });
@@ -111,6 +115,30 @@ chk("runtime_pack_missing_fermix_fails", r.code !== 0 && /check-runtime-pack\.py
 // 构建脚本 --help 可运行且给出用法
 const h = spawnSync(process.execPath, [realBuild, "--help"], { encoding: "utf8" });
 chk("build_help_works", h.status === 0 && /用法/.test(h.stdout || ""), (h.stdout || "") + (h.stderr || ""));
+
+// 内置 skill 缺失
+d = repo(); fs.unlinkSync(path.join(d, "pi-app/src/main/assets/skills/fermix/SKILL.md"));
+r = run(d);
+chk("missing_skill_fails", r.code !== 0 && /缺少内置技能/.test(r.out), r.out.slice(0, 200));
+
+// SKILL.md frontmatter 名字不对
+d = repo();
+edit(d, "pi-app/src/main/assets/skills/fermix/SKILL.md",
+  "---\nname: other\ndescription: \"x\"\n---\n\ncheck --format=json emit export-h bindgen-rust emit-fmxi build run test let mut 零依赖\n");
+r = run(d);
+chk("skill_frontmatter_fails", r.code !== 0 && /frontmatter name/.test(r.out), r.out.slice(0, 200));
+
+// SKILL.md 漏了语法差异提醒
+d = repo();
+edit(d, "pi-app/src/main/assets/skills/fermix/SKILL.md",
+  "---\nname: fermix\ndescription: \"x\"\n---\n\ncheck --format=json emit export-h bindgen-rust emit-fmxi build run test 零依赖\n");
+r = run(d);
+chk("skill_missing_hint_fails", r.code !== 0 && /let mut/.test(r.out), r.out.slice(0, 200));
+
+// PiService 缺首启播种
+d = repo(); edit(d, "pi-app/src/main/java/dev/pidesktop/PiService.java", "class PiService {}\n");
+r = run(d);
+chk("missing_skill_seeding_fails", r.code !== 0 && /ensureBuiltinSkills/.test(r.out), r.out.slice(0, 200));
 
 for (const x of cleanup) fs.rmSync(x, { recursive: true, force: true });
 
