@@ -146,7 +146,11 @@ unzip -p PiDesktop-*.apk assets/usr.zip > pi-app/src/main/assets/usr.zip
 
 1. **安全边界必须有函数级单测**：权限判定（allow / deny / safe / 未知工具 / UI 通道断开）、后台任务策略、路径校验、子进程环境隔离，必须有可直接运行的 Node 断言；禁止只靠端到端或人工点按。
 2. **扩展协议必须有直接单测**：`permission-extension.js` 与 `pi-subagent.js` 的注册门控、工具 schema、参数归一化、子进程参数/环境变量、结果截断，必须在不启动 Pi、不联网、不依赖 Android 的纯 Node 环境里覆盖；测试放 `tools/`，由 `.github/workflows/ci.yml` 的 **Unit gates** 步骤执行。
-3. **每个修复必须带能复现的失败用例**：先写断言（旧代码应失败），再改实现；测试不得依赖真机、私有目录、网络或当前时间。新增逻辑如果没有对应断言，视为未完成。
+3. **契约级测试减熵（就地更新，不按叙事堆文件）**：测试按模块/函数/能力契约边界组织，一个契约域一份测试（`tools/<契约>.mjs` + `tools/<契约>.test.mjs` 成对）。
+   - 修改既有行为时**就地**更新对应契约测试（在同一文件里改/并用例），禁止按「修复 / PR / Issue」叙事不断新增文件或在文件末尾堆历史回归用例；禁止 `fix-*.test.mjs`、`pr33-*.test.mjs`、`issue-123-*.test.mjs`、`edge-cases.test.mjs`、`regression-<日期>.mjs` 这类命名。
+   - 文件/用例名只描述**契约行为**（如 `verify-fermix`、`governance-engine.test`）；只有确实新增独立契约能力才新建文件，跨模块端到端场景单独精简，避免重复跑同一矩阵。
+   - 修复必须在对应契约测试里落一条能复现的断言（旧代码应失败）；测试不得依赖真机、私有目录、网络或当前时间。新增逻辑没有断言视为未完成。
+   - 以上命名与配对规则由 `tools/verify-governance.mjs` 机械校验（`tools/*.test.mjs` 必须小写 kebab-case、无叙事词/编号、且存在同名 `tools/<契约>.mjs`）。
 
 当前已接入：
 
