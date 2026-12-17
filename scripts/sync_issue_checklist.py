@@ -27,7 +27,7 @@ DIRECTIVE_RE = re.compile(
 )
 TASK_RE = re.compile(r"^(\s*[-*]\s+\[)([ xX])(\]\s+.*)$")
 META_START_RE = re.compile(r"^\s*<!--\s*(?:pi-governance-meta|template-meta)", re.IGNORECASE)
-META_END_RE = re.compile(r"^\s*-->\s*$")
+META_END_RE = re.compile(r"^\s*--!?>\s*$")
 
 
 def parse_directives(body: str | None) -> list[tuple[int, str]]:
