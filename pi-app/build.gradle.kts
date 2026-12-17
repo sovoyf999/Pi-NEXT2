@@ -14,8 +14,8 @@ android {
         applicationId = "dev.pidesktop"
         minSdk = 26
         targetSdk = 28
-        versionCode = 99
-        versionName = "1.4.6"
+        versionCode = 100
+        versionName = "1.4.7"
     }
 
     // The keystore is never committed. Generate one locally:
