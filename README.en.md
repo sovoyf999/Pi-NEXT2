@@ -368,6 +368,7 @@ node tools/verify-protocol.mjs           # TS protocol bundle: IIFE / no eval / 
 node tools/verify-lint.mjs               # ESLint four base rules + tsc --checkJs
 node tools/verify-ui-style.mjs           # Miuix / Material styles x light/dark, measured
 node tools/verify-fermix.mjs             # Fermix integration: build script / compat header / pin / compliance
+node tools/verify-fmx-abi.mjs           # Fermix JNI pilot: golden ABI header + host contract test (ASan/UBSan)
 
 # Gate self-tests: prove the twelve above actually fail when they should
 node tools/verify-governance.test.mjs

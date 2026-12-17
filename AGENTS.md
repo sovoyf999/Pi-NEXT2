@@ -99,8 +99,10 @@ unzip -p PiDesktop-*.apk assets/usr.zip > pi-app/src/main/assets/usr.zip
    这五对文件存在且 `ci.yml` 真的调用了它们——门禁静默失效比没有门禁更危险。
 4. **源码与 Release 二进制严格一致**：发布任何 GitHub Release APK 前，必须先将对应版本源码（含 `versionCode` / `versionName` 与构建脚本）合入仓库，并在 Release 说明中附带每个 APK 的 **SHA-256 校验值**。当前基线：`versionCode 98 / versionName 1.4.5`。
 5. **禁止向 Git 提交构建产物与敏感文件**：严禁提交 `.apk`、`.aab`、`.dex`、`.keystore`、`.jks`、`usr.zip` 或任何 API Key / Token。
-   仅有两个带源码的例外：`gradle/wrapper/gradle-wrapper.jar`（Gradle 官方 wrapper）与
-   `pi-app/src/main/jniLibs/arm64-v8a/libpty.so`（由同目录 `jni/pty.c` 编译，8 KB）。
+   仅有三个带源码的例外：`gradle/wrapper/gradle-wrapper.jar`（Gradle 官方 wrapper）、
+   `pi-app/src/main/jniLibs/arm64-v8a/libpty.so`（由同目录 `jni/pty.c` 编译，8 KB）与
+   `pi-app/src/main/jniLibs/arm64-v8a/libfmx_rules.so`（由 Fermix 源 `jni/fmx_rules.fmx` 生成 C +
+   `jni/fmx_rules_jni.c` JNI 胶水编译，黄金头快照由 `tests/fmx_abi_golden/fmx_rules.h` 锁定）。
 6. **第三方依赖可追踪**：`pi-app/src/main/assets/` 下的 vendored 库（`marked.js`、`purify.js`、`xterm.js`）、
    Compose 依赖（backdrop/shapes）以及打包进运行时的组件（Node、bash、git、curl、jq、ripgrep、fd、Python、ffmpeg 等）
    必须在 `THIRD-PARTY.md` 中如实登记版本与许可证。

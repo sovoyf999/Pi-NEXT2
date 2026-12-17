@@ -27,6 +27,7 @@
 - 新增单一事实来源 `ssot/manifest.json` 与 `docs/adr/0001-fermix-integration.md`：versionCode/versionName、应用身份与 SDK、Pi 运行时包名与通道、Fermix pin 收拢到一处，`verify-governance.mjs` 机械比对 build.gradle.kts / SECURITY.md / AGENTS.md / CHANGELOG.md / PiUpdater.kt。
 - Fermix 阶段 1 工具链：`tools/build-fermix-android.mjs` 交叉编译 arm64-v8a（Android API 26+）的 Fermix Stage-1 编译器（纯 C23 种子、`-std=c23 -O2`、strip；按 NDK `aarch64-linux-android26-clang` → 宿主机 clang/gcc → `zig cc` 探测，工具链中性）；`tools/fermix-android-compat.h` 为 API<29 补 `timespec_get`；`THIRD-PARTY.md` 登记双协议（Apache-2.0 / MulanPSL-2.0）；`check-runtime-pack.py` 增加 `--require-fermix` 与 arm64 ELF 校验；新增 `verify-fermix` 门禁与负样本自测。
 - 内置 Fermix Skill：`pi-app/src/main/assets/skills/fermix/SKILL.md`（frontmatter 合规），PiService 每次拉起 RPC 前把缺失的内置技能播种到 `~/.pi/agent/skills/<id>/SKILL.md`（已存在不覆盖）；内容区分零依赖子命令（`check`/`emit`/`export-h`/`bindgen-rust`/`emit-fmxi`）与需要 C 编译器的子命令（`build`/`run`/`test`），附 `--format=json` 诊断自修复循环与「禁止套用 Rust 语法（`let mut`）」提醒。`verify-fermix` 门禁增加 skill 与播种检查。
+- Fermix JNI 试点模块（不碰冻结的 `pty.c`）：`pi-app/src/main/jni/fmx_rules.fmx` 用 Fermix 写纯计算路径规则（`fmx_path_within_root`，拒绝 `.`/`..`/空段/前缀陷阱），`fermix emit` 生成 `fmx_rules.c`、`fermix export-h --c-std=c99` 生成 `fmx_rules.h`；`fmx_rules_jni.c` 薄胶水 + `FmxRules.kt`（加载失败退回纯 Kotlin 同规则实现）编译为独立 `jniLibs/arm64-v8a/libfmx_rules.so`。新增 `tools/fmx_rules_contract_test.c`（ASan+UBSan 宿主契约测试，19 例）与 `tools/verify-fmx-abi.mjs` 黄金 ABI 头快照门禁（`tests/fmx_abi_golden/fmx_rules.h` 逐字节一致、arm64 ELF 符号齐全）；`AGENTS.md` §3.5 二进制例外与治理白名单登记 `libfmx_rules.so`，`ci.yml` 接入门禁与 JNI 语法检查。
 
 ## 1.4.5 — versionCode 98
 

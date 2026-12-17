@@ -202,6 +202,7 @@ const GATES = [
   "verify-ui-style",
   "verify-governance-unit",
   "verify-fermix",
+  "verify-fmx-abi",
 ];
 for (const g of GATES) {
   const script = `tools/${g}.mjs`;
@@ -434,6 +435,7 @@ const forbiddenExt = /\.(apk|aab|ap_|dex|jar|aar|so|so\.\d+|dll|dylib|zip|tgz|gz
 const allowedBinary = new Set([
   "gradle/wrapper/gradle-wrapper.jar",
   "pi-app/src/main/jniLibs/arm64-v8a/libpty.so",
+  "pi-app/src/main/jniLibs/arm64-v8a/libfmx_rules.so",
 ]);
 let tracked = [];
 try {
