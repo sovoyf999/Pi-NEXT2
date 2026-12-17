@@ -316,7 +316,7 @@ let passed = 0;
     passed++;
   }
 
-  // 18. 同一个调用连续 3 次 → 追加「不要重复」提示；报错 → 追加「先读报错」提示
+  // 18. 同一只读调用连续 4 次 → 提示；写操作不计数；新一轮重置；报错仍提示
   {
     delete process.env.PI_SUBAGENT_CHILD;
     const handlers = {};
@@ -333,23 +333,36 @@ let passed = 0;
     const rt = handlers.tool_result[0];
     const ctx = { cwd: "/work" };
     const same = { command: "ls" };
+    for (let i = 0; i < 3; i++) await tc({ toolName: "bash", input: same }, ctx);
+    const r3 = await rt({ toolName: "bash", input: same, content: [{ type: "text", text: "out" }], isError: false });
+    assert.equal(r3, undefined, "第 3 次相同调用还不该提示");
     await tc({ toolName: "bash", input: same }, ctx);
-    await tc({ toolName: "bash", input: same }, ctx);
-    await tc({ toolName: "bash", input: same }, ctx);
-    const r = await rt({ toolName: "bash", input: same, content: [{ type: "text", text: "out" }], isError: false });
-    assert.ok(r && Array.isArray(r.content) && r.content.length === 2, "第 3 次相同调用要追加提示");
-    assert.ok(/不要重复/.test(r.content[1].text), "提示要说不要重复");
+    const r4 = await rt({ toolName: "bash", input: same, content: [{ type: "text", text: "out" }], isError: false });
+    assert.ok(r4 && Array.isArray(r4.content) && r4.content.length === 2, "第 4 次相同调用要追加提示");
+    assert.ok(/不要重复/.test(r4.content[1].text), "提示要说不要重复");
 
-    // 不同参数就不会触发重复提示
+    // 新一轮（before_agent_start）清空本轮只读调用计数。
+    await handlers.before_agent_start[0]({ systemPrompt: "BASE" });
+    const reset = await tc({ toolName: "bash", input: same }, ctx);
+    const rr = await rt({ toolName: "bash", input: same, content: [{ type: "text", text: "x" }], isError: false });
+    assert.equal(rr, undefined, "新一轮只读调用应从 1 开始计数");
+    assert.equal(reset, undefined);
+
+    // 写操作/未知工具不参与重复只读提醒。
+    for (let i = 0; i < 4; i++) await tc({ toolName: "write", input: { path: "x", content: "y" } }, ctx);
+    const rw = await rt({ toolName: "write", input: { path: "x", content: "y" }, content: [{ type: "text", text: "ok" }], isError: false });
+    assert.equal(rw, undefined, "写操作即使连续 4 次也不该触发只读重复提示");
+
+    // 不同参数不会触发重复提示。
     const other = { command: "pwd" };
     await tc({ toolName: "bash", input: other }, ctx);
-    const r2 = await rt({ toolName: "bash", input: other, content: [{ type: "text", text: "x" }], isError: false });
-    assert.equal(r2, undefined, "不同调用不该加提示");
+    const rOther = await rt({ toolName: "bash", input: other, content: [{ type: "text", text: "x" }], isError: false });
+    assert.equal(rOther, undefined, "不同调用不该加提示");
 
-    // 报错要给提示
+    // 报错要给提示。
     await tc({ toolName: "bash", input: { command: "bad" } }, ctx);
-    const r3 = await rt({ toolName: "bash", input: { command: "bad" }, content: [{ type: "text", text: "err" }], isError: true });
-    assert.ok(r3 && r3.content.length === 2 && /工具返回了错误/.test(r3.content[1].text), "报错要追加提示");
+    const re = await rt({ toolName: "bash", input: { command: "bad" }, content: [{ type: "text", text: "err" }], isError: true });
+    assert.ok(re && re.content.length === 2 && /工具返回了错误/.test(re.content[1].text), "报错要追加提示");
     passed++;
   }
 
