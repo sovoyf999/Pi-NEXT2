@@ -15,6 +15,16 @@
 
 ---
 
+## 1.4.7 — versionCode 100
+
+主题是把 #46/#55 合入的 4-Lane 功能集带到可安装源码与发布产物：命名子代理档案、权限 allow/ask/deny 规则引擎、webfetch 工具、附件条横向滚动、cccodroid 0.8.5 重复只读调用提醒与斜杠菜单收口。
+
+- 新增命名子代理档案：支持 `~/.pi/agent/agents/*.md`、项目 `.pi/agents/*.md`、`.claude/agents/*.md`，档案可指定系统提示、工具白名单、`readonly` 与模型。
+- 新增权限规则引擎：`permissions.json` 按工具/命令/路径/URL 配置 allow/ask/deny，保留凭据拦截、硬护栏、fail-closed 与子代理只读白名单。
+- 新增内置 `webfetch`：仅 http/https，限制超时/大小，HTML 去脚本样式转可读文本，挂载到 TUI/RPC。
+- 修复附件条在窄屏上竖排遮挡聊天区：改为单行横向滚动。
+- 重复只读调用提醒对齐 cccodroid 0.8.5：第 4 次相同只读调用才提示；斜杠菜单点击外部空白关闭。
+
 ## 1.4.6 — versionCode 99
 
 主题是**零信任治理工作流补齐**（治理引擎 / 标签协议 / Issue 清单闭环 / Doc Tavern 四角色对抗评审）与 **Fermix 编程语言渐进接入**（Stage-1 编译器 arm64-v8a 构建脚本与 pin、内置 Fermix Skill、JNI 试点 `libfmx_rules.so` 与黄金 ABI 门禁），以及底栏「用量」全屏 Tab 页、会话恢复性能与 token 统计实时刷新等真机修复。
