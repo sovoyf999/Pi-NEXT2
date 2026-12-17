@@ -12704,6 +12704,7 @@ var slashCache = { at: 0, prompts: [], skills: [] };
       $('dlgMsg').classList.toggle('hidden', !opts.message);
       var inp = $('dlgInput');
       inp.classList.toggle('hidden', !opts.input);
+      inp.type = opts.password ? 'password' : 'text';
       inp.value = opts.value || '';
       $('dlgOk').textContent = opts.ok || '确定';
       $('dlgOk').classList.toggle('danger', !!opts.danger);
@@ -12718,6 +12719,14 @@ var slashCache = { at: 0, prompts: [], skills: [] };
   function piPrompt(message, value, okText) {
     return piAsk({ message: message, input: true, value: value || '', ok: okText || '确定' }).then(function (v) { return v == null ? null : v; });
   }
+  // 口令输入：masked input，值只进内存。给加密备份/恢复等模块用。
+  window.piPromptPassword = function (message, okText) {
+    return piAsk({ message: message, input: true, password: true, value: '', ok: okText || '确定' })
+      .then(function (v) { return v == null ? null : String(v); });
+  };
+  window.piConfirmDialog = piConfirm;
+  window.piPromptDialog = piPrompt;
+  window.piToast = toast;
 
   window.piBack = function () {
     function open(id) { var el = $(id); return el && !el.classList.contains('hidden'); }

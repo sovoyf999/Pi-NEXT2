@@ -61,6 +61,7 @@ jobs:
           node tools/sync-issue-checklist.test.mjs
           node tools/verify-ask-unit.mjs
           node tools/verify-workflow-unit.mjs
+          node tools/verify-backup-unit.mjs
 
       - name: Python agent-lane controller tests
         run: python3 -m unittest discover -s tests -v
@@ -131,6 +132,7 @@ jobs:
           node tools/verify-permission-unit.test.mjs
           node tools/verify-subagent-unit.test.mjs
           node tools/verify-webfetch-unit.test.mjs
+          node tools/verify-backup-unit.test.mjs
           node tools/verify-ask-unit.test.mjs
           node tools/verify-pi-runtime.test.mjs
           node tools/verify-keyboard-pos.test.mjs

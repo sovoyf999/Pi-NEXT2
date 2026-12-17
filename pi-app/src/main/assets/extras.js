@@ -497,6 +497,88 @@
     paint(row, n);
   }
 
+  // ---- 加密备份 / 恢复 ----
+  // 口令走 piPromptPassword（masked input），只进内存；桥侧 PBKDF2+AES-GCM。
+  // 恢复是破坏性操作：先 piConfirmDialog 明示会覆盖哪些数据，再输口令。
+
+  function backupBridge() {
+    return window.AndroidBridge || null;
+  }
+
+  function uiToast(msg) {
+    try { if (window.piToast) { window.piToast(msg); return; } } catch (e) {}
+  }
+
+  function wireEncryptedBackup() {
+    var encRow = document.getElementById('exportBackupEncRow');
+    var resRow = document.getElementById('restoreBackupRow');
+    if (!encRow || !resRow || encRow._piBkBound) return;
+    encRow._piBkBound = true;
+
+    encRow.addEventListener('click', function () {
+      var ab = backupBridge();
+      if (!ab || typeof ab.exportBackupEncrypted !== 'function') { uiToast('备份接口未连接'); return; }
+      var ask = window.piPromptPassword;
+      var confirm = window.piConfirmDialog;
+      if (!ask || !confirm) { uiToast('对话框未就绪'); return; }
+      confirm('加密备份包含工作区、会话、技能与配置。\n要连 API Key 一起备份吗？\n「确定」= 包含密钥；「取消」= 不包含。', '包含密钥', false)
+        .then(function (includeKeys) {
+          return ask('设置备份口令（至少 6 位，请牢记，忘了无法恢复）', '下一步').then(function (pw) {
+            if (pw == null) return null;
+            if (pw.length < 6) { uiToast('口令至少 6 位'); return null; }
+            return ask('再输一遍确认口令', '导出').then(function (pw2) {
+              if (pw2 == null) return null;
+              if (pw !== pw2) { uiToast('两次口令不一致'); return null; }
+              return { pw: pw, keys: !!includeKeys };
+            });
+          });
+        })
+        .then(function (r) {
+          if (!r) return;
+          uiToast('正在加密打包…');
+          var out = {};
+          try { out = JSON.parse(ab.exportBackupEncrypted(r.pw, r.keys) || '{}'); }
+          catch (e) { out = { ok: false, error: e.message }; }
+          if (!out.ok) { uiToast(out.error || '加密备份失败'); return; }
+          uiToast('加密备份已导出：' + out.path);
+        })
+        .catch(function () { /* 用户取消 */ });
+    });
+
+    resRow.addEventListener('click', function () {
+      var ab = backupBridge();
+      if (!ab || typeof ab.restoreBackup !== 'function') { uiToast('恢复接口未连接'); return; }
+      var ask = window.piPromptPassword;
+      var confirm = window.piConfirmDialog;
+      var prompt = window.piPromptDialog;
+      if (!ask || !confirm || !prompt) { uiToast('对话框未就绪'); return; }
+      confirm('恢复会覆盖当前工作区、会话与技能配置（旧数据先留副本，失败自动回滚）。\n备份文件须放在 /sdcard/cccodroid 下。继续？', '继续', true)
+        .then(function (ok) {
+          if (!ok) return null;
+          return prompt('备份文件名（/sdcard/cccodroid 下的 .pibk 文件）', 'pi-backup.pibk', '下一步');
+        })
+        .then(function (name) {
+          if (name == null || !String(name).trim()) return null;
+          var n = String(name).trim();
+          if (n.indexOf('/') >= 0 || n.indexOf('..') >= 0) { uiToast('只要文件名，不要路径'); return null; }
+          return ask('输入备份口令', '恢复').then(function (pw) {
+            if (pw == null) return null;
+            return { path: '/sdcard/cccodroid/' + n, pw: pw };
+          });
+        })
+        .then(function (r) {
+          if (!r) return;
+          uiToast('正在解密恢复…');
+          var out = {};
+          try { out = JSON.parse(ab.restoreBackup(r.path, r.pw) || '{}'); }
+          catch (e) { out = { ok: false, error: e.message }; }
+          if (!out.ok) { uiToast(out.error || '恢复失败'); return; }
+          uiToast('恢复完成（' + out.files + ' 个文件），重启 Pi 生效');
+        })
+        .catch(function () { /* 用户取消 */ });
+    });
+  }
+
   // The legacy Miuix settings page is hidden in this build; watch just long
 // enough to inject once, then disconnect so streaming DOM churn is free.
   try {
@@ -508,4 +590,5 @@
     mo.observe(document.body, { childList: true, subtree: true });
   } catch (e) {}
   inject();
+  wireEncryptedBackup();
 })();

@@ -131,6 +131,14 @@ declare global {
     piParallelInstalled?: boolean;
     piPerf?: () => any;
     piPickedFiles?: (b64: string) => void;
+    /** 通用确认对话框（app.js piConfirm）。 */
+    piConfirmDialog?: (message: string, okText?: string, danger?: boolean) => Promise<boolean>;
+    /** 通用输入对话框（app.js piPrompt）。 */
+    piPromptDialog?: (message: string, value?: string, okText?: string) => Promise<string | null>;
+    /** 口令输入对话框：masked input，值只进内存（加密备份/恢复用）。 */
+    piPromptPassword?: (message: string, okText?: string) => Promise<string | null>;
+    /** 轻提示（app.js toast）。 */
+    piToast?: (msg: string) => void;
     piRenderUpdateInfo?: () => void;
     piRpc?: (b64: string) => void;
     piRpcLog?: (line: string) => void;

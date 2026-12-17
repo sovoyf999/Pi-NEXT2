@@ -8,6 +8,7 @@ export interface AndroidBridge {
   dockRefresh(): void;
   dockGlass(on: boolean): void;
   dockBlur(on: boolean): void;
+  setUiStyle(style: string): void;
   dockFloat(on: boolean): void;
   dockTheme(dark: boolean): void;
   setDefaultModel(provider: string, modelId: string): void;
@@ -91,6 +92,8 @@ export interface AndroidBridge {
   writePiSkill(id: string, content: string): string;
   storageStats(): string;
   exportBackup(): string;
+  exportBackupEncrypted(password: string, includeKeys: boolean): string;
+  restoreBackup(path: string, password: string): string;
   cleanStorage(kind: string): string;
   usageHistory(daysIn: number): string;
   listPiExtensions(): string;
@@ -122,6 +125,11 @@ export interface AndroidBridge {
   testProviderJson(json: string): string;
   fetchProviderModels(json: string): string;
   appInfo(): string;
+  piRuntimeInfo(): string;
+  piRuntimeCheck(): string;
+  piRuntimeCheckAsync(): void;
+  piRuntimeUpdateAsync(version: string): void;
+  piRuntimeRollbackAsync(): void;
   checkUpdate(): string;
   checkUpdateAsync(): void;
   downloadUpdateAsync(url: string, name: string): void;

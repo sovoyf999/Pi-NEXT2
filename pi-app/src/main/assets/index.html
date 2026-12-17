@@ -886,6 +886,8 @@ var us=localStorage.getItem('pi.uiStyle')==='material'?'material':'miuix';docume
         <button class="mi-row" id="applyPiSettings"><span class="mi-ico">⟳</span><span class="mi-row-main"><b>应用设置并重启 Pi</b><small>能力、权限和提示词改动需要重启</small></span><span class="mi-chev">›</span></button>
         <button class="mi-row" id="openStorageRow"><span class="mi-ico"><svg class="icon"><use href="#i-folder"></use></svg></span><span class="mi-row-main"><b>存储与清理</b><small id="storageSummary">工作区 · 会话 · 缓存 · 日志</small></span><span class="mi-chev">›</span></button>
         <button class="mi-row" id="exportBackupRow"><span class="mi-ico">⇩</span><span class="mi-row-main"><b>导出备份</b><small>工作区、会话、技能与提示词；不含 API Key</small></span><span class="mi-chev">›</span></button>
+        <button class="mi-row" id="exportBackupEncRow"><span class="mi-ico">🔒</span><span class="mi-row-main"><b>加密备份</b><small>口令加密（AES-256-GCM），可选包含接口密钥</small></span><span class="mi-chev">›</span></button>
+        <button class="mi-row" id="restoreBackupRow"><span class="mi-ico">⇧</span><span class="mi-row-main"><b>恢复备份</b><small>从 /sdcard/cccodroid 的 .pibk 文件恢复，失败自动回滚</small></span><span class="mi-chev">›</span></button>
         <button class="mi-row" id="openUpdateRow">
           <span class="mi-ico"><svg class="icon"><use href="#i-refresh"></use></svg></span>
           <span class="mi-row-main"><b>检查更新</b><small id="setUpdateHint">版本与运行时、更新日志、下载安装</small></span>

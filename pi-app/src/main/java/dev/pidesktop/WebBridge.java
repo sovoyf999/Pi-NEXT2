@@ -2267,18 +2267,38 @@ final class WebBridge {
 
     @JavascriptInterface
     public String exportBackup() {
+        return exportBackupImpl(false, null, false);
+    }
+
+    /**
+     * 加密完整备份（PIBK1 容器，见 BackupVault）。includeKeys=1 时连
+     * auth.json / models.json / models-store.json 一起打包 —— 所以必须先加密。
+     * 口令只进内存，不落盘、不进日志。
+     */
+    @JavascriptInterface
+    public String exportBackupEncrypted(final String password, final boolean includeKeys) {
+        String problem = BackupVault.passwordProblem(password);
+        if (problem != null) return fileError(problem);
+        return exportBackupImpl(true, password, includeKeys);
+    }
+
+    private String exportBackupImpl(boolean encrypted, String password, boolean includeKeys) {
         File out = null;
+        File plain = null;
         try {
             File files = host.getFilesDir();
             File dir = new File("/sdcard/cccodroid");
             if (!dir.isDirectory() && !dir.mkdirs()) return fileError("无法写入 /sdcard/cccodroid");
             String stamp = new java.text.SimpleDateFormat("yyyyMMdd-HHmmss", java.util.Locale.US)
                     .format(new java.util.Date());
-            out = new File(dir, "pi-backup-" + stamp + ".zip");
+            out = new File(dir, "pi-backup-" + stamp + (encrypted ? ".pibk" : ".zip"));
+            File zipTarget = encrypted ? File.createTempFile("pi-bk-", ".zip", host.getCacheDir()) : out;
+            plain = encrypted ? zipTarget : null;
+            boolean keys = encrypted && includeKeys;
             long[] total = new long[]{0};
             int[] count = new int[]{0};
             java.util.zip.ZipOutputStream zos =
-                    new java.util.zip.ZipOutputStream(new java.io.BufferedOutputStream(new FileOutputStream(out), 65536));
+                    new java.util.zip.ZipOutputStream(new java.io.BufferedOutputStream(new FileOutputStream(zipTarget), 65536));
             try {
                 addZipTree(new File(files, "home/workspace"), "workspace", zos, total, count, 0);
                 addZipTree(new File(files, "home/.pi/chat-sessions"), "sessions", zos, total, count, 0);
@@ -2289,25 +2309,191 @@ final class WebBridge {
                 addZipTree(new File(agent, "skills"), "agent/skills", zos, total, count, 0);
                 addZipTree(new File(agent, "prompts"), "agent/prompts", zos, total, count, 0);
                 addZipTree(new File(agent, "extensions"), "agent/extensions", zos, total, count, 0);
+                if (keys) {
+                    for (String n : new String[]{"auth.json", "models.json", "models-store.json", "settings.json"}) {
+                        addZipTree(new File(agent, n), "keys/" + n, zos, total, count, 0);
+                    }
+                }
                 java.util.zip.ZipEntry m = new java.util.zip.ZipEntry("MANIFEST.txt");
                 zos.putNextEntry(m);
-                zos.write(("Pi Desktop backup\ncreated=" + stamp + "\nnote=API keys and auth.json are excluded\n")
+                zos.write(("Pi Desktop backup\ncreated=" + stamp + "\nformat=pibk1\nincludeKeys=" + (keys ? "1" : "0")
+                        + "\nnote=" + (keys ? "contains API keys, encrypted" : "API keys and auth.json are excluded") + "\n")
                         .getBytes("UTF-8"));
                 zos.closeEntry();
             } finally { zos.close(); }
+            if (encrypted) {
+                try {
+                    BackupVault.sealFile(zipTarget, out, password);
+                } catch (Throwable t) {
+                    try { out.delete(); } catch (Throwable ignored) { }
+                    return fileError("加密失败：" + t.getMessage());
+                } finally {
+                    try { zipTarget.delete(); } catch (Throwable ignored) { }
+                    plain = null;
+                }
+            }
             StringWriter sw = new StringWriter();
             JsonWriter w = new JsonWriter(sw);
             w.beginObject();
             w.name("ok").value(true);
             w.name("path").value(out.getAbsolutePath());
-            w.name("bytes").value(total[0]);
+            w.name("bytes").value(out.length());
             w.name("files").value(count[0]);
+            w.name("encrypted").value(encrypted);
+            w.name("includeKeys").value(keys);
             w.endObject(); w.close();
             return sw.toString();
         } catch (Throwable t) {
             try { if (out != null) out.delete(); } catch (Throwable ignored) { }
             return fileError(t.getMessage());
+        } finally {
+            try { if (plain != null) plain.delete(); } catch (Throwable ignored) { }
         }
+    }
+
+    /**
+     * 恢复加密备份：解密到临时目录 → 校验 MANIFEST 与 zip 完整性 → 旧目录整体
+     * rename 成 .pre-restore → 解压新数据 → 成功后删旧目录；任何一步失败都把
+     * 旧目录 rename 回来。口令错误在解密阶段就失败，现有数据一个字节都不动。
+     */
+    @JavascriptInterface
+    public String restoreBackup(final String path, final String password) {
+        File stage = null;
+        File zip = null;
+        try {
+            File src = new File(path == null ? "" : path.trim());
+            // 只接受共享目录里的备份文件，且必须是普通文件（不跟符号链接）。
+            File shared = new File("/sdcard/cccodroid");
+            String sp = shared.getCanonicalPath();
+            String fp = src.getCanonicalPath();
+            if (!fp.startsWith(sp + File.separator) || isLink(src) || !src.isFile()) {
+                return fileError("备份文件必须在 /sdcard/cccodroid 里");
+            }
+            if (src.length() > 600L * 1024 * 1024) return fileError("备份文件过大");
+            if (BackupVault.passwordProblem(password) != null) return fileError("请输入备份口令");
+            File cache = host.getCacheDir();
+            zip = File.createTempFile("pi-restore-", ".zip", cache);
+            try {
+                BackupVault.openFile(src, zip, password);
+            } catch (javax.crypto.AEADBadTagException bad) {
+                return fileError("口令错误，或备份文件已损坏");
+            } catch (Throwable t) {
+                return fileError("无法解密备份：" + t.getMessage());
+            }
+            stage = new File(cache, "pi-restore-stage-" + System.currentTimeMillis());
+            if (!stage.mkdirs()) return fileError("无法创建恢复暂存目录");
+            // 先完整解压到暂存目录并校验：路径边界、总量帽、MANIFEST 必须在。
+            long total = 0;
+            int files = 0;
+            boolean hasManifest = false;
+            String prefix = stage.getCanonicalPath() + File.separator;
+            java.util.zip.ZipFile z = new java.util.zip.ZipFile(zip);
+            try {
+                java.util.Enumeration<? extends java.util.zip.ZipEntry> en = z.entries();
+                int guard = 0;
+                while (en.hasMoreElements() && guard++ < 20000) {
+                    java.util.zip.ZipEntry e = en.nextElement();
+                    if (zipNameUnsafe(e.getName())) continue;
+                    File out = new File(stage, e.getName());
+                    if (!out.getCanonicalPath().startsWith(prefix)) continue;
+                    if (e.isDirectory()) { out.mkdirs(); continue; }
+                    if (e.getName().equals("MANIFEST.txt")) hasManifest = true;
+                    File parent = out.getParentFile();
+                    if (parent != null && !parent.isDirectory() && !parent.mkdirs()) continue;
+                    if (total >= 400L * 1024 * 1024) return fileError("备份内容超过恢复上限");
+                    java.io.InputStream in = z.getInputStream(e);
+                    java.io.FileOutputStream os = new java.io.FileOutputStream(out);
+                    try {
+                        byte[] buf = new byte[65536];
+                        int r;
+                        while ((r = in.read(buf)) > 0) {
+                            total += r;
+                            if (total > 400L * 1024 * 1024) return fileError("备份内容超过恢复上限");
+                            os.write(buf, 0, r);
+                        }
+                    } finally {
+                        try { in.close(); } catch (Throwable ignored) { }
+                        try { os.close(); } catch (Throwable ignored) { }
+                    }
+                    files++;
+                }
+            } finally { z.close(); }
+            if (!hasManifest) return fileError("备份缺少 MANIFEST，拒绝恢复");
+            if (files == 0) return fileError("备份是空的，拒绝恢复");
+            // 原子替换：逐棵目录 rename 旧→.pre-restore，再 rename 新→正式。
+            File home = new File(host.getFilesDir(), "home");
+            String[][] moves = {
+                    {"workspace", "home/workspace"},
+                    {"sessions", "home/.pi/chat-sessions"},
+                    {"agent", "home/.pi/agent"},
+            };
+            java.util.List<File[]> done = new ArrayList<File[]>();
+            try {
+                for (String[] mv : moves) {
+                    File from = new File(stage, mv[0]);
+                    if (!from.isDirectory()) continue;
+                    File to = new File(host.getFilesDir(), mv[1]);
+                    File old = new File(to.getParentFile(), to.getName() + ".pre-restore");
+                    deleteNoFollow(old);
+                    if (to.exists() && !to.renameTo(old)) throw new IOException("无法备份现有目录：" + mv[1]);
+                    if (!from.renameTo(to)) {
+                        if (old.exists()) old.renameTo(to);
+                        throw new IOException("无法就位新目录：" + mv[1]);
+                    }
+                    done.add(new File[]{to, old});
+                }
+                // keys/ 只在备份包含时恢复，逐文件覆盖（不整目录替换，避免丢掉别的配置）。
+                File keys = new File(stage, "keys");
+                if (keys.isDirectory()) {
+                    File agent = new File(host.getFilesDir(), "home/.pi/agent");
+                    File[] ks = keys.listFiles();
+                    if (ks != null) for (File k : ks) {
+                        if (!k.isFile()) continue;
+                        String n = k.getName();
+                        if (!n.equals("auth.json") && !n.equals("models.json")
+                                && !n.equals("models-store.json") && !n.equals("settings.json")) continue;
+                        File dst = new File(agent, n);
+                        copyFile(k, dst);
+                    }
+                }
+            } catch (Throwable t) {
+                // 回滚：把已经就位的删掉，把 .pre-restore rename 回去。
+                for (int i = done.size() - 1; i >= 0; i--) {
+                    File to = done.get(i)[0], old = done.get(i)[1];
+                    deleteNoFollow(to);
+                    if (old.exists()) old.renameTo(to);
+                }
+                return fileError("恢复失败，已回滚：" + t.getMessage());
+            }
+            for (File[] pair : done) deleteNoFollow(pair[1]);
+            StringWriter sw = new StringWriter();
+            JsonWriter w = new JsonWriter(sw);
+            w.beginObject();
+            w.name("ok").value(true);
+            w.name("files").value(files);
+            w.name("bytes").value(total);
+            w.endObject(); w.close();
+            return sw.toString();
+        } catch (Throwable t) {
+            return fileError("恢复失败：" + t.getMessage());
+        } finally {
+            try { if (zip != null) zip.delete(); } catch (Throwable ignored) { }
+            try { if (stage != null) deleteNoFollow(stage); } catch (Throwable ignored) { }
+        }
+    }
+
+    private static void copyFile(File from, File to) throws IOException {
+        File parent = to.getParentFile();
+        if (parent != null && !parent.isDirectory()) parent.mkdirs();
+        FileInputStream in = new FileInputStream(from);
+        try {
+            FileOutputStream os = new FileOutputStream(to);
+            try {
+                byte[] buf = new byte[65536];
+                int n;
+                while ((n = in.read(buf)) > 0) os.write(buf, 0, n);
+            } finally { os.close(); }
+        } finally { in.close(); }
     }
 
     @JavascriptInterface
