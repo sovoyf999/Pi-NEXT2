@@ -77,16 +77,34 @@ function lookPath(name) {
   return null;
 }
 
-function ndkClang() {
+/**
+ * 找到 NDK 的 aarch64-linux-android26-clang 包装器与 sysroot（只看环境变量，无硬编码路径）。
+ * 官方预编译的 NDK 包装器是给 x86_64 桌面主机的；在 arm64 安卓主机上不能直接 exec，
+ * 这时改由宿主机 clang 带 --target + NDK sysroot（+ NDK 的 libunwind 资源目录）编译，
+ * 用的是同一套 NDK 头文件与 API 26 的库。
+ */
+function ndkInfo() {
   const bases = [process.env.ANDROID_NDK_HOME, process.env.ANDROID_NDK_ROOT, process.env.ANDROID_NDK]
     .filter(Boolean);
   for (const base of bases) {
-    const prebuilt = path.join(base, "toolchains", "llvm", "prebuilt");
+    const prebuiltRoot = path.join(base, "toolchains", "llvm", "prebuilt");
     let hosts = [];
-    try { hosts = fs.readdirSync(prebuilt); } catch { continue; }
+    try { hosts = fs.readdirSync(prebuiltRoot); } catch { continue; }
     for (const h of hosts) {
-      const cand = path.join(prebuilt, h, "bin", "aarch64-linux-android26-clang");
-      try { fs.accessSync(cand, fs.constants.X_OK); return cand; } catch { /* next */ }
+      const pre = path.join(prebuiltRoot, h);
+      const clang = path.join(pre, "bin", "aarch64-linux-android26-clang");
+      const sysroot = path.join(pre, "sysroot");
+      try { fs.accessSync(clang, fs.constants.X_OK); } catch { continue; }
+      const probe = spawnSync(clang, ["--version"], { encoding: "utf8", timeout: 15000 });
+      let unwind = null;
+      try {
+        const clangDir = path.join(pre, "lib", "clang");
+        for (const v of fs.readdirSync(clangDir)) {
+          const d = path.join(clangDir, v, "lib", "linux", "aarch64");
+          try { fs.accessSync(path.join(d, "libunwind.a")); unwind = d; break; } catch { /* next */ }
+        }
+      } catch { /* ignore */ }
+      return { base, host: h, clang, sysroot, runnable: probe.status === 0, unwind };
     }
   }
   return null;
@@ -97,11 +115,19 @@ function candidates(explicit) {
   const out = [];
   const cc = explicit || process.env.FERMIX_CC || process.env.CC || "";
   if (cc) out.push({ label: "explicit:" + cc, argv: splitCmd(cc) });
-  const ndk = ndkClang();
-  if (ndk) out.push({ label: "ndk:" + path.basename(path.dirname(path.dirname(path.dirname(path.dirname(ndk))))) + "/aarch64-linux-android26-clang", argv: [ndk] });
-  const ndkPath = lookPath("aarch64-linux-android26-clang");
-  if (ndkPath && ndkPath !== ndk) out.push({ label: "path:aarch64-linux-android26-clang", argv: [ndkPath] });
+  const ndk = ndkInfo();
+  if (ndk && ndk.runnable) {
+    out.push({ label: "ndk:" + ndk.host + "/aarch64-linux-android26-clang", argv: [ndk.clang] });
+  }
   const clang = lookPath("clang");
+  // NDK 包装器在当前主机不可执行时：宿主机 clang + NDK sysroot，走同一套 NDK 头/库。
+  if (ndk && !ndk.runnable && clang && fs.existsSync(ndk.sysroot)) {
+    const argv = [clang, "--target=aarch64-linux-android26", "--sysroot=" + ndk.sysroot];
+    if (ndk.unwind) argv.push("-L", ndk.unwind);
+    out.push({ label: "clang(--target=aarch64-linux-android26, NDK sysroot " + ndk.host + ")", argv });
+  }
+  const ndkPath = lookPath("aarch64-linux-android26-clang");
+  if (ndkPath && (!ndk || ndkPath !== ndk.clang)) out.push({ label: "path:aarch64-linux-android26-clang", argv: [ndkPath] });
   if (clang) out.push({ label: "clang(--target=aarch64-linux-android26)", argv: [clang, "--target=aarch64-linux-android26"] });
   const gcc = lookPath("gcc");
   if (gcc) out.push({ label: "gcc", argv: [gcc] });
@@ -166,10 +192,18 @@ function main() {
   }
   for (const n of ["strip", "llvm-strip"]) { const p = lookPath(n); if (p) stripCands.push(p); }
   let stripped = false;
+  let note = "";
   for (const s of stripCands) {
     try { fs.accessSync(s, fs.constants.X_OK); } catch { continue; }
     const r = spawnSync(s, ["--strip-all", tmpOut], { encoding: "utf8" });
     if (r.status === 0) { stripped = true; break; }
+  }
+  // 某些 clang 发行版（如 Termux clang 带 --sysroot）会在产物里写死宿主机绝对 RUNPATH；
+  // 运行时把可执行文件装在 <prefix>/bin，统一改成可重定位的 $ORIGIN/../lib。
+  const patchelf = lookPath("patchelf");
+  if (patchelf) {
+    const r = spawnSync(patchelf, ["--set-rpath", "$ORIGIN/../lib", tmpOut], { encoding: "utf8" });
+    if (r.status !== 0) note = "patchelf 失败: " + String(r.stderr || "").trim().split("\n")[0];
   }
   fs.renameSync(tmpOut, out);
   try { fs.chmodSync(out, 0o755); } catch { /* ignore */ }
@@ -179,6 +213,7 @@ function main() {
     ok: true, out, bytes: buf.length, sha256: sha, stripped,
     compiler: used.label, fermixCommit: fmx.commit, compilerVersion: fmx.compilerVersion || "",
     abiVersion: fmx.abiVersion || "",
+    ...(note ? { note } : {}),
   };
   if (opts.json) console.log(JSON.stringify(summary));
   else {

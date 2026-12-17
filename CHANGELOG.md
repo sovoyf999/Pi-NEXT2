@@ -15,7 +15,10 @@
 
 ---
 
-## Unreleased — 治理工作流升级（未改版本号）
+## 1.4.6 — versionCode 99
+
+主题是**零信任治理工作流补齐**（治理引擎 / 标签协议 / Issue 清单闭环 / Doc Tavern 四角色对抗评审）与 **Fermix 编程语言渐进接入**（Stage-1 编译器 arm64-v8a 构建脚本与 pin、内置 Fermix Skill、JNI 试点 `libfmx_rules.so` 与黄金 ABI 门禁），以及底栏「用量」全屏 Tab 页、会话恢复性能与 token 统计实时刷新等真机修复。
+
 
 - 新增平台无关本地治理工作流：`PI_GOVERNANCE_MODE=local|github|auto`、`.pi/board.md` 看板、lane 锁/git worktree 并发隔离、`agent_before_settle` 收工门禁与 `.pi/reviews/` 审计归档。
 - 新增硬护栏：拦截高危破坏命令、治理/冻结文件越权修改与 github 模式无人值守 `gh pr merge`；保留原权限扩展的凭据拦截与 fail-closed 语义。
