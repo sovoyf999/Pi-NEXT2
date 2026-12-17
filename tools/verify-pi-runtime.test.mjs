@@ -27,6 +27,8 @@ const FILES = [
   "pi-app/src/main/assets/pi-todo.js",
   "pi-app/src/main/assets/pi-plan.js",
   "pi-app/src/main/assets/pi-discipline.js",
+  "pi-app/src/main/assets/pi-governance.js",
+  "pi-app/src/main/java/dev/pidesktop/MainActivity.java",
   "pi-app/src/main/java/dev/pidesktop/WebBridge.java",
   "pi-app/src/main/java/dev/pidesktop/PiUpdater.kt",
 ];
@@ -335,6 +337,32 @@ scenario("wheel_fields_stolen",
     return next !== c;
   },
   "没有限定在 #accentWheelSheet 内查找");
+
+scenario("old_provider_images_omitted",
+  (d) => patch(d, "pi-app/src/main/java/dev/pidesktop/MainActivity.java",
+    'm.put("input", input);', 'm.put("inputDisabled", input);'),
+  "旧接口模型没有补 input");
+
+scenario("image_note_removed",
+  (d) => patch(d, "pi-app/src/main/assets/app.js",
+    "如果看不到图片也不要说图片被省略，用户已经把图片一起发过来了。",
+    "图片已省略。"),
+  "图片消息没有附带文字说明");
+
+scenario("check_mark_removed",
+  (d) => {
+    const p = path.join(d, "pi-app/src/main/assets/app.js");
+    const s = fs.readFileSync(p, "utf8");
+    const next = s.replaceAll("check.className = 'dw-item-check';", "check.className = 'dw-item-tick';");
+    fs.writeFileSync(p, next);
+    return next !== s;
+  },
+  "当前会话缺少运行中也能看到的选中标记");
+
+scenario("selected_mark_not_synced",
+  (d) => patch(d, "pi-app/src/main/assets/app.js",
+    "row.classList.toggle('on', isOn);", "row.classList.toggle('idle', !isOn);"),
+  "切槽后抽屉的选中态没有跟着更新");
 
 // ---- 3. 缺文件也要红 ----
 scenario("missing_updater_file",

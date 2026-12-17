@@ -232,7 +232,7 @@ pi-app/src/main
 │  └─ Pty.java               JNI 声明
 ├─ jni/pty.c                 forkpty + execve + TIOCSWINSZ + SIGWINCH
 └─ assets/
-   ├─ index.html app.js app.css      聊天界面（约 12.7k 行 JS / 6.2k 行 CSS）
+   ├─ index.html app.js app.css      聊天界面（约 12.9k 行 JS / 6.3k 行 CSS）
    ├─ miuix-settings.js/.css          设置页
    ├─ extras.js glass-editor.js accent-wheel.js
    ├─ pi-permission.js                工具确认扩展（Pi 侧）
@@ -302,7 +302,7 @@ keytool -genkeypair -keystore pi-app/keystore/debug.keystore -alias androiddebug
 
 ```sh
 # 语法：与 CI 同一份清单（界面脚本 + Pi 扩展）
-for f in app extras miuix-settings glass-editor accent-wheel ui-style pi-permission pi-subagent pi-memory pi-ask pi-todo pi-plan pi-protocol pi-discipline; do
+for f in app extras miuix-settings glass-editor accent-wheel ui-style pi-permission pi-subagent pi-memory pi-ask pi-todo pi-plan pi-protocol pi-discipline pi-governance; do
   node --check "pi-app/src/main/assets/$f.js"
 done
 node --check permission-extension.js
@@ -310,9 +310,13 @@ node --check permission-extension.js
 # 门禁
 node tools/verify-permission-unit.mjs     # 12 例
 node tools/verify-subagent-unit.mjs       # 8 例
+node tools/verify-governance-unit.mjs     # 6 例（本地治理扩展与硬护栏）
 node tools/verify-ask-unit.mjs            # 9 例（ask_user 提问工具）
 node tools/verify-pi-runtime.mjs          # Pi 运行时独立更新：页面/前端/桥/原生四环
 node tools/verify-keyboard-pos.mjs        # 键盘弹起时 composer 位置（真实 chromium 跑三种布局）
+node tools/governance-engine.test.mjs    # 本地看板/车道/收工门禁
+node tools/governance-labels.test.mjs    # 人机分权标签协议
+node tools/sync-issue-checklist.test.mjs # Issue 清单闭环
 node tools/verify-governance.mjs          # 静态治理门禁
 node tools/check-anti-tamper.mjs          # 防篡改 / 核心冻结
 node tools/verify-pr-governance.mjs       # PR 生命周期（需 PR 上下文，本地跳过远端部分）
@@ -336,6 +340,7 @@ node tools/verify-css-vars.test.mjs
 node tools/verify-protocol.test.mjs
 node tools/verify-lint.test.mjs
 node tools/verify-ui-style.test.mjs
+node tools/verify-governance-unit.test.mjs
 ```
 
 ### `tools/verify-governance.mjs` 检查的 7 组
@@ -397,7 +402,7 @@ node tools/verify-ui-style.test.mjs
 
 ### CI
 
-`.github/workflows/` 下五条工作流，触发条件各不相同：
+`.github/workflows/` 下六条工作流，触发条件各不相同：
 
 | 工作流 | 何时跑 | 管什么 |
 | --- | --- | --- |
@@ -406,6 +411,7 @@ node tools/verify-ui-style.test.mjs
 | `pr-governance.yml` | PR 事件（开、改、同步、重开、打标签、转正式） | 这个 PR 该不该进（标题、正文、半径、新鲜度、外发） |
 | `release.yml` | 发布 Release 时 | 校验 tag 的提交是 `origin/main` 的祖先、Release 说明含 SHA-256 与当前 `versionName` |
 | `scorecard.yml` | push 到 `main`、每周一、分支保护规则变更 | OpenSSF Scorecard 打分，结果进 Security 页 |
+| `sync-issue-checklist.yml` | PR 合入 `main` 后 | 根据 PR 正文 `Check: #<Issue号> <关键词>` 勾选对应 Issue 的未完成 `- [ ]` 待办 |
 
 云端 `android-build` 不含 `usr.zip`（131 MB 走 Release 分发），keystore 也不进仓库，所以产物
 是**未签名、不含运行时**的编译验证包，不能直接安装；可发布的安装包仍须本地构建。

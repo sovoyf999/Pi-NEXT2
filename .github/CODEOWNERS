@@ -2,3 +2,11 @@
 # 注意：本文件只有在 `main` 开启 branch protection + required reviews 后才真正生效，
 # 开启步骤见 AGENTS.md 第 3 节。
 * @sovoyf999
+
+# 本地治理工作流与 Doc Tavern 评审规范：同一维护者审阅，避免 Agent 自审自放行。
+/docs/governance/ @sovoyf999
+/.github/workflows/sync-issue-checklist.yml @sovoyf999
+/tools/governance-engine.mjs @sovoyf999
+/tools/governance-labels.mjs @sovoyf999
+/tools/sync-issue-checklist.mjs @sovoyf999
+

@@ -1,6 +1,6 @@
 name: Bug 报告
 description: 某个功能不对、崩了、或者显示错乱
-labels: ["bug"]
+labels: ["bug", "agent:ready"]
 body:
   - type: markdown
     attributes:

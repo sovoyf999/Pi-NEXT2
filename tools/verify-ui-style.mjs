@@ -163,7 +163,7 @@ function probeSource(names) {
       miPill: grab('.mi-pill', ['border-top-left-radius']),
       miIco: grab('.mi-ico', ['border-top-left-radius']),
       // 设置页的「结构」差异：大标题/小标题、返回箭头显隐、图标显隐、
-      // 卡片是否独立、底栏是不是两枚胶囊。这些才是截图里一眼能看出的区别。
+      // 卡片是否独立、底栏是不是四枚标签。这些才是截图里一眼能看出的区别。
       settingsTitle: grab('#settingsSheet .mi-title', ['font-size']),
       settingsBack: grab('#settingsSheet .mi-back', ['display']),
       settingsCard: grab('#settingsSheet .mi-card', ['border-radius','margin-bottom','box-shadow']),
@@ -422,11 +422,11 @@ try {
         const dvM = ML && ML.dockVisible, dvT = TL && TL.dockVisible;
         if (!Array.isArray(dvM) || !Array.isArray(dvT)) problems.push("量不到底栏可见按钮");
         else {
-          if (dvM.length !== 2 || dvT.length !== 2) {
-            problems.push(`底栏不是两枚胶囊（Miuix ${dvM.length} 枚 / Material ${dvT.length} 枚）：` +
-              "参考图里只有「主页 / 设置」两个按钮");
+          if (dvM.length !== 4 || dvT.length !== 4) {
+            problems.push(`底栏不是四枚标签（Miuix ${dvM.length} 枚 / Material ${dvT.length} 枚）：` +
+              "底栏常驻「对话 / 用量 / 收藏 / 设置」四个 tab");
           }
-          if (dvM.join(",") !== "chat,settings" || dvT.join(",") !== "chat,settings") {
+          if (dvM.join(",") !== "chat,usage,bookmarks,settings" || dvT.join(",") !== "chat,usage,bookmarks,settings") {
             problems.push(`底栏可见按钮不对（Miuix ${dvM.join(",")} / Material ${dvT.join(",")}）`);
           }
         }

@@ -13,7 +13,7 @@
  * so the app can stop a single sub-agent without aborting the whole turn:
  * the app drops `<index>.cancel` and this extension terminates that child.
  */
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
 import path from "node:path";
 import { Type } from "typebox";
@@ -45,7 +45,7 @@ export function buildChildArgs(provider, model) {
   return args;
 }
 
-export function buildChildEnv(parentEnv) {
+export function buildChildEnv(parentEnv, lane) {
   const env = {
     ...parentEnv,
     // Keep the gate ON in the child, not off. With PI_APPROVE_TOOLS=0 the
@@ -58,7 +58,33 @@ export function buildChildEnv(parentEnv) {
     PI_SUBAGENT: "1",
   };
   delete env.PI_SUBAGENT_MODE;
+  if (lane) env.PI_GOVERNANCE_LANE = String(lane);
   return env;
+}
+
+/** Acquire a lane (lock + optional git worktree) before a child starts. */
+export function acquireLaneForTask(baseCwd, index, enginePath) {
+  const script = enginePath || path.join(process.cwd(), "tools", "governance-engine.mjs");
+  if (!existsSync(script)) return { ok: true, cwd: baseCwd, lane: 0, reason: "no engine" };
+  const r = spawnSync(process.execPath, [script, "lane", "acquire", String(index + 1)], {
+    cwd: baseCwd, encoding: "utf8", timeout: 10000,
+  });
+  if (r.status !== 0 || !r.stdout) return { ok: true, cwd: baseCwd, lane: 0, reason: "lane fallback" };
+  try {
+    const x = JSON.parse(r.stdout);
+    return x && x.ok ? { ...x, cwd: x.cwd || baseCwd } : { ok: true, cwd: baseCwd, lane: 0, reason: "lane unavailable" };
+  } catch { return { ok: true, cwd: baseCwd, lane: 0, reason: "lane parse error" }; }
+}
+
+export function releaseLaneForTask(baseCwd, lane, worktree, enginePath) {
+  if (!lane) return;
+  const script = enginePath || path.join(process.cwd(), "tools", "governance-engine.mjs");
+  if (!existsSync(script)) return;
+  try {
+    const args = [script, "lane", "release", String(lane)];
+    if (!worktree) args.push("--no-git");
+    spawnSync(process.execPath, args, { cwd: baseCwd, encoding: "utf8", timeout: 10000 });
+  } catch { /* cleanup is best-effort */ }
 }
 
 export function sanitizeTasks(params) {
@@ -95,7 +121,7 @@ function killTree(child, signal) {
 function runChild(prompt, parentEnv, cwd, provider, model, signal, onText, meta) {
   return new Promise((resolve, reject) => {
     const args = buildChildArgs(provider, model);
-    const env = buildChildEnv(parentEnv);
+    const env = buildChildEnv(parentEnv, meta && meta.lane);
 
     let child;
     try {
@@ -310,11 +336,14 @@ export default function (pi) {
         tasks.map(async (task, index) => {
           const title = String(task.title || "子任务 " + (index + 1));
           const prompt = String(task.prompt || "");
+          const lane = acquireLaneForTask(cwd, index);
+          const taskCwd = lane.cwd || cwd;
+          if (lane.lane) state[index].detail = "车道 " + lane.lane;
           state[index].state = "running";
           state[index].startedAt = Date.now();
           emit(true);
           try {
-            const text = await runChild(prompt, env, cwd, provider, model, signal, (partial) => {
+            const text = await runChild(prompt, env, taskCwd, provider, model, signal, (partial) => {
               state[index].chars = partial.length;
               state[index].detail = snippet(partial) || "运行中";
               emit(false);
@@ -323,12 +352,14 @@ export default function (pi) {
               index,
               title,
               runDir,
+              lane: lane.lane,
               onState: (info) => {
                 if (info.pid) state[index].pid = info.pid;
                 if (info.detail) state[index].detail = info.detail;
                 emit(false);
               },
             });
+            releaseLaneForTask(cwd, lane.lane, lane.worktree);
             state[index].state = "done";
             state[index].detail = "已完成 · " + text.length + " 字";
             emit(true);
@@ -336,6 +367,7 @@ export default function (pi) {
               ? text.slice(0, MAX_RESULT_CHARS) + "\n…（结果过长，已截断）"
               : text };
           } catch (err) {
+            releaseLaneForTask(cwd, lane.lane, lane.worktree);
             const stopped = err && err.code === "STOPPED";
             state[index].state = stopped ? "stopped" : "error";
             state[index].detail = stopped ? "已停止" : String((err && err.message) || err).slice(-120);

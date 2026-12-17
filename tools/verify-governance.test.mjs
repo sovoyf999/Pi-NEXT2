@@ -54,6 +54,7 @@ function makeRepo() {
     "tools/verify-protocol.mjs": "// vp\n",
     "tools/verify-lint.mjs": "// vl\n",
     "tools/verify-ui-style.mjs": "// vus\n",
+    "tools/verify-governance-unit.mjs": "// vgu\n",
     "tools/verify-ask-unit.mjs": "// au\n",
     "tools/verify-pi-runtime.mjs": "// pr\n",
     "tools/verify-keyboard-pos.mjs": "// kp\n",
@@ -70,6 +71,7 @@ function makeRepo() {
     "tools/verify-protocol.test.mjs": "// vpt\n",
     "tools/verify-lint.test.mjs": "// vlt\n",
     "tools/verify-ui-style.test.mjs": "// vust\n",
+    "tools/verify-governance-unit.test.mjs": "// vgut\n",
     "tools/verify-ask-unit.test.mjs": "// aut\n",
     "tools/verify-pi-runtime.test.mjs": "// prt\n",
     "tools/verify-keyboard-pos.test.mjs": "// kpt\n",
@@ -90,24 +92,26 @@ function makeRepo() {
       + "      - run: node tools/verify-protocol.test.mjs\n"
       + "      - run: node tools/verify-lint.test.mjs\n"
       + "      - run: node tools/verify-ui-style.test.mjs\n"
+      + "      - run: node tools/verify-governance-unit.test.mjs\n"
       + "      - run: node tools/verify-ask-unit.test.mjs\n"
       + "      - run: node tools/verify-pi-runtime.test.mjs\n"
       + "      - run: node tools/verify-keyboard-pos.test.mjs\n"
       // 新增脚本必须进语法清单，否则没人检查；主门禁机械比对这两处。
       + "      - run: node --check pi-app/src/main/assets/app.js\n"
-      + "      - run: node --check pi-app/src/main/assets/pi-permission.js\n",
+      + "      - run: node --check pi-app/src/main/assets/pi-permission.js\n"
+      + "      - run: node --check pi-app/src/main/assets/pi-governance.js\n",
     // 两份 README 都在主门禁的漂移检查范围内：漏一份等于那份没人管。
     // CI 表必须覆盖 workflows 目录下的每一条。
     "README.md": "架构：约 0.0k 行 JS（1 个 @JavascriptInterface 方法）\n"
       + "门禁：`tools/verify-permission-unit.mjs` `tools/verify-subagent-unit.mjs`\n"
       + "`tools/check-anti-tamper.mjs` `tools/verify-pr-governance.mjs` `tools/verify-governance.mjs`\n"
-      + "`tools/verify-webview-ui.mjs` `tools/verify-css-vars.mjs` `tools/verify-protocol.mjs` `tools/verify-lint.mjs` `tools/verify-ui-style.mjs`\n"
+      + "`tools/verify-webview-ui.mjs` `tools/verify-css-vars.mjs` `tools/verify-protocol.mjs` `tools/verify-lint.mjs` `tools/verify-ui-style.mjs` `tools/verify-governance-unit.mjs`\n"
       + "`tools/verify-ask-unit.mjs` `tools/verify-pi-runtime.mjs` `tools/verify-keyboard-pos.mjs`\n"
       + "工作流：`ci.yml` `codeql.yml` `scorecard.yml`\n",
     "README.en.md": "Architecture: ~0.0k lines JS (1 @JavascriptInterface methods)\n"
       + "Gates: `tools/verify-permission-unit.mjs` `tools/verify-subagent-unit.mjs`\n"
       + "`tools/check-anti-tamper.mjs` `tools/verify-pr-governance.mjs` `tools/verify-governance.mjs`\n"
-      + "`tools/verify-webview-ui.mjs` `tools/verify-css-vars.mjs` `tools/verify-protocol.mjs` `tools/verify-lint.mjs` `tools/verify-ui-style.mjs`\n"
+      + "`tools/verify-webview-ui.mjs` `tools/verify-css-vars.mjs` `tools/verify-protocol.mjs` `tools/verify-lint.mjs` `tools/verify-ui-style.mjs` `tools/verify-governance-unit.mjs`\n"
       + "`tools/verify-ask-unit.mjs` `tools/verify-pi-runtime.mjs` `tools/verify-keyboard-pos.mjs`\n"
       + "Workflows: `ci.yml` `codeql.yml` `scorecard.yml`\n",
     ".github/workflows/codeql.yml": "permissions:\n  contents: read\njobs:\n  a:\n    timeout-minutes: 5\n    steps:\n      - run: echo hi\n",

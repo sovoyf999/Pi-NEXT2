@@ -69,11 +69,38 @@ function credentialBlocked(name, input) {
   return false;
 }
 
+/** Hard guard aligned with PreToolUse. Kept separate from the confirmation
+ *  policy below so credential interception and fail-closed semantics stay
+ *  untouched. Can be disabled only with explicit PI_GOVERNANCE_HARD_GUARD=0. */
+function hardGuard(name, input) {
+  if (String(process.env.PI_GOVERNANCE_HARD_GUARD || "1") === "0") return "";
+  const tool = String(name || "").toLowerCase();
+  const obj = input && typeof input === "object" ? input : {};
+  if (tool !== "bash" && tool !== "shell") return "";
+  const text = [obj.command, obj.cmd, obj.script].filter((x) => typeof x === "string").join("\n");
+  for (const raw of text.split(/\r?\n|&&|\|\||;/)) {
+    const c = raw.trim().replace(/^sudo\s+/, "");
+    if (/^rm\s+(-[a-z]*[rf][a-z]*\s+)+(\/|~\/?|\$HOME(?:\/|\s|$))/i.test(c)) return "禁止 rm -rf 根目录或主目录";
+    if (/^git\s+reset\s+--hard(\s|$)/i.test(c)) return "禁止 git reset --hard";
+    if (/^git\s+push(\s+[^\s]+)*\s+--force(-with-lease)?(\s|$)/i.test(c)
+      || /^git\s+push\s+--force(-with-lease)?/i.test(c)) return "禁止 git push --force";
+    if (/^git\s+push\b[^\n]*\b(origin\s+)?(main|master)\b/i.test(c)
+      || /^git\s+push\b[^\n]*HEAD\s*:\s*(refs\/heads\/)?(main|master)\b/i.test(c)) {
+      return "禁止直接推送 main/master，请先走 PR";
+    }
+    const mode = String(process.env.PI_GOVERNANCE_MODE || "local").toLowerCase();
+    if (mode === "github" && /^gh\s+pr\s+merge(\s|$)/i.test(c)) return "github 模式下禁止 Agent 无人值守 gh pr merge";
+  }
+  return "";
+}
+
 export default function (pi) {
   pi.on("tool_call", async (event, ctx) => {
     const name = event && event.toolName;
     const input = (event && event.input) || {};
 
+    const guard = hardGuard(name, input);
+    if (guard) return { block: true, reason: guard };
     if (process.env.PI_APPROVE_DENY === "1") {
       return { block: true, reason: "权限等级为全部拒绝" };
     }

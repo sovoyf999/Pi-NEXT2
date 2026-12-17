@@ -104,6 +104,7 @@ export default [
       "pi-app/src/main/assets/pi-todo.js",
       "pi-app/src/main/assets/pi-plan.js",
       "pi-app/src/main/assets/pi-discipline.js",
+      "pi-app/src/main/assets/pi-governance.js",
     ],
   },
   js.configs.recommended,

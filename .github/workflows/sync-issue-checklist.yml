@@ -1,0 +1,39 @@
+name: Sync Issue Checklist
+
+# PR 合入 main 后，把 PR 描述里的 `Check: #<Issue号> <关键词>` 写回 Issue 的
+# 未完成待办。只读 checkout、不复现 PR 里的代码，因此权限压到 issues: write。
+on:
+  pull_request:
+    types: [closed]
+    branches: [main]
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: sync-issue-checklist-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    name: Check off referenced Issue tasks
+    if: github.event.pull_request.merged == true
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: "22.22"
+
+      - name: Apply checklist updates
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_EVENT_PATH: ${{ github.event_path }}
+        run: node tools/sync-issue-checklist.mjs

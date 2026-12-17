@@ -28,9 +28,14 @@ node --check pi-app/src/main/assets/accent-wheel.js
 node --check pi-app/src/main/assets/pi-permission.js
 node --check pi-app/src/main/assets/pi-subagent.js
 node --check pi-app/src/main/assets/pi-memory.js
+node --check pi-app/src/main/assets/pi-governance.js
 node --check permission-extension.js
 node tools/verify-permission-unit.mjs
 node tools/verify-subagent-unit.mjs
+node tools/verify-governance-unit.mjs
+node tools/governance-engine.test.mjs
+node tools/governance-labels.test.mjs
+node tools/sync-issue-checklist.test.mjs
 node tools/verify-governance.mjs
 node tools/check-anti-tamper.mjs
 node tools/verify-pr-governance.mjs
@@ -45,6 +50,7 @@ node tools/verify-subagent-unit.test.mjs
 node tools/verify-webview-ui.test.mjs
 node tools/verify-css-vars.test.mjs
 node tools/verify-protocol.test.mjs
+node tools/verify-governance-unit.test.mjs
 gcc -fsyntax-only -Wall -Wextra \
   -I"$JAVA_HOME/include" -I"$JAVA_HOME/include/linux" pi-app/src/main/jni/pty.c
 ```
@@ -103,7 +109,36 @@ unzip -p PiDesktop-*.apk assets/usr.zip > pi-app/src/main/assets/usr.zip
    再评估提升 `targetSdk`。`android:usesCleartextTraffic="true"` 仅用于本地回环模型接口，
    改动网络配置前必须先确认没有远程明文流量。
 
-## 4. 函数级单测红线（Qedium）
+## 4. 人机分权、多 Lane 并发与本地治理工作流
+
+### 4.1 标签协议（GitHub 与本地同构）
+
+| 类别 | 标签 | 规则 |
+| --- | --- | --- |
+| 权限切分 | `human:architecture` | 架构/信任边界议题（`PiService.java`、`RuntimeInstaller.kt`、`pty.c`、协议、权限模型）。**禁止 Agent 自动认领**，必须由人类拆成零歧义子任务并改挂 `agent:ready` |
+| 权限切分 | `agent:ready` | 规格锁死、验收标准明确，允许 Agent 认领 |
+| 并发车道 | `lane:agent-1` / `lane:agent-2` / `lane:agent-3` | 三个并发槽位，同一车道同时只允许一个任务 |
+| 状态 | `status:in-progress` / `status:blocked` | 正在推进 / 被依赖或审批阻塞 |
+| 轨道隔离 | `track:docs-tests` | 纯文档、单测与脚本；**严禁触碰 `pi-app/` 核心源码与冻结配置** |
+
+初始化标签：`node tools/governance-labels.mjs`（dry-run）/`node tools/governance-labels.mjs --apply --repo sovoyf999/pi-desktop`。完整说明见 `docs/governance/LABELS.md`。Issue 模板默认带 `agent:ready`；涉及架构边界时必须改挂 `human:architecture`。PR 合入 `main` 后，`sync-issue-checklist.yml` 根据正文里的 `Check: #<Issue号> <关键词>` 勾选对应 Issue 未完成的 `- [ ]` 项。
+
+### 4.2 Local 默认 + 可选 GitHub 模式
+
+本地 Pi 客户端不绑定代码托管平台。环境变量 `PI_GOVERNANCE_MODE=local | github | auto` 控制模式，默认 `local`；`auto` 仅当目录存在 GitHub `origin` 且 `gh`/Token 可用时进入 `github`，否则降级 `local`。
+
+- `local` 模式：`.pi/board.md` 是任务唯一事实源，支持 `[human:arch]`、`[agent:ready]`、`[lane:1..3]`、`[track:docs-tests]` 与 `- [ ]` 待办；无网络、无 `gh`、无真机依赖。
+- 并发隔离：`tools/governance-engine.mjs lane acquire` 在 Git 仓库下分配 `git worktree` + `.pi/locks/lane-<n>.lock`；非 Git 目录用锁文件加路径白名单。`pi-subagent.js` 已为三条子任务接入车道。
+- `github` 模式：可通过 `gh pr view` / `gh issue view` 读取任务（失败降级 REST），并强制检查未推送提交；禁止 Agent 无人值守 `gh pr merge`。
+- 工具调用前硬护栏（对齐 `PreToolUse`）：拦截 `rm -rf /|~|$HOME`、`git reset --hard`、`git push --force`、直推 `origin main|master`（含 `HEAD:main` refspec）；未显式授权（`PI_GOVERNANCE_ALLOW_GATE_EDIT=1`）禁止修改门禁/冻结/工作流/钩子配置；`permission-extension.js` 的凭据拦截、fail-closed 与 `PI_SUBAGENT_CHILD` 只读限制保持不变。
+- 回合收工门禁（对齐 `Stop` Hook）：`pi-governance.js` 在 `agent_before_settle` 执行确定性检查——认领任务仍有未勾选 `- [ ]`、本地门禁失败、git dirty（及 github 模式未推送）都会阻断结束并反馈下一条待办/退出码；`.pi/gate.json` 的 `loop_limit` 防死循环，超过上限归档为 blocked 并停止续轮。
+- 审计归档：local 模式写入 `.pi/reviews/`（含 `audit.jsonl`）；github 模式生成可粘贴到 Discussions 的只读文本。
+
+### 4.3 Doc Tavern 双轨分治
+
+代码正确性只信确定性 CI；文档与结构可读性才走 Doc Tavern。默认动态路由：每次只激活 2–3 个最对口角色 + **必选事实核查官**（核对代码/脚本实测，一票否决），另有 CI/CD 与测试熵减官（强制输出删/并/收口清单）、普通安卓用户/新手视角、Android 安全与系统边界视角；架构级文档可用全量模式。规范与量化放行标准见 `docs/governance/doc-tavern/README.md`，模板见同目录 `review-template.md`。
+
+## 5. 函数级单测红线（Qedium）
 
 这是本仓库的测试契约，不是建议。任何 PR 违反其中一条，评审直接打回：
 
@@ -118,7 +153,7 @@ node tools/verify-permission-unit.mjs   # 12 个权限语义用例
 node tools/verify-subagent-unit.mjs     # 8 个注册/参数/环境用例
 ```
 
-## 5. 运行时风险：唯一事实源
+## 6. 运行时风险：唯一事实源
 
 运行时已知风险、影响与当前状态**只在 [`SECURITY.md`](SECURITY.md) 维护**。本文件不再重复风险清单；如果你发现新风险，先更新 SECURITY.md，再决定是否需要在下面的待办里加一行。
 
@@ -130,7 +165,7 @@ node tools/verify-subagent-unit.mjs     # 8 个注册/参数/环境用例
 4. 子代理只有在主 Agent 的 `subagent` 调用被用户确认后才可批量执行；子进程不得递归加载本扩展。
 5. 任何文件/会话路径必须做 canonical 边界校验；任何密钥不得进入 WebView、日志或 Release 说明。
 
-## 6. 待办（修完即删）
+## 7. 待办（修完即删）
 
 - [ ] 把运行时打包脚本（Termux 依赖收集、RPATH 重定位、`usr.zip` 生成）整理进 `tools/`；生成过程目前仍依赖设备侧工具链。
 - [ ] 为 `searchSessions` 增加异步/分页，避免大历史同步扫描时前端卡顿。

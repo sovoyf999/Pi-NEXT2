@@ -165,18 +165,21 @@ try {
     ok(/设置页标题字号差异太小/.test(r.out), "应当报出标题字号差异太小");
   }
 
-  // 10. 底栏退回四枚按钮 —— 参考图里只有「主页 / 设置」两枚。
+  // 10. 底栏只剩三枚标签 —— 底栏常驻「对话 / 用量 / 收藏 / 设置」四个 tab。
   {
     const d = makeRepo(); dirs.push(d);
     const p = path.join(d, "pi-app/src/main/assets/ui-style.css");
     const c = fs.readFileSync(p, "utf8");
-    const next = c.replace(/body\.ui-miuix #dock \.dock-item\[data-dock="projects"\],[\s\S]*?display: none !important;\n\}/,
-      "");
-    assert.ok(next !== c, "负例准备失败：找不到底栏隐藏中间 tab 的规则");
+    const next = c.replace(
+      "body.ui-miuix #dock .dock-item,\nbody.ui-material #dock .dock-item {",
+      "body.ui-miuix #dock .dock-item[data-dock=\"usage\"],\n" +
+      "body.ui-material #dock .dock-item[data-dock=\"usage\"] { display: none !important; }\n" +
+      "body.ui-miuix #dock .dock-item,\nbody.ui-material #dock .dock-item {");
+    assert.ok(next !== c, "负例准备失败：找不到底栏 dock-item 规则");
     fs.writeFileSync(p, next);
     const r = run(d);
-    ok(r.code !== 0, "底栏不是两枚胶囊时门禁必须变红");
-    ok(/底栏不是两枚胶囊/.test(r.out), "应当报出底栏按钮数量不对");
+    ok(r.code !== 0, "底栏不是四枚标签时门禁必须变红");
+    ok(/底栏不是四枚标签/.test(r.out), "应当报出底栏标签数量不对");
   }
 
   // 11. 把未选中的切换按钮藏起来 —— 这正是用户报的「切换不了」。

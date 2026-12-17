@@ -809,6 +809,12 @@ public class MainActivity extends ComponentActivity implements PiService.Listene
      * Older custom-provider entries were written without `reasoning`, so Pi
      * clamped every thinking level to "off". Add the flag and a level map once;
      * the user can still switch thinking off per turn.
+     *
+     * Old custom providers were also saved without `input: ["text","image"]`,
+     * so Pi replaced every attached photo with "(image omitted: model does not
+     * support images)" before the model ever saw it. Mark those models as
+     * image-capable too — a provider that is not multimodal simply ignores
+     * the extra image blocks, while one that is multimodal now gets them.
      */
     @SuppressWarnings("unchecked")
     private void ensureModelReasoning() {
@@ -832,6 +838,17 @@ public class MainActivity extends ComponentActivity implements PiService.Listene
                     Map<String, Object> m = (Map<String, Object>) mv;
                     if (!(m.get("reasoning") instanceof Boolean)) {
                         m.put("reasoning", true);
+                        changed = true;
+                    }
+                    // Models saved before the multimodal checkbox existed have
+                    // no `input`, which makes Pi erase attached images. Mark
+                    // them as image-capable; non-vision endpoints just ignore
+                    // the blocks, and the UI text note explains both cases.
+                    if (!(m.get("input") instanceof java.util.List)) {
+                        java.util.List<String> input = new ArrayList<String>();
+                        input.add("text");
+                        input.add("image");
+                        m.put("input", input);
                         changed = true;
                     }
                     if (!(m.get("thinkingLevelMap") instanceof Map)) {
