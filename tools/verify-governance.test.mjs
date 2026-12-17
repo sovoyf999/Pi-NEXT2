@@ -44,7 +44,28 @@ function makeRepo() {
     "permission-extension.js": "// perm\n",
     "pi-app/src/main/assets/pi-permission.js": "// perm\n",
     "pi-app/src/main/AndroidManifest.xml": "<manifest/>\n",
-    "pi-app/build.gradle.kts": `android {\n  versionCode = ${VC}\n  versionName = "${VN}"\n}\n`,
+    "pi-app/build.gradle.kts": `android {\n  namespace = "dev.pidesktop"\n  defaultConfig {\n    applicationId = "dev.pidesktop"\n    minSdk = 26\n    targetSdk = 28\n    versionCode = ${VC}\n    versionName = "${VN}"\n  }\n}\n`,
+    "ssot/manifest.json": JSON.stringify({
+      schema: 1,
+      app: { applicationId: "dev.pidesktop", versionCode: VC, versionName: VN, minSdk: 26, targetSdk: 28 },
+      piRuntime: {
+        package: "@earendil-works/pi-coding-agent",
+        bundledVersion: "1.9.1",
+        distTagsUrl: "https://registry.npmjs.org/-/package/@earendil-works%2fpi-coding-agent/dist-tags",
+      },
+      fermix: {
+        repo: "https://github.com/fermix-lang/fermix",
+        commit: "1197baaa0d3bd5ddca563224784abd36a0c4bcd3",
+        compilerVersion: "1.0.0-beta.1",
+        abiVersion: "1.0.0-beta.1",
+        abiProtocol: "FMX1",
+      },
+    }, null, 2),
+    "pi-app/src/main/java/dev/pidesktop/PiUpdater.kt":
+      "object PiUpdater {\n"
+      + "  private const val PKG = \"@earendil-works/pi-coding-agent\"\n"
+      + "  private const val DIST_TAGS = \"https://registry.npmjs.org/-/package/@earendil-works%2fpi-coding-agent/dist-tags\"\n"
+      + "}\n",
     ".github/CODEOWNERS": "* @o\n",
     ".github/dependabot.yml": "version: 2\n",
     "tools/verify-permission-unit.mjs": "// p\n",
@@ -320,6 +341,66 @@ fs.writeFileSync(javaPath.replace(/\.java$/, ".kt"), fs.readFileSync(javaPath, "
 fs.unlinkSync(javaPath);
 r = run(d);
 chk("kotlin_main_activity_passes", r.code === 0, r.out.slice(0, 300));
+
+// ---- 25. 缺 SSOT 清单 ----
+d = repo(); fs.unlinkSync(path.join(d, "ssot/manifest.json"));
+r = run(d);
+chk("ssot_missing_fails", r.code !== 0 && /缺少 SSOT 单一事实来源/.test(r.out), r.out.slice(0, 300));
+
+// ---- 26. ssot versionCode 与 build.gradle.kts 漂移 ----
+d = repo();
+{
+  const p = path.join(d, "ssot/manifest.json");
+  const m = JSON.parse(fs.readFileSync(p, "utf8"));
+  m.app.versionCode = 96;
+  fs.writeFileSync(p, JSON.stringify(m, null, 2));
+}
+r = run(d);
+chk("ssot_version_drift_fails", r.code !== 0 && /ssot\/gradle: versionCode/.test(r.out), r.out.slice(0, 300));
+
+// ---- 27. ssot minSdk 与 build.gradle.kts 漂移 ----
+d = repo();
+{
+  const p = path.join(d, "ssot/manifest.json");
+  const m = JSON.parse(fs.readFileSync(p, "utf8"));
+  m.app.minSdk = 29;
+  fs.writeFileSync(p, JSON.stringify(m, null, 2));
+}
+r = run(d);
+chk("ssot_minsdk_drift_fails", r.code !== 0 && /ssot\/gradle: minSdk/.test(r.out), r.out.slice(0, 300));
+
+// ---- 28. Fermix pin 不是 40 位小写 hex ----
+d = repo();
+{
+  const p = path.join(d, "ssot/manifest.json");
+  const m = JSON.parse(fs.readFileSync(p, "utf8"));
+  m.fermix.commit = "main";
+  fs.writeFileSync(p, JSON.stringify(m, null, 2));
+}
+r = run(d);
+chk("ssot_fermix_pin_fails", r.code !== 0 && /fermix\.commit 必须是 40 位小写 hex/.test(r.out), r.out.slice(0, 300));
+
+// ---- 29. ssot Pi 运行时包名与 PiUpdater.kt 漂移 ----
+d = repo();
+{
+  const p = path.join(d, "ssot/manifest.json");
+  const m = JSON.parse(fs.readFileSync(p, "utf8"));
+  m.piRuntime.package = "@earendil-works/other-agent";
+  fs.writeFileSync(p, JSON.stringify(m, null, 2));
+}
+r = run(d);
+chk("ssot_pi_package_drift_fails", r.code !== 0 && /PiUpdater 的包名/.test(r.out), r.out.slice(0, 300));
+
+// ---- 30. ssot versionName 与 CHANGELOG 段落漂移 ----
+d = repo();
+{
+  const p = path.join(d, "ssot/manifest.json");
+  const m = JSON.parse(fs.readFileSync(p, "utf8"));
+  m.app.versionName = "1.4.3";
+  fs.writeFileSync(p, JSON.stringify(m, null, 2));
+}
+r = run(d);
+chk("ssot_versionname_changelog_fails", r.code !== 0 && /ssot\/gradle: versionName/.test(r.out), r.out.slice(0, 300));
 
 for (const x of cleanup) fs.rmSync(x, { recursive: true, force: true });
 

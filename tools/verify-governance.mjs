@@ -100,6 +100,66 @@ if (vc && vn) {
   must(log.includes(head), `CHANGELOG.md 缺少当前版本的段落「${head}」`);
 }
 
+// SSOT：ssot/manifest.json 是跨文件复用常量的单一事实来源（versionCode /
+// versionName / 应用身份 / 内置 Pi 运行时范围 / Fermix pin SHA）。消费方
+// （build.gradle.kts、SECURITY.md、AGENTS.md、CHANGELOG.md、PiUpdater.kt）
+// 只读它——任何一处漂移都必须变红。
+{
+  const raw = read("ssot/manifest.json");
+  let ssot = null;
+  if (!raw) failures.push("缺少 SSOT 单一事实来源: ssot/manifest.json");
+  else {
+    try { ssot = JSON.parse(raw); } catch (e) { failures.push(`ssot/manifest.json 不是合法 JSON: ${e.message}`); }
+  }
+  if (ssot) {
+    const app = ssot.app || {};
+    const pi = ssot.piRuntime || {};
+    const fmx = ssot.fermix || {};
+    must(/^[0-9]+$/.test(String(app.versionCode)), "ssot: app.versionCode 必须是数字");
+    must(typeof app.versionName === "string" && /^\d+\.\d+\.\d+$/.test(app.versionName),
+      "ssot: app.versionName 必须是 x.y.z");
+    must(typeof app.applicationId === "string" && app.applicationId.length > 0, "ssot: app.applicationId 缺失");
+    must(Number.isInteger(app.minSdk), "ssot: app.minSdk 必须是整数");
+    must(Number.isInteger(app.targetSdk), "ssot: app.targetSdk 必须是整数");
+    must(typeof pi.package === "string" && pi.package.length > 0, "ssot: piRuntime.package 缺失");
+    must(typeof pi.bundledVersion === "string" && pi.bundledVersion.length > 0, "ssot: piRuntime.bundledVersion 缺失");
+    must(typeof pi.distTagsUrl === "string" && /^https:\/\//.test(pi.distTagsUrl || ""),
+      "ssot: piRuntime.distTagsUrl 必须是 https URL");
+    must(typeof fmx.repo === "string" && /^https:\/\/github\.com\//.test(fmx.repo || ""),
+      "ssot: fermix.repo 必须是 GitHub 仓库地址");
+    must(/^[0-9a-f]{40}$/.test(fmx.commit || ""), "ssot: fermix.commit 必须是 40 位小写 hex 的提交 SHA");
+    must(typeof fmx.compilerVersion === "string" && fmx.compilerVersion.length > 0, "ssot: fermix.compilerVersion 缺失");
+    must(typeof fmx.abiVersion === "string" && fmx.abiVersion.length > 0, "ssot: fermix.abiVersion 缺失");
+
+    // 构建脚本（Gradle）必须与 manifest 一致
+    const grab = (re) => { const m = gradleApp.match(re); return m ? m[1] : ""; };
+    const gNamespace = grab(/namespace\s*=\s*"([^"]+)"/);
+    const gAppId = grab(/applicationId\s*=\s*"([^"]+)"/);
+    must(gNamespace === app.applicationId, `ssot/gradle: namespace 与 ssot.app.applicationId 不一致（${gNamespace} vs ${app.applicationId}）`);
+    must(gAppId === app.applicationId, `ssot/gradle: applicationId 与 ssot.app.applicationId 不一致（${gAppId} vs ${app.applicationId}）`);
+    const gMin = grab(/minSdk\s*=\s*(\d+)/);
+    const gTarget = grab(/targetSdk\s*=\s*(\d+)/);
+    must(Number(gMin) === app.minSdk, `ssot/gradle: minSdk 与 ssot.app.minSdk 不一致（${gMin} vs ${app.minSdk}）`);
+    must(Number(gTarget) === app.targetSdk, `ssot/gradle: targetSdk 与 ssot.app.targetSdk 不一致（${gTarget} vs ${app.targetSdk}）`);
+    const gVc = grab(/versionCode\s*=\s*(\d+)/);
+    const gVn = grab(/versionName\s*=\s*"([^"]+)"/);
+    must(Number(gVc) === Number(app.versionCode), `ssot/gradle: versionCode 与 ssot.app.versionCode 不一致（${gVc} vs ${app.versionCode}）`);
+    must(gVn === app.versionName, `ssot/gradle: versionName 与 ssot.app.versionName 不一致（${gVn} vs ${app.versionName}）`);
+
+    // 文档基线 + CHANGELOG 段落
+    const note = `versionCode ${app.versionCode} / versionName ${app.versionName}`;
+    must(read("SECURITY.md").includes(note), `ssot: SECURITY.md 的版本基线必须是 ${note}`);
+    must(read("AGENTS.md").includes(note), `ssot: AGENTS.md 的版本基线必须是 ${note}`);
+    must(read("CHANGELOG.md").includes(`## ${app.versionName} — versionCode ${app.versionCode}`),
+      `ssot: CHANGELOG.md 缺少「## ${app.versionName} — versionCode ${app.versionCode}」段落`);
+
+    // 原生侧的 Pi 运行时包名/dist-tags 地址也是消费方
+    const updater = readJavaOrKt("PiUpdater");
+    must(updater.includes(`"${pi.package}"`), "ssot: PiUpdater 的包名与 ssot.piRuntime.package 不一致");
+    must(updater.includes(pi.distTagsUrl), "ssot: PiUpdater 的 dist-tags 地址与 ssot.piRuntime.distTagsUrl 不一致");
+  }
+}
+
 // 权限扩展的唯一源码与打包副本必须逐字节一致；否则设备加载的是旧门禁。
 function sha(rel) {
   try {

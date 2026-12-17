@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "note": "跨文件复用常量的单一事实来源，由 tools/verify-governance.mjs 机械校验。改这里要同步改消费方。",
+  "app": {
+    "applicationId": "dev.pidesktop",
+    "versionCode": 98,
+    "versionName": "1.4.5",
+    "minSdk": 26,
+    "targetSdk": 28
+  },
+  "piRuntime": {
+    "package": "@earendil-works/pi-coding-agent",
+    "bundledVersion": "1.9.1",
+    "distTagsUrl": "https://registry.npmjs.org/-/package/@earendil-works%2fpi-coding-agent/dist-tags"
+  },
+  "fermix": {
+    "repo": "https://github.com/fermix-lang/fermix",
+    "commit": "1197baaa0d3bd5ddca563224784abd36a0c4bcd3",
+    "compilerVersion": "1.0.0-beta.1",
+    "abiVersion": "1.0.0-beta.1",
+    "abiProtocol": "FMX1"
+  }
+}
