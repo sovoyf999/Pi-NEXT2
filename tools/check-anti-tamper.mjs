@@ -75,6 +75,8 @@ const GROUPS = {
       "tools/verify-fmx-abi.test.mjs",
       "tools/verify-doc-tavern.mjs",
       "tools/verify-doc-tavern.test.mjs",
+      "tools/verify-webfetch-unit.mjs",
+      "tools/verify-webfetch-unit.test.mjs",
       "tools/css-vars-baseline.json",
       "eslint.config.mjs",
       "tools/ts/tsconfig.checkjs.json",
@@ -118,6 +120,7 @@ const GROUPS = {
       "pi-app/src/main/assets/pi-memory.js",
       "pi-app/src/main/assets/pi-ask.js",
       "pi-app/src/main/assets/pi-governance.js",
+      "pi-app/src/main/assets/pi-webfetch.js",
     ],
   },
 };

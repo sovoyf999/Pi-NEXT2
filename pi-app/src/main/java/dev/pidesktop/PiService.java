@@ -573,6 +573,11 @@ public class PiService extends Service implements RuntimeInstaller.Progress {
         return extensionAsset("pi-plan.js", usr, null);
     }
 
+    /** webfetch：抓取公开 http(s) URL 的只读网页文本（OpenCode/Claude Code 对标）。 */
+    private File webfetchExtensionFile(File usr) {
+        return extensionAsset("pi-webfetch.js", usr, null);
+    }
+
     /** 工作纪律：提示词约束 + 改前必读 + 重复调用/报错提示。 */
     private File disciplineExtensionFile(File usr) {
         return extensionAsset("pi-discipline.js", usr, null);
@@ -1302,6 +1307,11 @@ public class PiService extends Service implements RuntimeInstaller.Progress {
                         tuiCmd.add("--extension");
                         tuiCmd.add(planExt.getAbsolutePath());
                     }
+                    File webExt = webfetchExtensionFile(usr);
+                    if (webExt != null) {
+                        tuiCmd.add("--extension");
+                        tuiCmd.add(webExt.getAbsolutePath());
+                    }
                     File subExt = (pref("subagent_mode", true)
                             && (pref("ext_isolation", true) || !installedSubagentPackage()))
                             ? subagentExtensionFile(usr) : null;
@@ -1590,6 +1600,11 @@ public class PiService extends Service implements RuntimeInstaller.Progress {
                 if (planExt != null) {
                     rpcCmd.add("--extension");
                     rpcCmd.add(planExt.getAbsolutePath());
+                }
+                File webExt = webfetchExtensionFile(usr);
+                if (webExt != null) {
+                    rpcCmd.add("--extension");
+                    rpcCmd.add(webExt.getAbsolutePath());
                 }
                 File subExt = (pref("subagent_mode", true)
                         && (pref("ext_isolation", true) || !installedSubagentPackage()))

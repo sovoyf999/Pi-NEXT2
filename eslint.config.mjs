@@ -105,6 +105,7 @@ export default [
       "pi-app/src/main/assets/pi-plan.js",
       "pi-app/src/main/assets/pi-discipline.js",
       "pi-app/src/main/assets/pi-governance.js",
+      "pi-app/src/main/assets/pi-webfetch.js",
     ],
   },
   js.configs.recommended,
