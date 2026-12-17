@@ -583,6 +583,42 @@ public class PiService extends Service implements RuntimeInstaller.Progress {
         return extensionAsset("pi-governance.js", usr, null);
     }
 
+    /**
+     * 内置技能：APK 里的 assets/skills/<id>/SKILL.md 在每次拉起 RPC 前播种到
+     * ~/.pi/agent/skills/<id>/SKILL.md。目标已存在就不动（用户可在应用里改或删）；
+     * 任何失败都静默忽略，不能影响 Pi 启动。
+     */
+    private void ensureBuiltinSkills() {
+        try {
+            String[] ids = getAssets().list("skills");
+            if (ids == null || ids.length == 0) return;
+            File base = new File(getFilesDir(), "home/.pi/agent/skills");
+            for (String id : ids) {
+                if (id == null || !id.matches("[a-z0-9-]{1,40}")) continue;
+                File dir = new File(base, id);
+                File md = new File(dir, "SKILL.md");
+                if (md.isFile() && md.length() > 0) continue;
+                InputStream in = null;
+                try {
+                    in = getAssets().open("skills/" + id + "/SKILL.md");
+                    if (!dir.isDirectory() && !dir.mkdirs()) continue;
+                    FileOutputStream out = new FileOutputStream(md);
+                    try {
+                        byte[] buf = new byte[8192];
+                        int n;
+                        while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+                    } finally {
+                        try { out.close(); } catch (Throwable ignored) { }
+                    }
+                } catch (Throwable ignored) {
+                } finally {
+                    if (in != null) try { in.close(); } catch (Throwable ignored) { }
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
     /** The user may already have the pi-subagents package installed; loading
      *  our own copy then fails with a duplicate tool name and kills Pi. */
     private boolean installedSubagentPackage() {
@@ -1208,6 +1244,7 @@ public class PiService extends Service implements RuntimeInstaller.Progress {
 
                 File usr = ensureRuntime();
                 if (closed) return;
+                ensureBuiltinSkills();
                 boot(shell ? "本地运行时已就绪，正在启动 Shell…" : "本地运行时已就绪，正在启动 Pi…");
                 Log.i(TAG, "runtime ready at " + usr);
 
