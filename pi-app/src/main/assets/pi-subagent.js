@@ -14,7 +14,7 @@
  * the app drops `<index>.cancel` and this extension terminates that child.
  */
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync, rmSync } from "node:fs";
 import path from "node:path";
 import { Type } from "typebox";
 
@@ -22,6 +22,111 @@ const MAX_TASKS = 3;
 const MAX_RESULT_CHARS = 14000;
 const CHILD_TIMEOUT_MS = 15 * 60 * 1000;
 const CANCEL_POLL_MS = 250;
+const DEFAULT_CHILD_TOOLS = "+grep,+find,+ls";
+const READONLY_TOOLS = ["read", "grep", "find", "ls"];
+const TOOL_ALIASES = {
+  read: "read",
+  grep: "grep",
+  glob: "find",
+  find: "find",
+  ls: "ls",
+  list: "ls",
+  bash: "bash",
+  edit: "edit",
+  write: "write",
+  multiEdit: "edit",
+  multiedit: "edit",
+  subagent: "subagent",
+  todo_write: "todo_write",
+  ask_user: "ask_user",
+};
+
+/** Split a frontmatter tools value ("Read, Grep, Glob" or "[read, grep]") into Pi tool names. */
+export function normalizeToolList(value) {
+  let raw = String(value || "").trim();
+  if (raw.startsWith("[") && raw.endsWith("]")) raw = raw.slice(1, -1);
+  const out = [];
+  for (const piece of raw.split(/[,\s]+/)) {
+    const key = piece.trim().replace(/^["']|["']$/g, "");
+    if (!key) continue;
+    const mapped = TOOL_ALIASES[key] || TOOL_ALIASES[key.toLowerCase()] || key.toLowerCase();
+    if (mapped && out.indexOf(mapped) < 0) out.push(mapped);
+  }
+  return out;
+}
+
+/** Parse a Claude-Code-style Markdown agent definition with YAML frontmatter. */
+export function parseAgentFile(text, fallbackName) {
+  const src = String(text || "").replace(/^\uFEFF/, "");
+  let meta = "";
+  let body = src;
+  const m = src.match(/^---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/);
+  if (m) {
+    meta = m[1];
+    body = src.slice(m[0].length);
+  }
+  const fields = {};
+  for (const line of meta.split(/\r?\n/)) {
+    const kv = line.match(/^\s*([A-Za-z0-9_-]+)\s*:\s*(.*?)\s*$/);
+    if (!kv) continue;
+    let v = kv[2];
+    if ((v.startsWith('"') && v.endsWith('"')) || (v.startsWith("'") && v.endsWith("'"))) {
+      v = v.slice(1, -1);
+    }
+    fields[kv[1].toLowerCase()] = v;
+  }
+  const name = String(fields.name || fallbackName || "").trim();
+  const readonly = /^(true|yes|1|readonly|read-only)$/i.test(String(fields.readonly || fields["read-only"] || "").trim());
+  let tools = normalizeToolList(fields.tools);
+  if (readonly) tools = tools.length ? tools.filter((t) => READONLY_TOOLS.indexOf(t) >= 0) : READONLY_TOOLS.slice();
+  return {
+    name,
+    description: String(fields.description || "").trim(),
+    tools,
+    model: String(fields.model || "").trim(),
+    readonly,
+    prompt: body.trim(),
+  };
+}
+
+function agentDir(env) {
+  const e = env || process.env;
+  return e.PI_AGENT_DIR || (e.HOME ? path.join(e.HOME, ".pi", "agent") : "");
+}
+
+/** Load named agent profiles; project definitions override user definitions. */
+export function loadAgentProfiles(cwd, env) {
+  const dirs = [];
+  const homeDir = agentDir(env);
+  if (homeDir) dirs.push(path.join(homeDir, "agents"));
+  const base = cwd || process.cwd();
+  dirs.push(path.join(base, ".pi", "agents"));
+  dirs.push(path.join(base, ".claude", "agents"));
+  const out = {};
+  for (const dir of dirs) {
+    let names = [];
+    try { names = readdirSync(dir).filter((n) => n.endsWith(".md")).sort(); } catch (e) { continue; }
+    for (const file of names) {
+      try {
+        const profile = parseAgentFile(readFileSync(path.join(dir, file), "utf8"), file.slice(0, -3));
+        if (profile.name) out[profile.name] = profile;
+      } catch (e) { /* ignore unreadable agent file */ }
+    }
+  }
+  return out;
+}
+
+export function formatAgentCatalog(profiles) {
+  const list = Object.keys(profiles || {}).sort().map((k) => profiles[k]);
+  if (!list.length) return "";
+  return "\n\n可用子代理（subagent 任务的 `agent` 字段引用）：\n" + list.map((a) => {
+    const bits = [];
+    if (a.description) bits.push(a.description);
+    if (a.model) bits.push("model=" + a.model);
+    if (a.readonly) bits.push("readonly");
+    return "- `" + a.name + "`" + (bits.length ? "：" + bits.join("；") : "");
+  }).join("\n");
+}
 
 export function textOf(message) {
   if (!message || !Array.isArray(message.content)) return "";
@@ -31,17 +136,35 @@ export function textOf(message) {
     .join("\n");
 }
 
-export function buildChildArgs(provider, model) {
+export function buildChildArgs(provider, model, profile, systemPromptFile) {
   const args = [process.argv[1], "--mode", "rpc", "--no-session", "--no-extensions"];
   // Sub-agents get the same built-in search tools as the main session
   // (pi's defaults are only read/bash/edit/write). They are read-only, so
-  // the permission gate below lets them through.
-  args.push("--tools", "+grep,+find,+ls");
+  // the permission gate below lets them through. A named agent profile can
+  // narrow the tool set (Claude Code-style `tools:` / `readonly: true`).
+  let toolsArg = DEFAULT_CHILD_TOOLS;
+  if (profile && profile.readonly) {
+    let tools = Array.isArray(profile.tools) && profile.tools.length
+      ? profile.tools.filter((t) => READONLY_TOOLS.indexOf(t) >= 0)
+      : [];
+    if (!tools.length) tools = READONLY_TOOLS.slice();
+    toolsArg = tools.join(",");
+  } else if (profile && Array.isArray(profile.tools) && profile.tools.length) {
+    toolsArg = profile.tools.join(",");
+  }
+  args.push("--tools", toolsArg);
   // Keep the same approval gate in the child; interactive requests are
   // auto-denied below, and only read-only tools are allow-listed.
   if (process.env.PI_PERMISSION_EXT) args.push("--extension", process.env.PI_PERMISSION_EXT);
-  if (provider) args.push("--provider", String(provider));
-  if (model) args.push("--model", String(model));
+  let useProvider = provider;
+  let useModel = model;
+  if (profile && profile.model) {
+    useModel = profile.model;
+    if (String(useModel).includes("/")) useProvider = undefined;
+  }
+  if (useProvider) args.push("--provider", String(useProvider));
+  if (useModel) args.push("--model", String(useModel));
+  if (systemPromptFile) args.push("--append-system-prompt", String(systemPromptFile));
   return args;
 }
 
@@ -90,7 +213,13 @@ export function releaseLaneForTask(baseCwd, lane, worktree, enginePath) {
 export function sanitizeTasks(params) {
   const tasks = Array.isArray(params && params.tasks) ? params.tasks.slice(0, MAX_TASKS) : [];
   return tasks
-    .filter((t) => t && typeof t.prompt === "string" && t.prompt.length > 0);
+    .filter((t) => t && typeof t.prompt === "string" && t.prompt.length > 0)
+    .map((t) => {
+      const out = { prompt: t.prompt };
+      if (typeof t.title === "string" && t.title) out.title = t.title;
+      if (typeof t.agent === "string" && t.agent.trim()) out.agent = t.agent.trim();
+      return out;
+    });
 }
 
 export function runIdOf(toolCallId) {
@@ -120,7 +249,7 @@ function killTree(child, signal) {
 
 function runChild(prompt, parentEnv, cwd, provider, model, signal, onText, meta) {
   return new Promise((resolve, reject) => {
-    const args = buildChildArgs(provider, model);
+    const args = buildChildArgs(provider, model, meta && meta.profile, meta && meta.promptFile);
     const env = buildChildEnv(parentEnv, meta && meta.lane);
 
     let child;
@@ -155,6 +284,9 @@ function runChild(prompt, parentEnv, cwd, provider, model, signal, onText, meta)
       if (cancelTimer) clearInterval(cancelTimer);
       if (meta && meta.taskFile) {
         try { rmSync(meta.taskFile, { force: true }); } catch (e) {}
+      }
+      if (meta && meta.promptFile) {
+        try { rmSync(meta.promptFile, { force: true }); } catch (e) {}
       }
       try { child.stdin.end(); } catch (e) {}
       killTree(child, "SIGTERM");
@@ -265,12 +397,18 @@ function runChild(prompt, parentEnv, cwd, provider, model, signal, onText, meta)
 export default function (pi) {
   if (process.env.PI_SUBAGENT_MODE !== "1") return;
 
-  pi.on("before_agent_start", async (event) => {
+  pi.on("before_agent_start", async (event, ctx) => {
+    let catalog = "";
+    try {
+      const cwd = (ctx && ctx.cwd) || process.cwd();
+      catalog = formatAgentCatalog(loadAgentProfiles(cwd, process.env));
+    } catch (e) {}
     return {
       systemPrompt:
         event.systemPrompt +
         "\n\n你是主理人。遇到可以拆成 2–3 个独立部分的任务时，先用 subagent 工具把每个部分派给一个子代理并行执行，再汇总结果；不要把同一句话广播给所有会话。" +
-        "子任务标题、进度说明和最终答复一律使用中文（用户使用其他语言时跟随用户）。",
+        "子任务标题、进度说明和最终答复一律使用中文（用户使用其他语言时跟随用户）。" +
+        (catalog || ""),
     };
   });
 
@@ -278,10 +416,12 @@ export default function (pi) {
     name: "subagent",
     label: "Subagent",
     description:
-      "Run up to three independent subtasks in parallel, each in its own Pi sub-agent, and return all results.",
+      "Run up to three independent subtasks in parallel, each in its own Pi sub-agent, and return all results. "
+      + "A task may name a configured agent profile (from ~/.pi/agent/agents or .pi/agents) for its system prompt, tools and model.",
     promptSnippet: "Dispatch independent subtasks to parallel sub-agents",
     promptGuidelines: [
       "Use subagent when a task has two or three independent parts that can run in parallel; put one self-contained prompt per subtask.",
+      "When a named agent profile fits the job (shown in the agent catalog), set the task's `agent` field to its name.",
       "subagent returns each child's final text; review and combine the results yourself before answering the user.",
       "Write task titles, progress and the final answer in the user's language; default to Chinese.",
     ],
@@ -290,6 +430,7 @@ export default function (pi) {
         Type.Object({
           title: Type.Optional(Type.String()),
           prompt: Type.String(),
+          agent: Type.Optional(Type.String({ description: "可选：命名的子代理档案名（~/.pi/agent/agents/*.md 或 .pi/agents/*.md）" })),
         }),
         { minItems: 1, maxItems: MAX_TASKS }
       ),
@@ -306,6 +447,7 @@ export default function (pi) {
         ? ctx.model.id : undefined;
       const cwd = (ctx && ctx.cwd) || process.cwd();
       const env = process.env;
+      const profiles = loadAgentProfiles(cwd, env);
       const runId = runIdOf(toolCallId);
       const runDir = path.join(controlRoot(), runId);
       try { mkdirSync(runDir, { recursive: true }); } catch (e) {}
@@ -336,9 +478,23 @@ export default function (pi) {
         tasks.map(async (task, index) => {
           const title = String(task.title || "子任务 " + (index + 1));
           const prompt = String(task.prompt || "");
+          const agentName = task.agent ? String(task.agent) : "";
+          const profile = agentName ? profiles[agentName] : null;
+          if (agentName && !profile) {
+            state[index].state = "error";
+            state[index].detail = "未知子代理: " + agentName;
+            emit(true);
+            return { title, ok: false, text: "未知子代理「" + agentName + "」；请检查 agents/*.md 中的 name。" };
+          }
+          let promptFile = "";
+          if (profile && profile.prompt) {
+            promptFile = path.join(runDir, "agent-" + index + ".md");
+            try { writeFileSync(promptFile, profile.prompt, "utf8"); } catch (e) { promptFile = ""; }
+          }
           const lane = acquireLaneForTask(cwd, index);
           const taskCwd = lane.cwd || cwd;
           if (lane.lane) state[index].detail = "车道 " + lane.lane;
+          if (profile) state[index].detail = (agentName ? "子代理 " + agentName : state[index].detail);
           state[index].state = "running";
           state[index].startedAt = Date.now();
           emit(true);
@@ -353,6 +509,8 @@ export default function (pi) {
               title,
               runDir,
               lane: lane.lane,
+              profile,
+              promptFile,
               onState: (info) => {
                 if (info.pid) state[index].pid = info.pid;
                 if (info.detail) state[index].detail = info.detail;

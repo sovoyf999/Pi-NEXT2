@@ -21,7 +21,10 @@ fs.writeFileSync(tmp, src, "utf8");
 const mod = await import(pathToFileURL(tmp).href + "?v=" + Date.now());
 fs.unlinkSync(tmp);
 
-const { default: register, textOf, buildChildArgs, buildChildEnv, sanitizeTasks } = mod;
+const {
+  default: register, textOf, buildChildArgs, buildChildEnv, sanitizeTasks,
+  parseAgentFile, loadAgentProfiles, formatAgentCatalog, normalizeToolList,
+} = mod;
 let passed = 0;
 
 // 1. disabled unless PI_SUBAGENT_MODE=1
@@ -121,6 +124,90 @@ let passed = 0;
   assert.equal(textOf({ content: [{ type: "text", text: "a" }, { type: "toolCall" }, { type: "text", text: "b" }] }), "a\nb");
   assert.equal(textOf({ content: [] }), "");
   assert.equal(textOf({}), "");
+  passed++;
+}
+
+// 9. named agent profiles: Markdown + frontmatter parsing (Claude Code style)
+{
+  const p = parseAgentFile(
+    "---\nname: reviewer\ndescription: Review code carefully\ntools: Read, Grep, Glob\n"
+    + "model: local/trae-cn/deepseek-v4.1-flash-max\n---\nYou are a strict reviewer.",
+    "fallback"
+  );
+  assert.equal(p.name, "reviewer");
+  assert.equal(p.description, "Review code carefully");
+  assert.deepEqual(p.tools, ["read", "grep", "find"]);
+  assert.equal(p.model, "local/trae-cn/deepseek-v4.1-flash-max");
+  assert.equal(p.prompt, "You are a strict reviewer.");
+  const ro = parseAgentFile(
+    "---\nname: explore\nreadonly: true\ntools: [Read, Bash, Edit, Grep]\n---\nread only",
+    "explore"
+  );
+  assert.equal(ro.readonly, true);
+  assert.deepEqual(ro.tools, ["read", "grep"]);
+  assert.deepEqual(normalizeToolList("Read, MultiEdit, subagent"), ["read", "edit", "subagent"]);
+  passed++;
+}
+
+// 10. load project + user agent dirs and expose catalog for the main agent
+{
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "pi-agents-unit-"));
+  try {
+    const home = path.join(dir, "home");
+    const project = path.join(dir, "project");
+    fs.mkdirSync(path.join(home, "agents"), { recursive: true });
+    fs.mkdirSync(path.join(project, ".pi/agents"), { recursive: true });
+    fs.mkdirSync(path.join(project, ".claude/agents"), { recursive: true });
+    fs.writeFileSync(path.join(home, "agents/explore.md"), "---\ndescription: user explore\n---\nuser body\n");
+    fs.writeFileSync(path.join(project, ".pi/agents/explore.md"), "---\nname: explore\ndescription: project explore\nreadonly: true\n---\nproject body\n");
+    fs.writeFileSync(path.join(project, ".claude/agents/reviewer.md"), "---\nname: reviewer\ndescription: review diff\nmodel: p/m\n---\nreview body\n");
+    const profiles = loadAgentProfiles(project, { PI_AGENT_DIR: home, HOME: dir });
+    assert.equal(profiles.explore.description, "project explore");
+    assert.equal(profiles.explore.readonly, true);
+    assert.equal(profiles.reviewer.model, "p/m");
+    const catalog = formatAgentCatalog(profiles);
+    assert.match(catalog, /`explore`/);
+    assert.match(catalog, /review body|review diff/);
+    const events = {};
+    register({ on(name, fn) { events[name] = fn; }, registerTool() {} });
+    const r = await events.before_agent_start({ systemPrompt: "BASE" }, { cwd: project });
+    assert.match(r.systemPrompt, /可用子代理/);
+    assert.match(r.systemPrompt, /`reviewer`/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+  passed++;
+}
+
+// 11. buildChildArgs applies profile model/tools and appends system prompt
+{
+  const a = buildChildArgs("p", "m", {
+    model: "local/trae-cn/deepseek-v4.1-flash-max",
+    tools: ["read", "grep"],
+  }, "/tmp/agent-prompt.md");
+  assert.equal(a[a.indexOf("--model") + 1], "local/trae-cn/deepseek-v4.1-flash-max");
+  assert.ok(!a.includes("--provider"), "provider/id model should not force --provider");
+  assert.equal(a[a.indexOf("--tools") + 1], "read,grep");
+  assert.equal(a[a.indexOf("--append-system-prompt") + 1], "/tmp/agent-prompt.md");
+  const ro = buildChildArgs("p", "m", { readonly: true, tools: ["read", "bash", "edit", "grep"] });
+  assert.equal(ro[ro.indexOf("--tools") + 1], "read,grep");
+  const plain = buildChildArgs("p", "m", { model: "sonnet" });
+  assert.equal(plain[plain.indexOf("--provider") + 1], "p");
+  assert.equal(plain[plain.indexOf("--model") + 1], "sonnet");
+  passed++;
+}
+
+// 12. sanitizeTasks keeps agent names; unknown agent fails without spawning
+{
+  assert.deepEqual(
+    sanitizeTasks({ tasks: [{ prompt: "p", agent: " reviewer " }] }),
+    [{ prompt: "p", agent: "reviewer" }]
+  );
+  const tools = [];
+  register({ on() {}, registerTool(d) { tools.push(d); } });
+  const res = await tools[0].execute("id", { tasks: [{ prompt: "p", agent: "missing-agent" }] }, undefined, undefined, { cwd: os.tmpdir() });
+  assert.equal(res.isError, true);
+  assert.match(res.content[0].text, /未知子代理/);
   passed++;
 }
 
