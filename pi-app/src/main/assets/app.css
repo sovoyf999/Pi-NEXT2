@@ -6289,3 +6289,15 @@ html body #updateSheet .sheet-title { font-size: 21px; font-weight: 700; letter-
 .upd-notes pre { background: var(--bg3); border-radius: 10px; padding: 10px; overflow-x: auto; }
 .upd-notes a { color: var(--accent); text-decoration: none; }
 .upd-notes:empty { display: none; }
+
+/* ---- 套餐预设与厂商额度卡片 ---- */
+.pv-plan-presets { display: flex; flex-wrap: wrap; gap: 8px; padding: 10px 16px 0; }
+.plan-preset { flex: 1 1 45%; min-height: 40px; border: .5px solid rgba(120,124,132,.24); border-radius: 12px; background: var(--bg2); color: var(--fg); font-size: 12px; font-family: var(--sans); cursor: pointer; padding: 8px 10px; text-align: left; }
+.plan-preset:active { transform: scale(.98); }
+.quota-cards { padding: 0 14px 10px; }
+.quota-card-title { font-size: 12px; color: var(--fg3); padding: 8px 2px 6px; font-weight: 600; }
+.quota-balance-row { background: var(--bg2); border-radius: 12px; padding: 10px 12px; font-size: 12.5px; color: var(--fg2); margin-bottom: 6px; }
+.quota-spend { display: flex; flex-wrap: wrap; gap: 8px; }
+.quota-spend-card { flex: 1 1 44%; min-width: 0; background: var(--bg2); border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; gap: 3px; }
+.quota-spend-card b { font-size: 13px; color: var(--fg); }
+.quota-spend-card span { font-size: 11.5px; color: var(--fg3); }
