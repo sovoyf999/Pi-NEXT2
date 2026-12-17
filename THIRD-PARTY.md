@@ -20,6 +20,7 @@ Pi Desktop code.
 | npm / npx | Artistic-2.0 | https://www.npmjs.com |
 | FFmpeg / ffprobe | GPL-3.0-or-later (`-buildconf`: `--enable-gpl --enable-version3`, with libass/libbluray) | https://ffmpeg.org · corresponding source available from the Termux build recipes and on request |
 | SQLite | Public domain | https://sqlite.org |
+| Fermix Stage-1 compiler (`fermix`) | Apache-2.0 / MulanPSL-2.0 (dual, upstream `LICENSE` + `LICENSE-MULAN`) | https://github.com/fermix-lang/fermix @ `1197baaa0d3bd5ddca563224784abd36a0c4bcd3` · compiler/ABI `1.0.0-beta.1`; built from the pure C23 seed (`bootstrap/seed/fermix1.c` + `runtime/fermix_std.c`) by `tools/build-fermix-android.mjs` (pin recorded in `ssot/manifest.json`) |
 | Termux packages and their dependencies | respective upstream licenses | https://termux.dev |
 
 The runtime is assembled from a local Termux/cccodroid toolchain (RPATH-relocated for the app's

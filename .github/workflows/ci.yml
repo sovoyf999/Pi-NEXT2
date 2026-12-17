@@ -80,6 +80,10 @@ jobs:
         # 这个 bug 修了四轮：每次都是读代码推理，从没把四种布局情形跑一遍。
         run: node tools/verify-keyboard-pos.mjs
 
+      - name: Fermix integration gate
+        # Fermix Stage-1 构建脚本 / API<29 兼容头 / SSOT pin / THIRD-PARTY 合规登记。
+        run: node tools/verify-fermix.mjs
+
       - name: Protocol bundle gate
         run: node tools/verify-protocol.mjs
 
@@ -125,6 +129,7 @@ jobs:
           node tools/verify-lint.test.mjs
           node tools/verify-ui-style.test.mjs
           node tools/verify-governance-unit.test.mjs
+          node tools/verify-fermix.test.mjs
 
       - name: JNI C syntax check
         run: |

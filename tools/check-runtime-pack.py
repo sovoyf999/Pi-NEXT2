@@ -13,6 +13,11 @@ It accepts either an APK (the zip is read from `assets/usr.zip`) or a bare
 that entry names cannot escape the extraction directory, and that the archive
 is not accidentally empty.
 
+`bin/fermix` (Fermix Stage-1 compiler, see tools/build-fermix-android.mjs) is
+optional while the runtime repack cadence catches up: if present it must be a
+little-endian ELF64 aarch64 executable; pass --require-fermix once the pack
+always ships it.
+
 Exit code 0 means the pack passed; 1 means do not publish it.
 """
 
@@ -41,7 +46,21 @@ REQUIRED_BINS = [
     "pip",
 ]
 
+# Optional binaries: validated when present, required only with --require-fermix.
+OPTIONAL_BINS = [
+    "fermix",
+]
+
 MIN_LIBRARIES = 20
+
+
+def is_arm64_elf(data):
+    """True for a little-endian ELF64 with e_machine == EM_AARCH64 (183)."""
+    if len(data) < 20 or data[:4] != b"\x7fELF":
+        return False
+    if data[4] != 2 or data[5] != 1:
+        return False
+    return struct.unpack_from("<H", data, 18)[0] == 183
 
 
 def open_pack(archive):
@@ -52,7 +71,7 @@ def open_pack(archive):
     return outer, None
 
 
-def check(pack):
+def check(pack, require_fermix=False):
     problems = []
     names = pack.namelist()
     if not names:
@@ -62,6 +81,20 @@ def check(pack):
     for binary in REQUIRED_BINS:
         if "bin/" + binary not in present:
             problems.append("缺少可执行文件: bin/" + binary)
+
+    # Fermix Stage-1 compiler: optional while the pack cadence catches up.
+    for binary in OPTIONAL_BINS:
+        rel = "bin/" + binary
+        if rel in present:
+            try:
+                data = pack.read(rel)
+            except Exception as exc:
+                problems.append("读不了 %s: %s" % (rel, exc))
+                continue
+            if not is_arm64_elf(data):
+                problems.append("%s 不是 arm64-v8a ELF 可执行文件" % rel)
+        elif binary == "fermix" and require_fermix:
+            problems.append("缺少可执行文件: " + rel + "（--require-fermix）")
 
     for name in names:
         parts = name.split("/")
@@ -184,6 +217,11 @@ def main(argv=None):
         action="store_true",
         help="逐条解压校验 CRC（较慢，发布前建议开启）",
     )
+    parser.add_argument(
+        "--require-fermix",
+        action="store_true",
+        help="要求运行时包必须包含 bin/fermix（arm64-v8a ELF）",
+    )
     args = parser.parse_args(argv)
 
     try:
@@ -193,7 +231,7 @@ def main(argv=None):
         return 1
 
     with pack:
-        problems = check(pack)
+        problems = check(pack, require_fermix=args.require_fermix)
         names = pack.namelist()
         if args.deep:
             bad = pack.testzip()

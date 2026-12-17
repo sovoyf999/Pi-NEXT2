@@ -69,6 +69,8 @@ const GROUPS = {
       "tools/verify-css-vars.test.mjs",
       "tools/verify-protocol.test.mjs",
       "tools/verify-lint.test.mjs",
+      "tools/verify-fermix.mjs",
+      "tools/verify-fermix.test.mjs",
       "tools/css-vars-baseline.json",
       "eslint.config.mjs",
       "tools/ts/tsconfig.checkjs.json",

@@ -367,6 +367,7 @@ node tools/verify-css-vars.mjs           # CSS computed-style snapshot against t
 node tools/verify-protocol.mjs           # TS protocol bundle: IIFE / no eval / no import-export
 node tools/verify-lint.mjs               # ESLint four base rules + tsc --checkJs
 node tools/verify-ui-style.mjs           # Miuix / Material styles x light/dark, measured
+node tools/verify-fermix.mjs             # Fermix integration: build script / compat header / pin / compliance
 
 # Gate self-tests: prove the twelve above actually fail when they should
 node tools/verify-governance.test.mjs
