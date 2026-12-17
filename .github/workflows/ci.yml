@@ -88,6 +88,10 @@ jobs:
         # 试点模块 fmx_rules.fmx：黄金 ABI 头快照 + arm64 ELF 符号 + 宿主契约测试。
         run: node tools/verify-fmx-abi.mjs
 
+      - name: Doc Tavern review suite gate
+        # 四角色对抗评审套件（README/RUBRIC/SOP/模板 + personas）必须齐全且互相引用。
+        run: node tools/verify-doc-tavern.mjs
+
       - name: Protocol bundle gate
         run: node tools/verify-protocol.mjs
 
@@ -135,6 +139,7 @@ jobs:
           node tools/verify-governance-unit.test.mjs
           node tools/verify-fermix.test.mjs
           node tools/verify-fmx-abi.test.mjs
+          node tools/verify-doc-tavern.test.mjs
 
       - name: JNI C syntax check
         run: |

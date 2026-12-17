@@ -73,6 +73,8 @@ const GROUPS = {
       "tools/verify-fermix.test.mjs",
       "tools/verify-fmx-abi.mjs",
       "tools/verify-fmx-abi.test.mjs",
+      "tools/verify-doc-tavern.mjs",
+      "tools/verify-doc-tavern.test.mjs",
       "tools/css-vars-baseline.json",
       "eslint.config.mjs",
       "tools/ts/tsconfig.checkjs.json",
