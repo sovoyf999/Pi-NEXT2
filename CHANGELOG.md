@@ -24,6 +24,8 @@
 - 会话恢复卡顿：`get_messages` 会把 toolResult 里 `read` 读到的截图 base64 原样带回（带十几张截图的会话 ~20MB），再经 Base64 → evaluateJavascript → 解码 JSON.parse 全压在主线程上。`PiService.postRpcLine` 在进 WebView 前清空 toolResult / `tool_execution_*` 里 image 块的 `data`（保留文字与 mimeType），界面侧 `toolResultText` 对图片块返回「[图片]」而不是把 base64 当文字渲染。实测该会话负载 19.7MB → 1.0MB。历史回放也按「同一轮连续工具共用一个折叠框」渲染（之前每恢复一次会话又碎成几十张「1 步」小卡片）。
 - 设置页点「当前模型」打开模型面板时用 `closeSettings()`（底栏回对话）而不是 `closeSettings(true)`：之前从模型面板退出后底栏还亮着「设置」、页面却是对话。
 - 右上角「今日 / 本次」token 统计改为实时：每条 assistant 回复 `message_end` 就请求一次 `get_session_stats`（之前只在整轮 `agent_settled` 才刷，多步任务几分钟不更新）。
+- 新增单一事实来源 `ssot/manifest.json` 与 `docs/adr/0001-fermix-integration.md`：versionCode/versionName、应用身份与 SDK、Pi 运行时包名与通道、Fermix pin 收拢到一处，`verify-governance.mjs` 机械比对 build.gradle.kts / SECURITY.md / AGENTS.md / CHANGELOG.md / PiUpdater.kt。
+- Fermix 阶段 1 工具链：`tools/build-fermix-android.mjs` 交叉编译 arm64-v8a（Android API 26+）的 Fermix Stage-1 编译器（纯 C23 种子、`-std=c23 -O2`、strip；按 NDK `aarch64-linux-android26-clang` → 宿主机 clang/gcc → `zig cc` 探测，工具链中性）；`tools/fermix-android-compat.h` 为 API<29 补 `timespec_get`；`THIRD-PARTY.md` 登记双协议（Apache-2.0 / MulanPSL-2.0）；`check-runtime-pack.py` 增加 `--require-fermix` 与 arm64 ELF 校验；新增 `verify-fermix` 门禁与负样本自测。
 
 ## 1.4.5 — versionCode 98
 

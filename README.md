@@ -325,6 +325,7 @@ node tools/verify-css-vars.mjs           # CSS 计算样式快照：主题/变�
 node tools/verify-protocol.mjs           # TS 协议层 bundle：IIFE / 无 eval / 无 import-export
 node tools/verify-lint.mjs               # ESLint 四条基础规则 + tsc --checkJs
 node tools/verify-ui-style.mjs           # Miuix / Material 两套风格 × 浅色深色 实测
+node tools/verify-fermix.mjs             # Fermix 接入：构建脚本/兼容头/pin/合规登记
 
 # 门禁自测：证明上面十二个在失效时真的会红，而不是永远打印 OK
 node tools/verify-governance.test.mjs

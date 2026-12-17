@@ -201,6 +201,7 @@ const GATES = [
   "verify-lint",
   "verify-ui-style",
   "verify-governance-unit",
+  "verify-fermix",
 ];
 for (const g of GATES) {
   const script = `tools/${g}.mjs`;
