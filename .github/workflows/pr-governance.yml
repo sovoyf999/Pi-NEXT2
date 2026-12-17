@@ -2,7 +2,10 @@ name: PR Governance
 
 # PR 生命周期门禁。与 ci.yml（跑代码）分工：
 #   ci.yml          —— 代码对不对（语法、单测、门禁、构建）
-#   pr-governance   —— 这个 PR 该不该进（标题、正文、半径、新鲜度、外发）
+#   pr-governance   —— 这个 PR 该不该进（英文标题、中文摘要 + Summary、
+#                      Verification 勾选清单、关联 Issue、半径、新鲜度、外发）
+# 元数据检查由 scripts/pr_governance.py（Python 标准库）执行；
+# tools/verify-pr-governance.mjs 继续做半径/新鲜度/凭据/版本一致性校验。
 #
 # 这条工作流本身是受 tools/check-anti-tamper.mjs 保护的：改它需要 allow-gate-edit。
 
@@ -30,6 +33,12 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
+
+      - name: PR metadata gate (English title, 简体中文 + Summary, Verification, Related Issues)
+        env:
+          GITHUB_EVENT_PATH: ${{ github.event_path }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: python3 scripts/pr_governance.py
 
       - name: Setup Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7

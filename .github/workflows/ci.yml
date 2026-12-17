@@ -60,6 +60,9 @@ jobs:
           node tools/verify-ask-unit.mjs
           node tools/verify-workflow-unit.mjs
 
+      - name: Python agent-lane controller tests
+        run: python3 -m unittest discover -s tests -v
+
       - name: WebView UI gate (headless chromium)
         # 前五道门禁全是静态文本检查，没有一条会真正执行 app.js。这一道跑真页面：
         # 从 @JavascriptInterface 生成假 bridge，注入探针，断言页面渲染出来且没报错。

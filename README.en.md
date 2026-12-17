@@ -461,16 +461,19 @@ line, so they are not checks that only ever print "OK".
 
 ### CI
 
-Six workflows under `.github/workflows/`, each with its own trigger:
+Nine workflows under `.github/workflows/`, each with its own trigger:
 
 | Workflow | Trigger | What it covers |
 | --- | --- | --- |
 | `ci.yml` | push / PR to `main` | Whether the code is right: syntax for 9 scripts, the two unit tests, five gate self-tests, `gcc -fsyntax-only`, actionlint, the governance gate, the anti-tamper gate; plus an `android-build` job that really runs `assembleRelease` (JDK 21 + `platforms;android-37.0` + `build-tools;37.0.0`) |
 | `codeql.yml` | push / PR to `main`, plus weekly | CodeQL scan (javascript-typescript / java-kotlin / python / actions, `build-mode: none`) |
-| `pr-governance.yml` | PR events (open, edit, sync, reopen, label, ready) | Whether the PR should land (title, body, blast radius, freshness, outbound leaks) |
+| `pr-governance.yml` | PR events (open, edit, sync, reopen, label, ready) | Whether the PR should land (English Conventional title, 简体中文 + Summary, Verification checklist, Related Issues, blast radius, freshness, outbound leaks) |
 | `release.yml` | when a Release is published | Verifies the tag's commit is an ancestor of `origin/main` and that the release body carries the SHA-256 and current `versionName` |
 | `scorecard.yml` | push to `main`, weekly, branch-protection changes | OpenSSF Scorecard, results on the Security tab |
-| `sync-issue-checklist.yml` | after a PR merges into `main` | Checks matching unchecked `- [ ]` Issue tasks from `Check: #<issue> <keyword>` lines in the PR body |
+| `sync-issue-checklist.yml` | after a PR merges into `main` | Checks matching unchecked `- [ ]` Issue tasks from `Check:` / `Done:` / `Checklist:` directives in the PR body |
+| `sync-agent-labels.yml` | PR events and Issue comments | 4-Lane mutual-exclusion label controller: whitelisted labels, mutex/protection locks, `/claim` `/blocked` `/unclaim`, controller script only from the default branch |
+| `pr-cleanup.yml` | after a PR is merged and closed | Deletes temporary branches, skipping `main`, `release/*`, `spike/*` and fork branches |
+| `ci-refresh-open-prs.yml` | after workflow/gate changes land on `main` | Calls update-branch for stale same-repo open PRs so checks refresh |
 
 The cloud `android-build` job has no `usr.zip` (131 MB, distributed via Releases) and no keystore
 (gitignored), so its artifact is **unsigned and runtime-free** — a compile check, not an installable
