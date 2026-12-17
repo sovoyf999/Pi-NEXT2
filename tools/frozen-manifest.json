@@ -7,7 +7,7 @@
       "why": "治理门禁、工作流、CODEOWNERS —— 改这些等于改裁判",
       "files": {
         "tools/verify-governance.mjs": "484b69f83876da5928a85798ca6b2e0a07a6ed82ae3613c112038fa041787249",
-        "tools/verify-permission-unit.mjs": "379e45087b93e87d42142722dfe3b433c9e806cdbb053d4221c9951c0981b60b",
+        "tools/verify-permission-unit.mjs": "63e68aa87d22a5fb17bf23ab1167d7e0fec280e2c60dfa4c6163763daf2c75e8",
         "tools/verify-subagent-unit.mjs": "1c641760581181d3f1bfba864d0a08a22e3f17271db3c7e70645a8656cd0ac94",
         "tools/verify-webview-ui.mjs": "c5151f9ebddbbd13b5259c2a533d1e3eeeddf7c9d3978c2ce11d85b8b4aaf7ad",
         "tools/verify-css-vars.mjs": "95f4f691c1115dd406584af8dfeabd9478af7e2999032f7159707491c6104841",
@@ -29,7 +29,7 @@
         "tools/sync-issue-checklist.test.mjs": "454b5b762e4a547a68c2601a82aec661ab0fc700688313454ff65d1be13cf50a",
         "tools/check-anti-tamper.mjs": "9594c6bf5c69ac365c52678fefa2d448804993c2c6f7b16cbcc7c30f6ba430ba",
         "tools/verify-governance.test.mjs": "4e25eb526e4b55f7b8a9c79c261ec7cc818e34243e9b5bc2b4b2e473ffec3c93",
-        "tools/verify-permission-unit.test.mjs": "e73079de1cbc7907d2f3b2df28444f8be70666cfcf899d8899d327b064e8a4b7",
+        "tools/verify-permission-unit.test.mjs": "f05617bb154ea0af1650543854cbc139f0178ed433d63c692e9ff18c85287144",
         "tools/verify-subagent-unit.test.mjs": "b1fa801c91aa9de2030cda4a627cc3bb95e83c6184aa08976ca40d238b615369",
         "tools/verify-webview-ui.test.mjs": "97ea178a13998ddef165d3818ef4c0c7c0f1c7d2ce5df5413da1ab2476eeaf66",
         "tools/verify-css-vars.test.mjs": "6a244f99ffb18b1cb1931a40d649b82da412d2549d115ed791af5f7d33e8f076",
@@ -67,8 +67,8 @@
         ".pi/board.md": "d368698428ab012455726f3b5aabe2b9ab367d265060ed8c7fee56711c864f97",
         "AGENTS.md": "7563da14ce9292507a022e815578a34937e536d4594a5ef767d8027788540ec8",
         "SECURITY.md": "02bbf3b3d3325dce50c681836a990525058b6aa31d2e23929080a384bdf0d61a",
-        "permission-extension.js": "0556240cc67c3ea7e37aeca75facf7e56334fe1430129bef04f771c24ca14bfc",
-        "pi-app/src/main/assets/pi-permission.js": "0556240cc67c3ea7e37aeca75facf7e56334fe1430129bef04f771c24ca14bfc"
+        "permission-extension.js": "5e89e80c358226bf3f32e3d95df0c1119c134f766208a6cda48bd0ce29e51fc6",
+        "pi-app/src/main/assets/pi-permission.js": "5e89e80c358226bf3f32e3d95df0c1119c134f766208a6cda48bd0ce29e51fc6"
       }
     },
     "core": {

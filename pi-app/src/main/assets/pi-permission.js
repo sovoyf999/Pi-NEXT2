@@ -13,6 +13,9 @@
  * 未知工具名按拒绝处理（fail-closed）。
  */
 
+import { readFileSync } from "node:fs";
+import path from "node:path";
+
 // Paths that hold secrets. Matched against the tool's own path arguments, so a
 // read/grep/find/glob aimed at them is caught the same way.
 const SECRET_PATH = new RegExp(
@@ -69,6 +72,114 @@ function credentialBlocked(name, input) {
   return false;
 }
 
+const RULE_ACTIONS = new Set(["allow", "ask", "deny"]);
+
+function agentDir(env) {
+  const e = env || process.env;
+  return e.PI_AGENT_DIR || (e.HOME ? path.join(e.HOME, ".pi", "agent") : "");
+}
+
+/** Parse permissions.json: either raw tool map or { permission|permissions: {...} }. */
+export function parsePermissionRules(text) {
+  try {
+    const root = JSON.parse(String(text || ""));
+    const raw = root && typeof root === "object" && !Array.isArray(root)
+      ? (root.permission || root.permissions || root)
+      : null;
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
+    const out = {};
+    for (const [tool, value] of Object.entries(raw)) {
+      const key = String(tool).toLowerCase();
+      if (typeof value === "string" && RULE_ACTIONS.has(value)) {
+        out[key] = value;
+      } else if (value && typeof value === "object" && !Array.isArray(value)) {
+        const map = {};
+        for (const [pattern, action] of Object.entries(value)) {
+          if (typeof action === "string" && RULE_ACTIONS.has(action)) map[String(pattern)] = action;
+        }
+        if (Object.keys(map).length) out[key] = map;
+      }
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+/** Merge user ~/.pi/agent/permissions.json with project .pi/permissions.json (project wins). */
+export function loadPermissionRules(env, cwd) {
+  const e = env || process.env;
+  const files = [];
+  const dir = agentDir(e);
+  if (dir) files.push(path.join(dir, "permissions.json"));
+  const base = cwd || process.cwd();
+  files.push(path.join(base, ".pi", "permissions.json"));
+  let merged = {};
+  for (const file of files) {
+    let rules = {};
+    try { rules = parsePermissionRules(readFileSync(file, "utf8")); } catch { continue; }
+    for (const [tool, value] of Object.entries(rules)) {
+      if (typeof value === "string") {
+        merged[tool] = value;
+      } else {
+        merged[tool] = { ...(typeof merged[tool] === "object" ? merged[tool] : {}), ...value };
+      }
+    }
+  }
+  return merged;
+}
+
+/** Glob match (* and ?) used by allow/ask/deny permission patterns. */
+export function matchPermissionPattern(pattern, value) {
+  const p = String(pattern || "");
+  if (p === "*") return true;
+  let re = "^";
+  for (const ch of p) {
+    if (ch === "*") re += ".*";
+    else if (ch === "?") re += ".";
+    else re += ch.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  }
+  re += "$";
+  try { return new RegExp(re).test(String(value || "")); } catch { return false; }
+}
+
+export function permissionSubject(toolName, input) {
+  const name = String(toolName || "").toLowerCase();
+  const obj = input && typeof input === "object" ? input : {};
+  if (name === "bash" || name === "shell") return String(obj.command || obj.cmd || obj.script || "");
+  if (name === "read" || name === "edit" || name === "write") {
+    return String(obj.path || obj.file_path || obj.filePath || obj.file || "");
+  }
+  if (name === "grep" || name === "find" || name === "ls" || name === "glob") {
+    return String(obj.path || obj.pattern || obj.glob || obj.query || "");
+  }
+  if (name === "webfetch" || name === "web_fetch" || name === "fetch") return String(obj.url || "");
+  try { return JSON.stringify(obj); } catch { return ""; }
+}
+
+/** Return { action: "allow"|"ask"|"deny"|"none", pattern?, subject? } for one tool call. */
+export function evaluatePermissionRules(rules, toolName, input) {
+  const name = String(toolName || "").toLowerCase();
+  const config = rules && typeof rules === "object" ? rules : {};
+  const conf = Object.prototype.hasOwnProperty.call(config, name) ? config[name] : config["*"];
+  if (conf === undefined) return { action: "none", subject: permissionSubject(name, input) };
+  const subject = permissionSubject(name, input);
+  if (typeof conf === "string" && RULE_ACTIONS.has(conf)) {
+    return { action: conf, pattern: "*", subject };
+  }
+  if (!conf || typeof conf !== "object") return { action: "none", subject };
+  let best = null;
+  for (const [pattern, action] of Object.entries(conf)) {
+    if (!RULE_ACTIONS.has(action)) continue;
+    if (!matchPermissionPattern(pattern, subject)) continue;
+    const literal = pattern.replace(/[*?]/g, "").length;
+    const score = pattern === "*" ? 0 : 1000 + literal + (pattern.includes("*") || pattern.includes("?") ? 0 : 10000);
+    if (!best || score >= best.score) best = { action, pattern, subject, score };
+  }
+  if (!best) return { action: "none", subject };
+  return { action: best.action, pattern: best.pattern, subject };
+}
+
 /** Hard guard aligned with PreToolUse. Kept separate from the confirmation
  *  policy below so credential interception and fail-closed semantics stay
  *  untouched. Can be disabled only with explicit PI_GOVERNANCE_HARD_GUARD=0. */
@@ -116,25 +227,40 @@ export default function (pi) {
     if (process.env["PI_DENY_" + String(name).toUpperCase()] === "1") {
       return { block: true, reason: "该工具已被权限等级禁止" };
     }
-    if (process.env.PI_APPROVE_TOOLS !== "1") return;
+    // Explicit per-tool / per-command rules (OpenCode/Claude-Code style).
+    // Rules cannot weaken credential interception, hard guards or the child
+    // read-only allowlist: deny is evaluated first for every process.
+    const rules = loadPermissionRules(process.env, (ctx && ctx.cwd) || process.cwd());
+    const rule = evaluatePermissionRules(rules, name, input);
+    if (rule.action === "deny") {
+      return { block: true, reason: "权限规则拒绝 " + name + (rule.pattern ? "（匹配 " + rule.pattern + "）" : "") };
+    }
     // Sub-agent children cannot show a confirmation, so anything outside the
     // read-only set is refused outright. `fetch` used to be on the list, which
     // let a child read a secret and post it out with no prompt at all.
     if (process.env.PI_SUBAGENT_CHILD === "1") {
-      if (/^(read|grep|glob|ls|find|web_search)$/.test(String(name))) return;
-      return { block: true, reason: "子代理只能使用只读工具" };
+      if (!/^(read|grep|glob|ls|find|web_search)$/.test(String(name))) {
+        return { block: true, reason: "子代理只能使用只读工具" };
+      }
+      if (rule.action === "ask") {
+        return { block: true, reason: "子代理无法确认权限规则 ask（" + name + "）" };
+      }
+      return;
     }
-    if (name === "read") {
+    if (rule.action === "allow") return;
+    const forceAsk = rule.action === "ask";
+    if (!forceAsk && process.env.PI_APPROVE_TOOLS !== "1") return;
+    if (name === "read" && !forceAsk) {
       return;
     }
     // ask_user 只是把问题抛回给用户，自己什么都不做；它本身就是一次交互，
     // 再套一层「允许使用 ask_user 吗」只会让用户连点两次。
-    if (name === "ask_user") {
+    if (name === "ask_user" && !forceAsk) {
       return;
     }
 
     const perTool = process.env["PI_APPROVE_" + String(name).toUpperCase()];
-    if (perTool === "0") return;
+    if (!forceAsk && perTool === "0") return;
 
     let detail = "";
     if (name === "bash") {
