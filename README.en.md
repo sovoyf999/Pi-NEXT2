@@ -369,6 +369,7 @@ node tools/verify-lint.mjs               # ESLint four base rules + tsc --checkJ
 node tools/verify-ui-style.mjs           # Miuix / Material styles x light/dark, measured
 node tools/verify-fermix.mjs             # Fermix integration: build script / compat header / pin / compliance
 node tools/verify-fmx-abi.mjs           # Fermix JNI pilot: golden ABI header + host contract test (ASan/UBSan)
+node tools/verify-doc-tavern.mjs         # Doc Tavern four-role review kit: personas / rubric / SOP / template present
 
 # Gate self-tests: prove the twelve above actually fail when they should
 node tools/verify-governance.test.mjs

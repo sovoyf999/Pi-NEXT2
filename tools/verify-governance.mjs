@@ -203,6 +203,7 @@ const GATES = [
   "verify-governance-unit",
   "verify-fermix",
   "verify-fmx-abi",
+  "verify-doc-tavern",
 ];
 for (const g of GATES) {
   const script = `tools/${g}.mjs`;
