@@ -28,6 +28,7 @@ export const DISCIPLINE = [
   "5. 有歧义就问：需求不清楚或要在几个方案里取舍时，用 ask_user 问，不要猜。",
   "6. 报错要如实：工具返回错误时引用报错原文再分析；不要编造「已完成」「测试通过」。",
   "7. 回复要短：结束时给结论、改了哪些文件、怎么验证的。",
+  "8. 不做重复只读调用：同一轮里完全相同参数的 bash/read/grep/find/ls 连续第 4 次会收到提示；先换方法或说明卡在哪。",
 ].join("\n");
 
 /** 只允许出现的「空参数」占位，避免 undefined 之类的键顺序问题。 */
@@ -119,8 +120,9 @@ export default function (pi) {
   const readPaths = new Set();
   /** 本会话改过的文件（给提示词用）。 */
   const modified = [];
-  /** 最近的调用签名，用于循环检测。 */
+  /** 本轮最近的只读调用签名，用于循环检测。 */
   const history = [];
+  const READ_ONLY_TOOLS = new Set(["bash", "read", "grep", "find", "ls", "glob"]);
 
   pi.on("session_start", async () => {
     readPaths.clear();
@@ -133,8 +135,10 @@ export default function (pi) {
     const input = (event && event.input) || {};
     const cwd = (ctx && ctx.cwd) || process.cwd();
     const sig = callSig(name, input);
-    history.push(sig);
-    if (history.length > 20) history.shift();
+    if (READ_ONLY_TOOLS.has(String(name))) {
+      history.push(sig);
+      if (history.length > 200) history.shift();
+    }
 
     if (name === "read" && input.path) {
       readPaths.add(absPath(input.path, cwd));
@@ -165,14 +169,14 @@ export default function (pi) {
 
     const hints = [];
     const sig = callSig(name, input);
-    const run = trailingRepeat(history, sig);
-    if (run >= 3) {
+    const run = READ_ONLY_TOOLS.has(String(name)) ? trailingRepeat(history, sig) : 0;
+    if (run >= 4) {
       hints.push(
         "你已经用完全相同的参数调用 " + name + " " + run + " 次了。不要重复同一个调用——"
         + "换一种方法，或者用 ask_user 问用户。"
       );
     }
-    if (event && event.isError === true && run < 3) {
+    if (event && event.isError === true && run < 4) {
       hints.push(
         "工具返回了错误。先读上面的报错：路径不对就先 find/ls 确认，文本不匹配就先 read 对应位置；"
         + "不要用相同参数重试。"
@@ -183,6 +187,8 @@ export default function (pi) {
   });
 
   pi.on("before_agent_start", async (event) => {
+    // A new user turn starts with a clean loop-detection window.
+    history.length = 0;
     const state = stateText(readTodos(storePath()), modified);
     const base = String((event && event.systemPrompt) || "");
     return { systemPrompt: base + "\n\n" + DISCIPLINE + (state ? "\n\n" + state : "") };
