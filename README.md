@@ -405,16 +405,19 @@ node tools/verify-governance-unit.test.mjs
 
 ### CI
 
-`.github/workflows/` 下六条工作流，触发条件各不相同：
+`.github/workflows/` 下九条工作流，触发条件各不相同：
 
 | 工作流 | 何时跑 | 管什么 |
 | --- | --- | --- |
 | `ci.yml` | push / PR 到 `main` | 代码对不对：9 个脚本语法、两个单测、五个门禁自测、`gcc -fsyntax-only`、actionlint、治理门禁、防篡改门禁；外加一个 `android-build` 作业真跑 `assembleRelease`（JDK 21 + `platforms;android-37.0` + `build-tools;37.0.0`） |
 | `codeql.yml` | push / PR 到 `main`，外加每周一 | CodeQL 扫描（javascript-typescript / java-kotlin / python / actions 四种语言，`build-mode: none`） |
-| `pr-governance.yml` | PR 事件（开、改、同步、重开、打标签、转正式） | 这个 PR 该不该进（标题、正文、半径、新鲜度、外发） |
+| `pr-governance.yml` | PR 事件（开、改、同步、重开、打标签、转正式） | 这个 PR 该不该进（英文 Conventional 标题、中文摘要 + Summary、Verification 勾选清单、关联 Issue、半径、新鲜度、外发） |
 | `release.yml` | 发布 Release 时 | 校验 tag 的提交是 `origin/main` 的祖先、Release 说明含 SHA-256 与当前 `versionName` |
 | `scorecard.yml` | push 到 `main`、每周一、分支保护规则变更 | OpenSSF Scorecard 打分，结果进 Security 页 |
-| `sync-issue-checklist.yml` | PR 合入 `main` 后 | 根据 PR 正文 `Check: #<Issue号> <关键词>` 勾选对应 Issue 的未完成 `- [ ]` 待办 |
+| `sync-issue-checklist.yml` | PR 合入 `main` 后 | 根据 PR 正文 `Check:` / `Done:` / `Checklist:` 指令勾选对应 Issue 的未完成 `- [ ]` 待办 |
+| `sync-agent-labels.yml` | PR 六类事件与 Issue 评论 | 4-Lane 互斥认领与标签控制器：白名单标签、互斥锁、保护锁、`/claim` `/blocked` `/unclaim`，只检出默认分支控制器脚本 |
+| `pr-cleanup.yml` | PR 合并关闭后 | 自动删除临时分支，跳过 `main`、`release/*`、`spike/*` 与 fork 分支 |
+| `ci-refresh-open-prs.yml` | 门禁/工作流升级合入 `main` 后 | 对落后的同仓 Open PR 调用 update-branch 刷新检查 |
 
 云端 `android-build` 不含 `usr.zip`（131 MB 走 Release 分发），keystore 也不进仓库，所以产物
 是**未签名、不含运行时**的编译验证包，不能直接安装；可发布的安装包仍须本地构建。

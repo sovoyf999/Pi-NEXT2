@@ -8,9 +8,10 @@
 |---|---|---|
 | 权限切分 | `human:architecture` | 涉及 `PiService.java`、`RuntimeInstaller.kt`、`pty.c`、协议与权限模型等架构/信任边界议题；**禁止 Agent 自动认领**，需人类架构师先拆成零歧义的子任务并改挂 `agent:ready` |
 | 权限切分 | `agent:ready` | 规格锁死、验收标准明确、零歧义；允许 Agent 认领 |
-| 并发车道 | `lane:agent-1` / `lane:agent-2` / `lane:agent-3` | 三个并发槽位；同时只允许一个任务占一条车道 |
+| 并发车道 | `lane:agent-1` / `lane:agent-2` / `lane:agent-3` / `lane:agent-4` | 四个并发槽位（默认 2 账号 × 2 并发 Agent）；同时只允许一个任务占一条车道 |
 | 状态 | `status:in-progress` / `status:blocked` | 正在推进 / 被依赖或审批阻塞 |
 | 轨道隔离 | `track:docs-tests` | 纯文档、单测与脚本任务；**严禁触碰 `pi-app/` 核心源码与冻结配置** |
+| 优先/破窗 | `track:no-seed` / `stage0-break-glass` | 与遗留代码解耦优先认领 / 冻结核心路径紧急破窗（仅人工可加） |
 
 现有门禁豁免标签 `allow-gate-edit`、`allow-core-edit`、`large-pr-approved`、`stale-base-ok` 继续保留，语义不变。
 
@@ -26,7 +27,7 @@ node tools/governance-labels.mjs --apply --repo sovoyf999/pi-desktop
 ## 认领规则
 
 1. Agent 只能认领同时满足 `agent:ready`、非 `human:architecture`、`非 status:blocked` 的 Issue。
-2. 每条 Issue 必须带恰好一条 `lane:agent-*`；本地 `.pi/board.md` 用 `[lane:1..3]` 表达同一语义。
+2. 每条 Issue 必须带恰好一条 `lane:agent-*`；本地 `.pi/board.md` 用 `[lane:1..4]` 表达同一语义。
 3. `track:docs-tests` 的任务只能改 `docs/`、`tools/` 测试与文档；碰 `pi-app/` 或冻结文件会被硬护栏拦截。
 4. 本地并发由 `tools/governance-engine.mjs lane acquire` 分配锁与 git worktree；非 Git 目录使用 `.pi/locks/lane-<n>.lock` 路径白名单锁。
 

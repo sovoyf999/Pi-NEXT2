@@ -117,19 +117,35 @@ unzip -p PiDesktop-*.apk assets/usr.zip > pi-app/src/main/assets/usr.zip
 
 | 类别 | 标签 | 规则 |
 | --- | --- | --- |
-| 权限切分 | `human:architecture` | 架构/信任边界议题（`PiService.java`、`RuntimeInstaller.kt`、`pty.c`、协议、权限模型）。**禁止 Agent 自动认领**，必须由人类拆成零歧义子任务并改挂 `agent:ready` |
-| 权限切分 | `agent:ready` | 规格锁死、验收标准明确，允许 Agent 认领 |
-| 并发车道 | `lane:agent-1` / `lane:agent-2` / `lane:agent-3` | 三个并发槽位，同一车道同时只允许一个任务 |
-| 状态 | `status:in-progress` / `status:blocked` | 正在推进 / 被依赖或审批阻塞 |
+| 权限切分 | `human:architecture` | 架构层：架构/红线/维护者保护标签（`PiService.java`、`RuntimeInstaller.kt`、`pty.c`、协议、权限模型）。**未同时挂载 `agent:ready` 时禁止任何 Agent 认领**；需人类拆成零歧义子任务并改挂 `agent:ready` |
+| 权限切分 | `agent:ready` | 执行层：可被 Agent 认领的就绪任务（规格锁死、验收标准明确、零歧义） |
+| 任务优先级 | `track:no-seed`（可选） | 与历史遗留代码解耦、优先认领的任务 |
+| 破窗保护 | `stage0-break-glass`（可选） | 冻结核心路径的紧急破窗标签，**仅人工可加**，Agent 禁止自行添加或移除 |
+| 并发车道 | `lane:agent-1` / `lane:agent-2` / `lane:agent-3` / `lane:agent-4` | 执行层 4 条并发泳道，默认按 2 账号 × 2 并发 Agent 配置；需要扩缩时同步增删 `lane:agent-N` 标签并调整 `scripts/sync_agent_labels.py` 的 `LANE_LABELS` |
+| 状态 | `status:in-progress` / `status:blocked` | 正在推进 / 遇到依赖、规格歧义或门禁阻塞，等待人工介入 |
 | 轨道隔离 | `track:docs-tests` | 纯文档、单测与脚本；**严禁触碰 `pi-app/` 核心源码与冻结配置** |
 
-初始化标签：`node tools/governance-labels.mjs`（dry-run）/`node tools/governance-labels.mjs --apply --repo sovoyf999/pi-desktop`。完整说明见 `docs/governance/LABELS.md`。Issue 模板默认带 `agent:ready`；涉及架构边界时必须改挂 `human:architecture`。PR 合入 `main` 后，`sync-issue-checklist.yml` 根据正文里的 `Check: #<Issue号> <关键词>` 勾选对应 Issue 未完成的 `- [ ]` 项。
+**架构层与执行层双分治**：`human:architecture` 定义「不能碰 / 需要人类拍板」的架构红线；`agent:ready` + `lane:agent-1..4` + `status:*` 是执行层的可调度单元。Agent 只能认领同时具备 `agent:ready`、非 `human:architecture`（或已同时挂 `agent:ready` 放行）、非 `status:blocked` 的 Issue，且一条 Issue 同一时刻只能被一条泳道锁定。
+
+**开工第 1 步（原子认领）**：
+
+```bash
+gh issue edit <ISSUE_NUMBER> --remove-label agent:ready --add-label lane:agent-N --add-label status:in-progress
+```
+
+GitHub Actions 控制器 `scripts/sync_agent_labels.py`（工作流 `.github/workflows/sync-agent-labels.yml`）是兜底：监听 PR 事件与 Issue 评论 `/claim [lane:agent-N]`、`/blocked`、`/unclaim`，只允许修改 `status:in-progress`、`status:blocked`、`lane:agent-1..4` 六个白名单标签，绝不改 `human:architecture`、`agent:ready`、`stage0-break-glass`；互斥冲突或保护锁拒绝认领时会发去重诊断评论。令牌只用 Actions 注入的短时 `GITHUB_TOKEN`，不要求在 Agent 沙箱保存静态 PAT。
+
+**阻塞回退**：遇到依赖、规格歧义或门禁阻塞时，把任务改挂 `status:blocked` 并在 Issue/PR 写明原因（例如 `/blocked` 或正文 `Status: blocked`），禁止绕过门禁、伪造通过或静默跳过；人工解除后重新 `/claim` 或恢复 `status:in-progress`。PR 关闭/合并或 `/unclaim` 时自动释放 `status:in-progress`、`status:blocked` 与对应 `lane:agent-N`。
+
+**PR 交付纪律**：Agent 只能在独立分支 `agent/*`、`feat/*`、`fix/*`、`ci/*` 工作，严禁直推 `main` 或擅自合并 `main`；PR 标题使用英文 Conventional Commits，正文按 `.github/PULL_REQUEST_TEMPLATE.md` 写 `## 简体中文` 摘要、`## Summary`、`## Related Issues`、`## Verification` 勾选清单。任务统一用 GitHub Issue 管理，**禁止在仓库根目录创建 `TODO.md`**。
+
+初始化标签：`node tools/governance-labels.mjs`（dry-run）/`node tools/governance-labels.mjs --apply --repo sovoyf999/pi-desktop`，或 `python3 scripts/setup_agent_labels.py [--repo OWNER/REPO] [--apply]`。完整说明见 `docs/governance/LABELS.md`。Issue 模板默认带 `agent:ready`；涉及架构边界时必须改挂 `human:architecture`。PR 合入 `main` 后，`sync-issue-checklist.yml` 根据正文里的 `Check: #<Issue号> <关键词>` / `Done: #<Issue号> <关键词>` / `Checklist: #<Issue号> <关键词>` 勾选对应 Issue 未完成的 `- [ ]` 项。
 
 ### 4.2 Local 默认 + 可选 GitHub 模式
 
 本地 Pi 客户端不绑定代码托管平台。环境变量 `PI_GOVERNANCE_MODE=local | github | auto` 控制模式，默认 `local`；`auto` 仅当目录存在 GitHub `origin` 且 `gh`/Token 可用时进入 `github`，否则降级 `local`。
 
-- `local` 模式：`.pi/board.md` 是任务唯一事实源，支持 `[human:arch]`、`[agent:ready]`、`[lane:1..3]`、`[track:docs-tests]` 与 `- [ ]` 待办；无网络、无 `gh`、无真机依赖。
+- `local` 模式：`.pi/board.md` 是任务唯一事实源，支持 `[human:arch]`、`[agent:ready]`、`[lane:1..4]`、`[track:docs-tests]` 与 `- [ ]` 待办；无网络、无 `gh`、无真机依赖。
 - 并发隔离：`tools/governance-engine.mjs lane acquire` 在 Git 仓库下分配 `git worktree` + `.pi/locks/lane-<n>.lock`；非 Git 目录用锁文件加路径白名单。`pi-subagent.js` 已为三条子任务接入车道。
 - `github` 模式：可通过 `gh pr view` / `gh issue view` 读取任务（失败降级 REST），并强制检查未推送提交；禁止 Agent 无人值守 `gh pr merge`。
 - 工具调用前硬护栏（对齐 `PreToolUse`）：拦截 `rm -rf /|~|$HOME`、`git reset --hard`、`git push --force`、直推 `origin main|master`（含 `HEAD:main` refspec）；未显式授权（`PI_GOVERNANCE_ALLOW_GATE_EDIT=1`）禁止修改门禁/冻结/工作流/钩子配置；`permission-extension.js` 的凭据拦截、fail-closed 与 `PI_SUBAGENT_CHILD` 只读限制保持不变。

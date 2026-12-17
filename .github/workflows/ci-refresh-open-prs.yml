@@ -1,0 +1,43 @@
+name: CI Refresh Open PRs
+
+# CI 或门禁脚本升级合入 main 后，自动 update-branch 刷新落后的 Open PR，
+# 让它们用新的门禁重新跑一遍。只处理同仓、非受保护分支、状态为 behind 的 PR。
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/**"
+      - "scripts/**"
+      - "tools/**"
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: ci-refresh-open-prs
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    name: Refresh stale open PRs
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout trusted refresh script only
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.repository.default_branch }}
+          sparse-checkout: |
+            scripts/refresh_open_prs.py
+          sparse-checkout-cone-mode: false
+
+      - name: Update stale PR branches
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_API_URL: ${{ github.api_url }}
+        run: python3 scripts/refresh_open_prs.py
