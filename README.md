@@ -302,7 +302,7 @@ keytool -genkeypair -keystore pi-app/keystore/debug.keystore -alias androiddebug
 
 ```sh
 # 语法：与 CI 同一份清单（界面脚本 + Pi 扩展）
-for f in app extras miuix-settings glass-editor accent-wheel ui-style pi-permission pi-subagent pi-memory pi-ask pi-todo pi-plan pi-protocol pi-discipline pi-governance; do
+for f in app extras miuix-settings glass-editor accent-wheel ui-style pi-permission pi-subagent pi-memory pi-ask pi-todo pi-plan pi-protocol pi-discipline pi-governance pi-webfetch; do
   node --check "pi-app/src/main/assets/$f.js"
 done
 node --check permission-extension.js
@@ -310,6 +310,7 @@ node --check permission-extension.js
 # 门禁
 node tools/verify-permission-unit.mjs     # 12 例
 node tools/verify-subagent-unit.mjs       # 8 例
+node tools/verify-webfetch-unit.mjs       # 8 例（webfetch 抓取工具）
 node tools/verify-governance-unit.mjs     # 6 例（本地治理扩展与硬护栏）
 node tools/verify-ask-unit.mjs            # 9 例（ask_user 提问工具）
 node tools/verify-pi-runtime.mjs          # Pi 运行时独立更新：页面/前端/桥/原生四环
@@ -344,6 +345,7 @@ node tools/verify-protocol.test.mjs
 node tools/verify-lint.test.mjs
 node tools/verify-ui-style.test.mjs
 node tools/verify-governance-unit.test.mjs
+node tools/verify-webfetch-unit.test.mjs
 ```
 
 ### `tools/verify-governance.mjs` 检查的 7 组

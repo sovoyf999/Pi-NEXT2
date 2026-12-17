@@ -79,6 +79,7 @@ function makeRepo() {
     "tools/verify-fermix.mjs": "// fmx\n",
     "tools/verify-fmx-abi.mjs": "// fmxabi\n",
     "tools/verify-doc-tavern.mjs": "// dt\n",
+    "tools/verify-webfetch-unit.mjs": "// wf\n",
     "tools/verify-ask-unit.mjs": "// au\n",
     "tools/verify-pi-runtime.mjs": "// pr\n",
     "tools/verify-keyboard-pos.mjs": "// kp\n",
@@ -99,6 +100,7 @@ function makeRepo() {
     "tools/verify-fermix.test.mjs": "// fmxt\n",
     "tools/verify-fmx-abi.test.mjs": "// fmxabit\n",
     "tools/verify-doc-tavern.test.mjs": "// dtt\n",
+    "tools/verify-webfetch-unit.test.mjs": "// wft\n",
     "tools/verify-ask-unit.test.mjs": "// aut\n",
     "tools/verify-pi-runtime.test.mjs": "// prt\n",
     "tools/verify-keyboard-pos.test.mjs": "// kpt\n",
@@ -126,6 +128,8 @@ function makeRepo() {
       + "      - run: node tools/verify-fmx-abi.test.mjs\n"
       + "      - run: node tools/verify-doc-tavern.mjs\n"
       + "      - run: node tools/verify-doc-tavern.test.mjs\n"
+      + "      - run: node tools/verify-webfetch-unit.mjs\n"
+      + "      - run: node tools/verify-webfetch-unit.test.mjs\n"
       + "      - run: node tools/verify-ask-unit.test.mjs\n"
       + "      - run: node tools/verify-pi-runtime.test.mjs\n"
       + "      - run: node tools/verify-keyboard-pos.test.mjs\n"
@@ -138,13 +142,13 @@ function makeRepo() {
     "README.md": "架构：约 0.0k 行 JS（1 个 @JavascriptInterface 方法）\n"
       + "门禁：`tools/verify-permission-unit.mjs` `tools/verify-subagent-unit.mjs`\n"
       + "`tools/check-anti-tamper.mjs` `tools/verify-pr-governance.mjs` `tools/verify-governance.mjs`\n"
-      + "`tools/verify-webview-ui.mjs` `tools/verify-css-vars.mjs` `tools/verify-protocol.mjs` `tools/verify-lint.mjs` `tools/verify-ui-style.mjs` `tools/verify-governance-unit.mjs` `tools/verify-fermix.mjs` `tools/verify-fmx-abi.mjs` `tools/verify-doc-tavern.mjs`\n"
+      + "`tools/verify-webview-ui.mjs` `tools/verify-css-vars.mjs` `tools/verify-protocol.mjs` `tools/verify-lint.mjs` `tools/verify-ui-style.mjs` `tools/verify-governance-unit.mjs` `tools/verify-fermix.mjs` `tools/verify-fmx-abi.mjs` `tools/verify-doc-tavern.mjs` `tools/verify-webfetch-unit.mjs`\n"
       + "`tools/verify-ask-unit.mjs` `tools/verify-pi-runtime.mjs` `tools/verify-keyboard-pos.mjs`\n"
       + "工作流：`ci.yml` `codeql.yml` `scorecard.yml`\n",
     "README.en.md": "Architecture: ~0.0k lines JS (1 @JavascriptInterface methods)\n"
       + "Gates: `tools/verify-permission-unit.mjs` `tools/verify-subagent-unit.mjs`\n"
       + "`tools/check-anti-tamper.mjs` `tools/verify-pr-governance.mjs` `tools/verify-governance.mjs`\n"
-      + "`tools/verify-webview-ui.mjs` `tools/verify-css-vars.mjs` `tools/verify-protocol.mjs` `tools/verify-lint.mjs` `tools/verify-ui-style.mjs` `tools/verify-governance-unit.mjs` `tools/verify-fermix.mjs` `tools/verify-fmx-abi.mjs` `tools/verify-doc-tavern.mjs`\n"
+      + "`tools/verify-webview-ui.mjs` `tools/verify-css-vars.mjs` `tools/verify-protocol.mjs` `tools/verify-lint.mjs` `tools/verify-ui-style.mjs` `tools/verify-governance-unit.mjs` `tools/verify-fermix.mjs` `tools/verify-fmx-abi.mjs` `tools/verify-doc-tavern.mjs` `tools/verify-webfetch-unit.mjs`\n"
       + "`tools/verify-ask-unit.mjs` `tools/verify-pi-runtime.mjs` `tools/verify-keyboard-pos.mjs`\n"
       + "Workflows: `ci.yml` `codeql.yml` `scorecard.yml`\n",
     ".github/workflows/codeql.yml": "permissions:\n  contents: read\njobs:\n  a:\n    timeout-minutes: 5\n    steps:\n      - run: echo hi\n",

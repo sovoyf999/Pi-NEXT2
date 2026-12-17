@@ -3,18 +3,23 @@
 // The host shell may export PI_APPROVE_* / PI_DENY_*; every case strips the
 // whole prefix first and injects only what it intends to test.
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const modUrl = pathToFileURL(path.join(root, "permission-extension.js")).href;
-const { default: register } = await import(modUrl);
+const {
+  default: register, parsePermissionRules, loadPermissionRules,
+  matchPermissionPattern, evaluatePermissionRules, permissionSubject,
+} = await import(modUrl);
 
 let passed = 0;
 
 function stripEnv() {
   for (const k of Object.keys(process.env)) {
-    if (k.startsWith("PI_APPROVE_") || k.startsWith("PI_DENY_")) delete process.env[k];
+    if (k.startsWith("PI_APPROVE_") || k.startsWith("PI_DENY_") || k === "PI_AGENT_DIR") delete process.env[k];
   }
 }
 
@@ -153,6 +158,98 @@ async function invoke(envOverrides, event, answer = true) {
 {
   const r = await invoke({ PI_APPROVE_TOOLS: "1" }, { toolName: "bash", input: {} }, false);
   assert.equal(r.prompts.length, 1);
+  passed++;
+}
+
+// 13. permission rules: parse OpenCode/Claude-style config + glob matching
+{
+  const parsed = parsePermissionRules(JSON.stringify({
+    permission: {
+      bash: { "*": "ask", "git status": "allow", "rm *": "deny" },
+      edit: "ask",
+      read: "allow",
+    },
+  }));
+  assert.deepEqual(parsed.bash, { "*": "ask", "git status": "allow", "rm *": "deny" });
+  assert.equal(parsed.edit, "ask");
+  assert.equal(parsed.read, "allow");
+  assert.deepEqual(parsePermissionRules("{bad json"), {});
+  assert.equal(matchPermissionPattern("git *", "git push origin"), true);
+  assert.equal(matchPermissionPattern("git status", "git status --short"), false);
+  assert.equal(matchPermissionPattern("src/**/*.js", "src/a/b/c.js"), true);
+  assert.equal(permissionSubject("bash", { command: "git status" }), "git status");
+  assert.equal(permissionSubject("edit", { path: "src/a.js" }), "src/a.js");
+  passed++;
+}
+
+// 14. permission rules: exact pattern wins over wildcard, deny beats allow
+{
+  const rules = { bash: { "*": "ask", "git status": "allow", "git *": "deny" } };
+  assert.equal(evaluatePermissionRules(rules, "bash", { command: "git status" }).action, "allow");
+  assert.equal(evaluatePermissionRules(rules, "bash", { command: "git push" }).action, "deny");
+  assert.equal(evaluatePermissionRules(rules, "bash", { command: "ls" }).action, "ask");
+  assert.equal(evaluatePermissionRules(rules, "read", { path: "a" }).action, "none");
+  passed++;
+}
+
+// 15-19 use a real temp permissions.json via PI_AGENT_DIR
+{
+  const cfg = fs.mkdtempSync(path.join(os.tmpdir(), "perm-rules-"));
+  try {
+    fs.writeFileSync(path.join(cfg, "permissions.json"), JSON.stringify({
+      permission: {
+        bash: { "*": "ask", "git status": "allow", "rm *": "deny", "npm publish": "ask" },
+        edit: { "src/**": "allow", "*.env": "deny" },
+      },
+    }));
+
+// 15. deny rule blocks even when tool approvals are off, with no prompt
+    const r15 = await invoke({ PI_AGENT_DIR: cfg, PI_APPROVE_TOOLS: "0" },
+      { toolName: "bash", input: { command: "rm tmp.txt" } }, true);
+    assert.equal(r15.prompts.length, 0);
+    assert.equal(r15.res?.block, true);
+    assert.match(r15.res?.reason || "", /权限规则拒绝/);
+
+// 16. allow rule skips the confirmation even when approvals are on
+    const r16 = await invoke({ PI_AGENT_DIR: cfg, PI_APPROVE_TOOLS: "1" },
+      { toolName: "bash", input: { command: "git status" } }, false);
+    assert.equal(r16.prompts.length, 0);
+    assert.equal(r16.res, undefined);
+
+// 17. ask rule forces a prompt even when global approvals are off
+    const r17 = await invoke({ PI_AGENT_DIR: cfg, PI_APPROVE_TOOLS: "0" },
+      { toolName: "bash", input: { command: "npm publish" } }, false);
+    assert.equal(r17.prompts.length, 1);
+    assert.equal(r17.res?.block, true);
+
+// 18. project .pi/permissions.json overrides the user config
+    const project = fs.mkdtempSync(path.join(os.tmpdir(), "perm-proj-"));
+    try {
+      fs.mkdirSync(path.join(project, ".pi"), { recursive: true });
+      fs.writeFileSync(path.join(project, ".pi/permissions.json"), JSON.stringify({
+        permission: { edit: "allow", bash: { "rm *": "ask" } },
+      }));
+      const merged = loadPermissionRules({ PI_AGENT_DIR: cfg }, project);
+      assert.equal(merged.edit, "allow");
+      assert.equal(merged.bash["rm *"], "ask");
+      assert.equal(merged.bash["git status"], "allow");
+    } finally {
+      fs.rmSync(project, { recursive: true, force: true });
+    }
+
+// 19. an allow rule can never widen the subagent child read-only set
+    const r19 = await invoke({ PI_AGENT_DIR: cfg, PI_APPROVE_TOOLS: "1", PI_SUBAGENT_CHILD: "1" },
+      { toolName: "bash", input: { command: "git status" } }, true);
+    assert.equal(r19.prompts.length, 0);
+    assert.equal(r19.res?.block, true);
+    assert.match(r19.res?.reason || "", /只读/);
+  } finally {
+    fs.rmSync(cfg, { recursive: true, force: true });
+  }
+  passed++;
+  passed++;
+  passed++;
+  passed++;
   passed++;
 }
 

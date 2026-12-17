@@ -6,8 +6,8 @@
       "label": "allow-gate-edit",
       "why": "治理门禁、工作流、CODEOWNERS —— 改这些等于改裁判",
       "files": {
-        "tools/verify-governance.mjs": "484b69f83876da5928a85798ca6b2e0a07a6ed82ae3613c112038fa041787249",
-        "tools/verify-permission-unit.mjs": "379e45087b93e87d42142722dfe3b433c9e806cdbb053d4221c9951c0981b60b",
+        "tools/verify-governance.mjs": "06d419955dc78bb4cfb14fcdd5160f691ff6248758589d2fb372658d6676a2b9",
+        "tools/verify-permission-unit.mjs": "63e68aa87d22a5fb17bf23ab1167d7e0fec280e2c60dfa4c6163763daf2c75e8",
         "tools/verify-subagent-unit.mjs": "1c641760581181d3f1bfba864d0a08a22e3f17271db3c7e70645a8656cd0ac94",
         "tools/verify-webview-ui.mjs": "c5151f9ebddbbd13b5259c2a533d1e3eeeddf7c9d3978c2ce11d85b8b4aaf7ad",
         "tools/verify-css-vars.mjs": "95f4f691c1115dd406584af8dfeabd9478af7e2999032f7159707491c6104841",
@@ -27,9 +27,9 @@
         "tools/governance-labels.test.mjs": "4a7a26a4beca7ff8debdb6de92ec1c2f37eff81163ceaf7bacb58e9bcec99429",
         "tools/sync-issue-checklist.mjs": "761d5b693b9fe6aa1cddd36e8d1bf7f1c91299b734893547eef438f49571c962",
         "tools/sync-issue-checklist.test.mjs": "454b5b762e4a547a68c2601a82aec661ab0fc700688313454ff65d1be13cf50a",
-        "tools/check-anti-tamper.mjs": "9594c6bf5c69ac365c52678fefa2d448804993c2c6f7b16cbcc7c30f6ba430ba",
-        "tools/verify-governance.test.mjs": "4e25eb526e4b55f7b8a9c79c261ec7cc818e34243e9b5bc2b4b2e473ffec3c93",
-        "tools/verify-permission-unit.test.mjs": "e73079de1cbc7907d2f3b2df28444f8be70666cfcf899d8899d327b064e8a4b7",
+        "tools/check-anti-tamper.mjs": "df3425a02ccf3d3359e0de298d0efabe559689ed86e890eec1317931d1c26b6d",
+        "tools/verify-governance.test.mjs": "d9efaa13a2621d1a463662790280d62b075f3cba8ad5184b8c6f68d3c19cb641",
+        "tools/verify-permission-unit.test.mjs": "f05617bb154ea0af1650543854cbc139f0178ed433d63c692e9ff18c85287144",
         "tools/verify-subagent-unit.test.mjs": "b1fa801c91aa9de2030cda4a627cc3bb95e83c6184aa08976ca40d238b615369",
         "tools/verify-webview-ui.test.mjs": "97ea178a13998ddef165d3818ef4c0c7c0f1c7d2ce5df5413da1ab2476eeaf66",
         "tools/verify-css-vars.test.mjs": "6a244f99ffb18b1cb1931a40d649b82da412d2549d115ed791af5f7d33e8f076",
@@ -41,12 +41,14 @@
         "tools/verify-fmx-abi.test.mjs": "5ae3a4c622d3e2a2b8e19c3de0d8b1d0fb8b05de2e73d8743328fcf72a66c28a",
         "tools/verify-doc-tavern.mjs": "5af5c408d1ae5cc5aa0aa041f219aaef12c856d7b322f7bbfe83fb38594c9e86",
         "tools/verify-doc-tavern.test.mjs": "79e53c49ab1cbd8e0c171a1426b54ca15917a88af879273ea1ad871fa168895f",
+        "tools/verify-webfetch-unit.mjs": "5c41f0ff3845786bc821286d6f1f3831dbb62df9e6198928fb7976334cbac417",
+        "tools/verify-webfetch-unit.test.mjs": "b4cb6a02df568f3ff1cf621fc18e446755bf2f3947247687b9341f7f639807f2",
         "tools/css-vars-baseline.json": "2dec76be41e75018e4e46d2078f3c22bc89365830a565ad513928a595e0b80bc",
-        "eslint.config.mjs": "61a6dd19526fbb0a792c2ce832f9158403d232047f3286d52ba667646426c51a",
+        "eslint.config.mjs": "911d6d6c168278bf9379fb64b0b1884a4b4819fd7b63ad84e193f73165299456",
         "tools/ts/tsconfig.checkjs.json": "a7dd64f53c83c5b1fdb006d53687596ab6fa55ab347dd4882e63b4e048d7e82c",
         "tools/ts/assets-globals.d.ts": "aa4b324f87419056c95053141a77ac10ac55b70655630020246f2c555b503a93",
         "pi-app/src/main/java/dev/pidesktop/WebBridge.java": "93f8cd5ea9a9d5961dfda94ee37099cd3e78b7ffe16911b1bd62b0fa823531e4",
-        ".github/workflows/ci.yml": "7a7280f89a238e3b4a3b1ec6a4c37333e3c926b3a5f98db0a51f9bcea2435bbe",
+        ".github/workflows/ci.yml": "1279468e23cf0507f741aa72267d6e268695d1f28825d81bc1ce15963ad94a99",
         ".github/workflows/codeql.yml": "29ed064c7a6555e0104b73785a10e6dca90ae72a83d019febf0903e28d348178",
         ".github/workflows/scorecard.yml": "d7e428619cee3ceb49951ec0af35c4052e029ffba9589e70cb18d33207092a31",
         ".github/workflows/pr-governance.yml": "b66ed4dcc5f23ee178a477c40fc756bde4b74689f7e1b41506b9a950b8d3c472",
@@ -67,22 +69,23 @@
         ".pi/board.md": "d368698428ab012455726f3b5aabe2b9ab367d265060ed8c7fee56711c864f97",
         "AGENTS.md": "7563da14ce9292507a022e815578a34937e536d4594a5ef767d8027788540ec8",
         "SECURITY.md": "02bbf3b3d3325dce50c681836a990525058b6aa31d2e23929080a384bdf0d61a",
-        "permission-extension.js": "0556240cc67c3ea7e37aeca75facf7e56334fe1430129bef04f771c24ca14bfc",
-        "pi-app/src/main/assets/pi-permission.js": "0556240cc67c3ea7e37aeca75facf7e56334fe1430129bef04f771c24ca14bfc"
+        "permission-extension.js": "5e89e80c358226bf3f32e3d95df0c1119c134f766208a6cda48bd0ce29e51fc6",
+        "pi-app/src/main/assets/pi-permission.js": "5e89e80c358226bf3f32e3d95df0c1119c134f766208a6cda48bd0ce29e51fc6"
       }
     },
     "core": {
       "label": "allow-core-edit",
       "why": "信任边界实现 —— 权限判定、进程拉起、原生 PTY",
       "files": {
-        "pi-app/src/main/java/dev/pidesktop/PiService.java": "2a3fa5706c599bfbc2fb85dd1402b6f5fd78f147eab004f2de8f66018fc03e53",
+        "pi-app/src/main/java/dev/pidesktop/PiService.java": "9c7e3534b170ed67e646d036a9d1f168f7c235e6e1871299683c0cfc8e7908a1",
         "pi-app/src/main/java/dev/pidesktop/RuntimeInstaller.kt": "d0aaa0192b603575d9e9e186a115308b001eed3082120efc5c40933b50b69090",
         "pi-app/src/main/java/dev/pidesktop/PiUpdater.kt": "cbb1056edcccf6571574db974cd31d33620f8bb93cb5970efa060e00c24b1dab",
         "pi-app/src/main/jni/pty.c": "022c91840621f746b20639694925488edfc2c2be3502b89c18c4e6f4c4c47e05",
         "pi-app/src/main/assets/pi-subagent.js": "86f4c0dd91d50492fb777539b3ee7440d3120d1c9d40e9558d9f6e9f3141bd75",
         "pi-app/src/main/assets/pi-memory.js": "271b573a32bd40de1d4068d9ed3b8ef5f4a9b84cf93e433c616e5d31cdb77c67",
         "pi-app/src/main/assets/pi-ask.js": "8615af01ae9df56a981294fad6a54d9cc4ea505cebf4160e332dc6330cc2b117",
-        "pi-app/src/main/assets/pi-governance.js": "dd54035c74f5f5a2054f4cdc62ec35cc23e48679c6ad8247890d0f566cb712de"
+        "pi-app/src/main/assets/pi-governance.js": "dd54035c74f5f5a2054f4cdc62ec35cc23e48679c6ad8247890d0f566cb712de",
+        "pi-app/src/main/assets/pi-webfetch.js": "934bd9cb0fb59ebd6e78978a9a5142ba5146fbbe22c063766ab99c040c4f62b9"
       }
     }
   }

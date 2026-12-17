@@ -7777,6 +7777,13 @@ var slashCache = { at: 0, prompts: [], skills: [] };
     var box = $('slashMenu');
     if (box) box.classList.add('hidden');
   }
+  // 点输入框和菜单之外的空白处收起斜杠命令列表。
+  document.addEventListener('pointerdown', function (e) {
+    var box = $('slashMenu');
+    if (!box || box.classList.contains('hidden')) return;
+    if (box.contains(e.target) || e.target === input) return;
+    hideSlashMenu();
+  }, true);
   function chooseSlash(item, box) {
     hideSlashMenu();
     if (!item) return;
