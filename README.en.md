@@ -353,6 +353,7 @@ node --check permission-extension.js
 node tools/verify-permission-unit.mjs     # 12 cases
 node tools/verify-subagent-unit.mjs       # 8 cases
 node tools/verify-webfetch-unit.mjs       # 8 cases (webfetch tool)
+node tools/verify-path-unit.mjs            # 7 cases (literal path / zip bomb / local origin)
 node tools/verify-governance-unit.mjs     # 6 cases (local governance + hard guards)
 node tools/verify-ask-unit.mjs            # 9 cases (ask_user tool)
 node tools/verify-pi-runtime.mjs          # Pi runtime self-update: page/JS/bridge/native chain
@@ -388,6 +389,7 @@ node tools/verify-lint.test.mjs
 node tools/verify-ui-style.test.mjs
 node tools/verify-governance-unit.test.mjs
 node tools/verify-webfetch-unit.test.mjs
+node tools/verify-path-unit.test.mjs
 ```
 
 ### What `tools/verify-governance.mjs` checks (7 groups)
