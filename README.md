@@ -218,7 +218,7 @@ Pi Desktop 反过来——运行时、文件、会话、密钥全部在设备本
 pi-app/src/main
 ├─ java/dev/pidesktop/
 │  ├─ MainActivity.java      全屏 WebView + AndroidBridge
-│  ├─ WebBridge.java         桥接契约（146 个 @JavascriptInterface 方法），逐个委托给 MainActivity
+│  ├─ WebBridge.java         桥接契约（150 个 @JavascriptInterface 方法），逐个委托给 MainActivity
 │  ├─ PiService.java         前台服务，最多 5 个独立 RPC 会话槽 + PTY
 │  ├─ MediaServer.kt       回环 HTTP，按 Range 提供工作区媒体
 │  ├─ RuntimeInstaller.kt  assets/usr.zip → files/usr（STAMP 门控）
@@ -232,7 +232,7 @@ pi-app/src/main
 │  └─ Pty.java               JNI 声明
 ├─ jni/pty.c                 forkpty + execve + TIOCSWINSZ + SIGWINCH
 └─ assets/
-   ├─ index.html app.js app.css      聊天界面（约 12.9k 行 JS / 6.3k 行 CSS）
+   ├─ index.html app.js app.css      聊天界面（约 13.0k 行 JS / 6.3k 行 CSS）
    ├─ miuix-settings.js/.css          设置页
    ├─ extras.js glass-editor.js accent-wheel.js
    ├─ pi-permission.js                工具确认扩展（Pi 侧）
@@ -311,6 +311,7 @@ node --check permission-extension.js
 node tools/verify-permission-unit.mjs     # 12 例
 node tools/verify-subagent-unit.mjs       # 8 例
 node tools/verify-webfetch-unit.mjs       # 8 例（webfetch 抓取工具）
+node tools/verify-office-unit.mjs           # 7 例（OOXML/XXE/PDF 工具/runtime 脚本）
 node tools/verify-governance-unit.mjs     # 6 例（本地治理扩展与硬护栏）
 node tools/verify-ask-unit.mjs            # 9 例（ask_user 提问工具）
 node tools/verify-pi-runtime.mjs          # Pi 运行时独立更新：页面/前端/桥/原生四环
@@ -346,6 +347,7 @@ node tools/verify-lint.test.mjs
 node tools/verify-ui-style.test.mjs
 node tools/verify-governance-unit.test.mjs
 node tools/verify-webfetch-unit.test.mjs
+node tools/verify-office-unit.test.mjs
 ```
 
 ### `tools/verify-governance.mjs` 检查的 7 组

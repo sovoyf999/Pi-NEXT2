@@ -10160,6 +10160,53 @@ var slashCache = { at: 0, prompts: [], skills: [] };
     body.scrollTop = 0;
   }
 
+  function openOfficePreview(path, origin) {
+    if (!bridge || !bridge.officePreview) { toast('文档解析接口未连接'); return; }
+    S.previewOrigin = origin || (S.mode === 'chat' ? 'chat' : 'files');
+    S.previewPath = path;
+    S.previewData = null;
+    $('previewTitle').textContent = String(path).split('/').pop();
+    $('previewEdit').classList.add('hidden');
+    var body = $('previewBody');
+    body.innerHTML = '';
+    var hint = document.createElement('div');
+    hint.className = 'preview-note';
+    hint.textContent = '正在解析文档…';
+    body.appendChild(hint);
+    setTimeout(function () {
+      var d = {};
+      try { d = JSON.parse(bridge.officePreview(path) || '{}'); } catch (e) { d = { ok: false, error: e.message }; }
+      body.innerHTML = '';
+      if (!d.ok) {
+        hint.textContent = d.error || '无法解析文档';
+        body.appendChild(hint); return;
+      }
+      // 渲染全部走 textContent：即使 python 端漏出标签也不会执行。
+      var sections = d.kind === 'docx' ? [{ title: '段落', lines: d.lines || [] }]
+        : d.kind === 'xlsx' ? (d.sheets || []).map(function (s) {
+            return { title: s.sheet, lines: (s.rows || []).map(function (r) { return r.join('\t'); }) };
+          })
+        : (d.slides || []).map(function (s) {
+            return { title: '第 ' + s.slide + ' 页', lines: s.lines || [] };
+          });
+      if (!sections.length) {
+        hint.textContent = '文档里没有可提取的文字';
+        body.appendChild(hint); return;
+      }
+      sections.forEach(function (sec) {
+        var h = document.createElement('div'); h.className = 'office-sec'; h.textContent = sec.title;
+        body.appendChild(h);
+        sec.lines.forEach(function (line) {
+          var p = document.createElement('div'); p.className = 'office-line';
+          p.textContent = String(line || '');
+          body.appendChild(p);
+        });
+      });
+    }, 30);
+    $('filePreview').classList.remove('hidden');
+    body.scrollTop = 0;
+  }
+
   function openPdfPreview(path, origin) {
     if (!bridge || !bridge.pdfInfo || !bridge.pdfPage) { toast('PDF 接口未连接'); return; }
     var info = {};
@@ -10174,6 +10221,22 @@ var slashCache = { at: 0, prompts: [], skills: [] };
     body.innerHTML = '';
     var bar = document.createElement('div');
     bar.className = 'preview-toolbar pdf-toolbar';
+    var ops = document.createElement('div');
+    ops.className = 'pdf-ops';
+    var splitBtn = document.createElement('button'); splitBtn.type = 'button'; splitBtn.className = 'chip';
+    splitBtn.textContent = '拆分';
+    splitBtn.addEventListener('click', function () {
+      var from = prompt('从第几页开始（1 起）？', '1'); if (from == null) return;
+      var to = prompt('到第几页结束？', String(pages)); if (to == null) return;
+      var outRel = String(path).replace(/\.pdf$/i, '') + '-split-' + from + '-' + to + '.pdf';
+      if (!bridge || !bridge.pdfSplit) { toast('PDF 工具未连接'); return; }
+      var r = {};
+      try { r = JSON.parse(bridge.pdfSplit(path, parseInt(from,10), parseInt(to,10), outRel) || '{}'); }
+      catch (e) { r = { ok: false, error: e.message }; }
+      toast(r.ok ? ('已拆分到 ' + r.path) : (r.error || '拆分失败'));
+    });
+    ops.appendChild(splitBtn);
+    body.appendChild(ops);
     var prev = document.createElement('button'); prev.type = 'button'; prev.className = 'chip'; prev.textContent = '‹';
     var lab = document.createElement('span'); lab.className = 'pdf-page-label';
     var next = document.createElement('button'); next.type = 'button'; next.className = 'chip'; next.textContent = '›';
@@ -10298,6 +10361,7 @@ var slashCache = { at: 0, prompts: [], skills: [] };
     // SVG 也是图片：浏览器能直接渲染，先按图显示。想看源码可以用「编辑」切过去。
     if (isImagePath(path)) { openImagePreview(path, origin); return; }
     if (/\.pdf$/.test(lower)) { openPdfPreview(path, origin); return; }
+    if (/\.(docx|xlsx|pptx)$/.test(lower)) { openOfficePreview(path, origin); return; }
     if (/\.zip$/.test(lower)) { openArchivePreview(path, origin); return; }
     if (/\.apk$/.test(lower)) { openApkPreview(path, origin); return; }
     var d;

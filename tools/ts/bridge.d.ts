@@ -8,6 +8,7 @@ export interface AndroidBridge {
   dockRefresh(): void;
   dockGlass(on: boolean): void;
   dockBlur(on: boolean): void;
+  setUiStyle(style: string): void;
   dockFloat(on: boolean): void;
   dockTheme(dark: boolean): void;
   setDefaultModel(provider: string, modelId: string): void;
@@ -42,6 +43,9 @@ export interface AndroidBridge {
   imageThumb(rel: string, maxPx: number): string;
   resolveFile(raw: string): string;
   cancelSubagent(runId: string, index: number): boolean;
+  officePreview(rel: string): string;
+  pdfMerge(pathsJson: string, outRel: string): string;
+  pdfSplit(rel: string, from: number, to: number, outRel: string): string;
   pdfInfo(rel: string): string;
   pdfPage(rel: string, index: number, maxPx: number): string;
   listArchive(rel: string): string;
@@ -122,6 +126,11 @@ export interface AndroidBridge {
   testProviderJson(json: string): string;
   fetchProviderModels(json: string): string;
   appInfo(): string;
+  piRuntimeInfo(): string;
+  piRuntimeCheck(): string;
+  piRuntimeCheckAsync(): void;
+  piRuntimeUpdateAsync(version: string): void;
+  piRuntimeRollbackAsync(): void;
   checkUpdate(): string;
   checkUpdateAsync(): void;
   downloadUpdateAsync(url: string, name: string): void;

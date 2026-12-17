@@ -256,7 +256,7 @@ and the bundled Node / Pi runtime must execute as the app UID from `files/usr`. 
 pi-app/src/main
 ├─ java/dev/pidesktop/
 │  ├─ MainActivity.java      full-screen WebView + AndroidBridge
-│  ├─ WebBridge.java         bridge contract (146 @JavascriptInterface methods), delegating to MainActivity
+│  ├─ WebBridge.java         bridge contract (150 @JavascriptInterface methods), delegating to MainActivity
 │  ├─ PiService.java         foreground service, up to 5 RPC session slots + PTY
 │  ├─ MediaServer.kt       loopback HTTP serving workspace media over Range
 │  ├─ RuntimeInstaller.kt  assets/usr.zip → files/usr (STAMP-gated)
@@ -270,7 +270,7 @@ pi-app/src/main
 │  └─ Pty.java               JNI declarations
 ├─ jni/pty.c                 forkpty + execve + TIOCSWINSZ + SIGWINCH
 └─ assets/
-   ├─ index.html app.js app.css      chat UI (~12.9k lines JS / 6.3k lines CSS)
+   ├─ index.html app.js app.css      chat UI (~13.0k lines JS / 6.3k lines CSS)
    ├─ miuix-settings.js/.css         settings page
    ├─ extras.js glass-editor.js accent-wheel.js
    ├─ pi-permission.js               tool-confirmation extension (Pi side)
@@ -353,6 +353,7 @@ node --check permission-extension.js
 node tools/verify-permission-unit.mjs     # 12 cases
 node tools/verify-subagent-unit.mjs       # 8 cases
 node tools/verify-webfetch-unit.mjs       # 8 cases (webfetch tool)
+node tools/verify-office-unit.mjs           # 7 cases (OOXML / XXE / PDF tools / runtime script)
 node tools/verify-governance-unit.mjs     # 6 cases (local governance + hard guards)
 node tools/verify-ask-unit.mjs            # 9 cases (ask_user tool)
 node tools/verify-pi-runtime.mjs          # Pi runtime self-update: page/JS/bridge/native chain
@@ -388,6 +389,7 @@ node tools/verify-lint.test.mjs
 node tools/verify-ui-style.test.mjs
 node tools/verify-governance-unit.test.mjs
 node tools/verify-webfetch-unit.test.mjs
+node tools/verify-office-unit.test.mjs
 ```
 
 ### What `tools/verify-governance.mjs` checks (7 groups)
