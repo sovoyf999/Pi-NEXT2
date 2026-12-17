@@ -11,10 +11,32 @@ import java.io.InputStreamReader
 import java.util.Calendar
 import java.util.HashSet
 
+/**
+ * 每日定时任务。可靠性语义与 assets/sched-core.js 一致：
+ *  - enabled=false 的任务不布闹钟；
+ *  - 同一 id 同一分钟只跑一次（闹钟重投 / 开机重放不双发）；
+ *  - 到点时上一轮还在跑（PiService.isScheduledBusy）则跳过本次，不叠加；
+ *  - 错过的时间点不补跑（nextTrigger 永远指向未来）。
+ */
 class ScheduleReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val prompt = intent.getStringExtra("prompt")
         if (prompt == null || prompt.trim().isEmpty()) return
+        val id = intent.getStringExtra("id") ?: ""
+        // 去重：同一 id 同一分钟只跑一次。
+        if (id.isNotEmpty()) {
+            val prefs = context.getSharedPreferences("pi_sched", Context.MODE_PRIVATE)
+            val key = runKey(id, System.currentTimeMillis())
+            if (prefs.getString("lastRun:$id", "") == key) return
+            prefs.edit().putString("lastRun:$id", key).apply()
+        }
+        // 上一轮没跑完：跳过本次并留一条通知，不排队叠加。
+        if (PiService.isScheduledBusy()) {
+            Log.i(TAG, "skip: previous scheduled run still busy")
+            notifySkipped(context)
+            try { rescheduleAll(context) } catch (t: Throwable) { Log.e(TAG, "re-arm failed", t) }
+            return
+        }
         try {
             rescheduleAll(context)
         } catch (t: Throwable) {
@@ -30,10 +52,39 @@ class ScheduleReceiver : BroadcastReceiver() {
         }
     }
 
+    private fun notifySkipped(context: Context) {
+        try {
+            val nm = context.getSystemService(Context.NOTIFICATION_SERVICE)
+                as? android.app.NotificationManager ?: return
+            if (android.os.Build.VERSION.SDK_INT >= 26) {
+                nm.createNotificationChannel(android.app.NotificationChannel(
+                    "pi_sched", "定时任务", android.app.NotificationManager.IMPORTANCE_LOW))
+            }
+            val b = if (android.os.Build.VERSION.SDK_INT >= 26)
+                android.app.Notification.Builder(context, "pi_sched")
+            else android.app.Notification.Builder(context)
+            b.setSmallIcon(android.R.drawable.stat_notify_chat)
+                .setContentTitle("定时任务已跳过")
+                .setContentText("上一轮还在执行，本次到点不叠加")
+                .setAutoCancel(true)
+            nm.notify(9100, b.build())
+        } catch (_: Throwable) {
+        }
+    }
+
     companion object {
         const val ACTION_RUN = "dev.pidesktop.RUN_SCHEDULED"
         private const val ACTION_ALARM = "dev.pidesktop.SCHEDULE_ALARM"
         private const val TAG = "PiSchedule"
+
+        /** 去重键：id@yyyy-M-d HH:mm（与 sched-core.js runKey 一致）。 */
+        private fun runKey(id: String, nowMs: Long): String {
+            val c = Calendar.getInstance().apply { timeInMillis = nowMs }
+            return id + "@" + c.get(Calendar.YEAR) + "-" + (c.get(Calendar.MONTH) + 1) + "-" +
+                c.get(Calendar.DAY_OF_MONTH) + " " +
+                String.format(java.util.Locale.US, "%02d:%02d",
+                    c.get(Calendar.HOUR_OF_DAY), c.get(Calendar.MINUTE))
+        }
 
         /** Re-read the JSON written by the UI and replace all alarms. */
         @JvmStatic
@@ -48,6 +99,7 @@ class ScheduleReceiver : BroadcastReceiver() {
                 val id = item.id ?: continue
                 val time = item.time ?: continue
                 val prompt = item.prompt ?: continue
+                if (!item.enabled) continue
                 val trigger = nextTrigger(time)
                 if (trigger <= 0) continue
                 val pi = pending(context, id, prompt) ?: continue
@@ -121,6 +173,7 @@ class ScheduleReceiver : BroadcastReceiver() {
                             "id" -> item.id = reader.nextString()
                             "time" -> item.time = reader.nextString()
                             "prompt" -> item.prompt = reader.nextString()
+                            "enabled" -> item.enabled = reader.nextBoolean()
                             else -> reader.skipValue()
                         }
                     }
@@ -141,5 +194,6 @@ class ScheduleReceiver : BroadcastReceiver() {
         var id: String? = null
         var time: String? = null
         var prompt: String? = null
+        var enabled: Boolean = true
     }
 }

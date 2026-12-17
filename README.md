@@ -218,7 +218,7 @@ Pi Desktop 反过来——运行时、文件、会话、密钥全部在设备本
 pi-app/src/main
 ├─ java/dev/pidesktop/
 │  ├─ MainActivity.java      全屏 WebView + AndroidBridge
-│  ├─ WebBridge.java         桥接契约（146 个 @JavascriptInterface 方法），逐个委托给 MainActivity
+│  ├─ WebBridge.java         桥接契约（147 个 @JavascriptInterface 方法），逐个委托给 MainActivity
 │  ├─ PiService.java         前台服务，最多 5 个独立 RPC 会话槽 + PTY
 │  ├─ MediaServer.kt       回环 HTTP，按 Range 提供工作区媒体
 │  ├─ RuntimeInstaller.kt  assets/usr.zip → files/usr（STAMP 门控）
@@ -232,7 +232,7 @@ pi-app/src/main
 │  └─ Pty.java               JNI 声明
 ├─ jni/pty.c                 forkpty + execve + TIOCSWINSZ + SIGWINCH
 └─ assets/
-   ├─ index.html app.js app.css      聊天界面（约 12.9k 行 JS / 6.3k 行 CSS）
+   ├─ index.html app.js app.css      聊天界面（约 13.0k 行 JS / 6.3k 行 CSS）
    ├─ miuix-settings.js/.css          设置页
    ├─ extras.js glass-editor.js accent-wheel.js
    ├─ pi-permission.js                工具确认扩展（Pi 侧）

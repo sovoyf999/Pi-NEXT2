@@ -1886,6 +1886,21 @@ final class WebBridge {
         return host.getSharedPreferences("pi_settings", Context.MODE_PRIVATE).getBoolean("approve_deny", false);
     }
 
+    /** 手动「立即运行」：只发一次，不碰闹钟计划；后台也可执行。 */
+    @JavascriptInterface
+    public void runScheduleNow(final String prompt) {
+        try {
+            if (prompt == null || prompt.trim().isEmpty()) return;
+            android.content.Intent svc = new android.content.Intent(host, PiService.class)
+                    .setAction(ScheduleReceiver.ACTION_RUN);
+            svc.putExtra("prompt", prompt);
+            if (android.os.Build.VERSION.SDK_INT >= 26) host.startForegroundService(svc);
+            else host.startService(svc);
+        } catch (Throwable t) {
+            Log.e("PiDesktop", "runScheduleNow failed", t);
+        }
+    }
+
     @JavascriptInterface
     public void setSchedules(final String json) {
         try {

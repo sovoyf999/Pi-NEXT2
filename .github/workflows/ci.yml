@@ -48,6 +48,7 @@ jobs:
           node --check pi-app/src/main/assets/pi-governance.js
           node --check pi-app/src/main/assets/pi-protocol.js
           node --check pi-app/src/main/assets/pi-webfetch.js
+          node --check pi-app/src/main/assets/sched-core.js
           node --check permission-extension.js
 
       - name: Unit gates (pure Node)
@@ -61,6 +62,7 @@ jobs:
           node tools/sync-issue-checklist.test.mjs
           node tools/verify-ask-unit.mjs
           node tools/verify-workflow-unit.mjs
+          node tools/verify-schedule-unit.mjs
 
       - name: Python agent-lane controller tests
         run: python3 -m unittest discover -s tests -v
