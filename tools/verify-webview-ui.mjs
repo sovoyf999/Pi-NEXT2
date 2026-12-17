@@ -93,11 +93,14 @@ function probeSource(names) {
 (function () {
   var NAMES = ${JSON.stringify(names)};
   var calls = [];
+  // dockVisible 的实参单独记下来：用量是底栏 tab 页，打开它时底栏不能被 hide。
+  var dockVisibleArgs = [];
   window.__bridgeCalls = calls;
   var fake = {};
   NAMES.forEach(function (n) {
     fake[n] = function () {
       calls.push(n);
+      if (n === 'dockVisible') dockVisibleArgs.push(arguments[0]);
       if (/^(get|list|read|load|fetch|check|appInfo|export|dump)/.test(n)) return '{}';
       if (/^(is|has|can)/.test(n)) return false;
       return null;
@@ -121,10 +124,59 @@ function probeSource(names) {
       if (!document.getElementById(id)) out.missingIds.push(id);
     });
     out.layout = measureLayout();
-    var d = document.createElement('div');
-    d.id = 'PROBE_RESULT';
-    d.textContent = JSON.stringify(out);
-    document.body.appendChild(d);
+
+    // 底栏 4 个 tab 的切换流程。用量是全屏 tab 页，不是临时弹出层：
+    // 打开它时底栏必须保持可见，否则用户困在用量页里切不了 tab，看起来就是整个 App 卡死。
+    var flow = {};
+    out.flow = flow;
+    function tabState() {
+      var on = document.querySelector('#dock .dock-item.on');
+      return {
+        dock: on ? on.getAttribute('data-dock') : '',
+        usage: !document.getElementById('usagePage').classList.contains('hidden'),
+        settings: !document.getElementById('settingsSheet').classList.contains('hidden'),
+      };
+    }
+    function finish() {
+      var d = document.createElement('div');
+      d.id = 'PROBE_RESULT';
+      d.textContent = JSON.stringify(out);
+      document.body.appendChild(d);
+    }
+    if (!window.piNativeTab || !document.getElementById('usagePage')) { finish(); return; }
+    window.piNativeTab(1);
+    // syncNativeDock 走 MutationObserver + 40ms 防抖，等一拍再看底栏有没有被 hide。
+    setTimeout(function () {
+      flow.usageOpen = tabState();
+      flow.dockVisibleAfterUsage = dockVisibleArgs.length ? dockVisibleArgs[dockVisibleArgs.length - 1] : null;
+      window.piNativeTab(3);
+      flow.usageToSettings = tabState();
+      window.piNativeTab(1);
+      setTimeout(function () {
+        var ub = document.getElementById('usageBack');
+        if (ub) ub.click();
+        setTimeout(function () {
+          flow.afterBack = tabState();
+          // 设置页点「当前模型」开模型面板再关掉：底栏不能还停在「设置」。
+          window.piNativeTab(3);
+          var mr = document.getElementById('setModelRow');
+          if (mr) mr.click();
+          var onNow = document.querySelector('#dock .dock-item.on');
+          flow.modelOpen = {
+            dock: onNow ? onNow.getAttribute('data-dock') : '',
+            model: !document.getElementById('modelSheet').classList.contains('hidden'),
+            settings: !document.getElementById('settingsSheet').classList.contains('hidden'),
+          };
+          var sc = document.getElementById('sheetClose');
+          if (sc) sc.click();
+          setTimeout(function () {
+            flow.afterModelSheet = tabState();
+            flow.afterModelSheet.model = !document.getElementById('modelSheet').classList.contains('hidden');
+            finish();
+          }, 350);
+        }, 80);
+      }, 80);
+    }, 140);
   }
 
   // 布局实测：有些 bug 只有真排版才暴露，静态正则查不到。
@@ -155,6 +207,49 @@ function probeSource(names) {
       r.statusLineLongH = Math.round(long * 100) / 100;
       r.statusLineWidth = Math.round(line.getBoundingClientRect().width);
     }
+
+    // 合并的工作记录折叠组：连续同类工具必须共用一个框，不能碎成
+    // 一条一条的小卡片。同时核对清单卡片把「待办 2/3」替代了。
+    var wrap2 = document.getElementById('chat') || document.body;
+    var probeHost = document.createElement('div');
+    probeHost.className = 'msg bot';
+    probeHost.id = '__probe_workgroup';
+    probeHost.innerHTML =
+      '<div class="body">' +
+        '<div class="tool-group">' +
+          '<div class="tg-main"><b class="tg-title">工作记录</b><small class="tg-now">运行命令 · pwd · 查看文件</small></span>' +
+          '<span class="tg-count">2 步</span>' +
+          '<span class="tg-flag hidden">有失败</span>' +
+        '</div>' +
+        '<div class="tool-group-body">' +
+          '<details class="tool"><summary><span class="tool-name">运行命令 · pwd</span><span class="tool-state">完成</span></summary><div class="tool-body"></div></details>' +
+          '<details class="tool"><summary><span class="tool-name">读取文件 · pi-todo.js</span><span class="tool-state">完成</span></summary><div class="tool-body"></div></details>' +
+        '</div>' +
+      '</div>' +
+      '<div class="tool-group todo-card open">' +
+        '<div class="tg-main"><b class="tg-title">任务清单</b><small class="tg-now">剩余 2 条</small></span>' +
+        '<span class="tg-count">2/4</span>' +
+        '</div>' +
+        '<div class="tool-group-body"><div class="todo-list">' +
+          '<div class="todo-item doing"><span>●</span><span>跑测试</span></div>' +
+          '<div class="todo-item pending"><span>○</span><span>写文档</span></div>' +
+        '</div></div>' +
+      '</div>' +
+      '<span id="extStatus" class="hidden"></div>' +
+      '</div>';
+    wrap2.appendChild(probeHost);
+    var tg = probeHost.querySelector('.tool-group');
+    r.toolGroupMerged = tg ? tg.querySelectorAll('.tool-group-body .tool').length === 2 : false;
+    r.tgHasNowText = !!tg && String(tg.querySelector('.tg-now')?.textContent || '').trim().length > 0;
+    var todo = probeHost.querySelector('.todo-card');
+    r.todoCardItems = todo ? todo.querySelectorAll('.todo-item').length === 2 : false;
+    r.noLegacyTodoLine = probeHost.textContent.indexOf('待办 2/3') < 0;
+    r.extStatusHidden = document.getElementById('extStatus') ? document.getElementById('extStatus').classList.contains('hidden') : false;
+    r.todoOpen = todo ? !!todo.classList.contains('open') : false;
+    // tg-main 必须是 row 布局，否则标题与当前动作会折成两行（用户：想压成一行）。
+    var tgMain = probeHost.querySelector('.tg-main');
+    r.tgMainRow = tgMain ? window.getComputedStyle(tgMain).flexDirection === 'row' : false;
+    wrap2.removeChild(probeHost);
     // 工作记录标题栏：临时插一个，量完就拆。
     var host = document.createElement('div');
     host.className = 'tool-group';
@@ -439,8 +534,62 @@ function main() {
         problems.push("提问卡片用了 overscroll-behavior: contain：" +
           "卡片自身内容不够滚时这次滑动会被整条吃掉，外层聊天区也收不到，手指怎么滑都没反应");
       }
+
+      // 工作记录折叠组：同一轮的同类工具必须并进一个框（不碎成十几个 1-2 步卡片）。
+      if (L.toolGroupMerged === false) {
+        problems.push("工作记录折叠组被拆碎（可能只放了一个工具）：" +
+          "连续同类工具应共用一个 tool-group，不要每个工具单独开框");
+      }
+      if (L.tgMainRow === false) {
+        problems.push(".tg-main 不是 row 布局：" +
+          "标题与当前动作会折成两行，必须保持 flex-direction: row、单行省略");
+      }
+
+      // 待办清单卡片：取代裸的「待办 2/3」状态行，是「任务清单」唯一展示位。
+      if (L.todoCardItems === false) {
+        problems.push("任务清单卡片缺少待办条目（.todo-item）");
+      }
+      if (L.noLegacyTodoLine === false) {
+        problems.push("探针 DOM 里仍出现了裸的「待办 2/3」：" +
+          "该文案应已被任务清单卡片替代，不应直接留在状态行/页面上");
+      }
+      if (L.extStatusHidden === false) {
+        problems.push("#extStatus 不应隐藏：" +
+          "待办状态已迁出状态行，extStatus 不应再占一行");
+      }
     } else {
       problems.push("探针没有读到提问卡片的样式（.msg.bot.ask-card 缺失）");
+    }
+
+    // 底栏 4 个 tab（对话 / 用量 / 收藏 / 设置）的切换流程：
+    // 用量是全屏 tab 页，不是弹出层。底栏必须留着；切走时用量页必须收起。
+    const F = probe.flow;
+    if (!F || !F.usageOpen) {
+      problems.push("底栏流程探针没跑完：window.piNativeTab 或 #usagePage 缺失");
+    } else {
+      if (F.usageOpen.dock !== "usage" || F.usageOpen.usage !== true) {
+        problems.push("点底栏「用量」后没有切到用量页（或底栏选中态不是 usage）");
+      }
+      if (F.dockVisibleAfterUsage === false) {
+        problems.push("打开用量页后底栏被 hide 掉了：用量是底栏 tab 页，底栏必须留着，" +
+          "否则用户困在用量页里切不了别的 tab（看起来像整个 App 卡死）");
+      }
+      if (!F.usageToSettings || F.usageToSettings.dock !== "settings" ||
+          !F.usageToSettings.settings || F.usageToSettings.usage) {
+        problems.push("从用量页切到设置时没把用量页收起（用量页还盖在设置上面）");
+      }
+      if (!F.afterBack || F.afterBack.dock !== "chat" || F.afterBack.usage) {
+        problems.push("用量页点返回后没回到对话：底栏应选中 chat 且用量页隐藏");
+      }
+      if (!F.modelOpen || !F.modelOpen.model || F.modelOpen.settings) {
+        problems.push("设置页点「当前模型」没有打开模型面板（或设置页没关）");
+      } else if (F.modelOpen.dock !== "chat") {
+        problems.push("从设置页打开模型面板后底栏还停在「设置」：离开设置页后底栏应回「对话」");
+      }
+      if (!F.afterModelSheet || F.afterModelSheet.dock !== "chat" ||
+          F.afterModelSheet.model || F.afterModelSheet.settings) {
+        problems.push("关掉模型面板后底栏没回到「对话」（或面板/设置页没关）");
+      }
     }
 
     if (problems.length) {

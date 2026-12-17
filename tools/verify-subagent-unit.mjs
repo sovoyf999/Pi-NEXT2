@@ -78,6 +78,7 @@ let passed = 0;
   assert.ok(a.includes("--no-extensions"));
   assert.ok(a.includes("--no-session"));
   assert.ok(!a.includes("--provider"));
+  assert.equal(a[a.indexOf("--tools") + 1], "+grep,+find,+ls", "子代理也要有内置的 grep/find/ls 工具");
   const b = buildChildArgs("p", "m");
   assert.equal(b[b.indexOf("--provider") + 1], "p");
   assert.equal(b[b.indexOf("--model") + 1], "m");

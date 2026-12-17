@@ -270,12 +270,13 @@ pi-app/src/main
 │  └─ Pty.java               JNI declarations
 ├─ jni/pty.c                 forkpty + execve + TIOCSWINSZ + SIGWINCH
 └─ assets/
-   ├─ index.html app.js app.css      chat UI (~12.7k lines JS / 6.2k lines CSS)
+   ├─ index.html app.js app.css      chat UI (~12.9k lines JS / 6.3k lines CSS)
    ├─ miuix-settings.js/.css         settings page
    ├─ extras.js glass-editor.js accent-wheel.js
    ├─ pi-permission.js               tool-confirmation extension (Pi side)
    ├─ pi-subagent.js                 sub-agent extension
    ├─ pi-memory.js                   long-term memory extension
+   ├─ pi-discipline.js               work-discipline extension (prompt + read-before-edit + loop hints)
    ├─ xterm.js marked.js purify.js   third-party libs (bundled)
    ├─ fonts/ OFL fonts
    └─ usr.zip                        local runtime (not committed; see Build)
@@ -342,8 +343,8 @@ The command used for local builds here (skips lint vital, about one minute):
 ## Verify
 
 ```sh
-# Syntax: same list CI runs (9 UI scripts + the permission extension)
-for f in app extras miuix-settings glass-editor accent-wheel pi-permission pi-subagent pi-memory pi-ask; do
+# Syntax: same list CI runs (UI scripts + Pi extensions)
+for f in app extras miuix-settings glass-editor accent-wheel ui-style pi-permission pi-subagent pi-memory pi-ask pi-todo pi-plan pi-protocol pi-discipline pi-governance; do
   node --check "pi-app/src/main/assets/$f.js"
 done
 node --check permission-extension.js
@@ -351,9 +352,13 @@ node --check permission-extension.js
 # Gates
 node tools/verify-permission-unit.mjs     # 12 cases
 node tools/verify-subagent-unit.mjs       # 8 cases
+node tools/verify-governance-unit.mjs     # 6 cases (local governance + hard guards)
 node tools/verify-ask-unit.mjs            # 9 cases (ask_user tool)
 node tools/verify-pi-runtime.mjs          # Pi runtime self-update: page/JS/bridge/native chain
 node tools/verify-keyboard-pos.mjs        # composer position under IME (real chromium, three layouts)
+node tools/governance-engine.test.mjs    # local board/lanes/stop gate
+node tools/governance-labels.test.mjs    # human/agent label protocol
+node tools/sync-issue-checklist.test.mjs # Issue checklist loop
 node tools/verify-governance.mjs          # static governance gate
 node tools/check-anti-tamper.mjs          # anti-tamper / core freeze
 node tools/verify-pr-governance.mjs       # PR lifecycle (remote parts skipped without PR context)
@@ -377,6 +382,7 @@ node tools/verify-css-vars.test.mjs
 node tools/verify-protocol.test.mjs
 node tools/verify-lint.test.mjs
 node tools/verify-ui-style.test.mjs
+node tools/verify-governance-unit.test.mjs
 ```
 
 ### What `tools/verify-governance.mjs` checks (7 groups)
@@ -452,7 +458,7 @@ line, so they are not checks that only ever print "OK".
 
 ### CI
 
-Five workflows under `.github/workflows/`, each with its own trigger:
+Six workflows under `.github/workflows/`, each with its own trigger:
 
 | Workflow | Trigger | What it covers |
 | --- | --- | --- |
@@ -461,6 +467,7 @@ Five workflows under `.github/workflows/`, each with its own trigger:
 | `pr-governance.yml` | PR events (open, edit, sync, reopen, label, ready) | Whether the PR should land (title, body, blast radius, freshness, outbound leaks) |
 | `release.yml` | when a Release is published | Verifies the tag's commit is an ancestor of `origin/main` and that the release body carries the SHA-256 and current `versionName` |
 | `scorecard.yml` | push to `main`, weekly, branch-protection changes | OpenSSF Scorecard, results on the Security tab |
+| `sync-issue-checklist.yml` | after a PR merges into `main` | Checks matching unchecked `- [ ]` Issue tasks from `Check: #<issue> <keyword>` lines in the PR body |
 
 The cloud `android-build` job has no `usr.zip` (131 MB, distributed via Releases) and no keystore
 (gitignored), so its artifact is **unsigned and runtime-free** — a compile check, not an installable

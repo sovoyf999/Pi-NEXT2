@@ -796,16 +796,8 @@ body.ui-material #settingsSheet #uiStyleRow .mi-pill.on {
   font-weight: 600 !important;
 }
 
-/* ── 底栏：按截图改成两枚胶囊 ───────────────────────────────────
-   参考图只有「主页 / 设置」两个按钮，选中项是一枚淡色胶囊。
-   用 CSS 隐藏中间两个 tab 并重新定位 blob，不改 DOM。 */
-body.ui-miuix #dock .dock-item[data-dock="projects"],
-body.ui-miuix #dock .dock-item[data-dock="bookmarks"],
-body.ui-material #dock .dock-item[data-dock="projects"],
-body.ui-material #dock .dock-item[data-dock="bookmarks"] {
-  display: none !important;
-}
-/* 两枚按钮平分 dock-inner 宽度 */
+/* ── 底栏：四枚胶囊标签（对话 / 用量 / 收藏 / 设置）─────────────
+   底栏常驻四个 tab，每个平分宽度，选中项用胶囊高亮。 */
 body.ui-miuix #dock .dock-item,
 body.ui-material #dock .dock-item {
   flex: 1 1 0 !important;

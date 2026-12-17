@@ -68,7 +68,7 @@ import org.json.JSONObject
  * four tabs. No hand-written glass material.
  */
 object NativeDock {
-    private val tabNames = listOf("对话", "项目", "收藏", "设置")
+    private val tabNames = listOf("对话", "用量", "收藏", "设置")
     private const val BAR_HEIGHT_DP = 100f
 
     @JvmStatic

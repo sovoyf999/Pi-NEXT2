@@ -573,6 +573,16 @@ public class PiService extends Service implements RuntimeInstaller.Progress {
         return extensionAsset("pi-plan.js", usr, null);
     }
 
+    /** 工作纪律：提示词约束 + 改前必读 + 重复调用/报错提示。 */
+    private File disciplineExtensionFile(File usr) {
+        return extensionAsset("pi-discipline.js", usr, null);
+    }
+
+    /** Local-first governance workflow: board, lanes, hard guards, Stop gate. */
+    private File governanceExtensionFile(File usr) {
+        return extensionAsset("pi-governance.js", usr, null);
+    }
+
     /** The user may already have the pi-subagents package installed; loading
      *  our own copy then fails with a duplicate tool name and kills Pi. */
     private boolean installedSubagentPackage() {
@@ -581,6 +591,11 @@ public class PiService extends Service implements RuntimeInstaller.Progress {
     }
 
     private void addPiFlags(java.util.List<String> cmd) {
+        // 内置的 grep / find / ls 默认不启用（pi 的默认只有 read/bash/edit/write）。
+        // 打开后模型能直接搜内容/找文件/列目录，不用在 bash 里手拼命令 —— 弱模型
+        // 最容易拼错引号/选项的地方。+name 是「在默认选择上追加」，不是替换。
+        cmd.add("--tools");
+        cmd.add("+grep,+find,+ls");
         boolean b = pref("tool_bash", true), r = pref("tool_read", true),
                 e = pref("tool_edit", true), w = pref("tool_write", true);
         if (!(b && r && e && w)) {
@@ -728,7 +743,95 @@ public class PiService extends Service implements RuntimeInstaller.Progress {
     private final boolean[] turnHasText = new boolean[MAX_SLOTS];
     private final boolean[] turnHadError = new boolean[MAX_SLOTS];
 
+    private static final String TR_TOOL_RESULT = "\"role\":\"toolResult\"";
+    private static final String TR_CONTENT = "\"content\":[";
+    private static final String TR_IMAGE_HEAD = "{\"type\":\"image\",\"data\":\"";
+
+    /**
+     * 恢复会话（get_messages 的响应）和工具结束时，Pi 会把 read 读到的图片原样带回：
+     * base64 塞在 toolResult 的 image 块里。一个带十几张截图（PNG）的会话能到 20MB，
+     * 这坨数据还要经 Base64 再编码一次、跨 evaluateJavascript 传到 WebView、在 JS 里
+     * 逐字符解码再 JSON.parse —— 手机上主线程会卡住好几秒（内存紧张时更久）。
+     * 而界面历史里的 toolResult 只显示文字，图片 data 从来没人用。所以在进 WebView 之前
+     * 把 toolResult / tool_execution_* 里 image 块的 data 清空（文字和 mimeType 保留）。
+     */
+    private static String trimToolImages(String line) {
+        if (line == null || line.length() < 131072) return line;
+        boolean live = line.startsWith("{\"type\":\"tool_execution_");
+        if (!live && line.indexOf(TR_TOOL_RESULT) < 0) return line;
+        java.util.ArrayList<int[]> cuts = null;
+        if (live) {
+            cuts = imageDataRanges(line, 0, line.length(), null);
+        } else {
+            int from = 0;
+            while (true) {
+                int role = line.indexOf(TR_TOOL_RESULT, from);
+                if (role < 0) break;
+                int c = line.indexOf(TR_CONTENT, role);
+                if (c < 0) break;
+                int nextRole = line.indexOf("\"role\":", role + TR_TOOL_RESULT.length());
+                if (nextRole >= 0 && nextRole < c) { from = nextRole; continue; }
+                int arrStart = c + TR_CONTENT.length() - 1;
+                int arrEnd = jsonBracketEnd(line, arrStart);
+                if (arrEnd < 0) break;
+                cuts = imageDataRanges(line, arrStart, arrEnd, cuts);
+                from = arrEnd + 1;
+            }
+        }
+        if (cuts == null || cuts.isEmpty()) return line;
+        StringBuilder sb = new StringBuilder(line.length());
+        int at = 0;
+        for (int i = 0; i < cuts.size(); i++) {
+            int s = cuts.get(i)[0], e = cuts.get(i)[1];
+            if (s < at) continue;
+            sb.append(line, at, s);
+            at = e;
+        }
+        sb.append(line, at, line.length());
+        return sb.toString();
+    }
+
+    private static java.util.ArrayList<int[]> imageDataRanges(String line, int from, int to, java.util.ArrayList<int[]> cuts) {
+        int p = from;
+        while (p < to) {
+            int img = line.indexOf(TR_IMAGE_HEAD, p);
+            if (img < 0 || img >= to) break;
+            int ds = img + TR_IMAGE_HEAD.length();
+            int de = line.indexOf('"', ds);
+            if (de < 0 || de > to) break;
+            if (de > ds) {
+                if (cuts == null) cuts = new java.util.ArrayList<int[]>();
+                cuts.add(new int[]{ds, de});
+            }
+            p = de + 1;
+        }
+        return cuts;
+    }
+
+    /** line[start] == '['，返回与之配对的 ']' 下标；字符串内的括号不算。 */
+    private static int jsonBracketEnd(String s, int start) {
+        int depth = 0;
+        boolean inStr = false, esc = false;
+        for (int i = start, n = s.length(); i < n; i++) {
+            char ch = s.charAt(i);
+            if (inStr) {
+                if (esc) esc = false;
+                else if (ch == '\\') esc = true;
+                else if (ch == '"') inStr = false;
+            } else if (ch == '"') {
+                inStr = true;
+            } else if (ch == '[' || ch == '{') {
+                depth++;
+            } else if (ch == ']' || ch == '}') {
+                depth--;
+                if (depth == 0) return i;
+            }
+        }
+        return -1;
+    }
+
     private void postRpcLine(int slot, String line) {
+        line = trimToolImages(line);
         String type = jsonTopType(line);
         String extId = "extension_ui_request".equals(type) ? jsonTopId(line) : null;
         if (slot >= 0 && slot < MAX_SLOTS) {
@@ -1137,6 +1240,16 @@ public class PiService extends Service implements RuntimeInstaller.Progress {
                         tuiCmd.add("--extension");
                         tuiCmd.add(memExt.getAbsolutePath());
                     }
+                    File discExt = disciplineExtensionFile(usr);
+                    if (discExt != null) {
+                        tuiCmd.add("--extension");
+                        tuiCmd.add(discExt.getAbsolutePath());
+                    }
+                    File govExt = governanceExtensionFile(usr);
+                    if (govExt != null) {
+                        tuiCmd.add("--extension");
+                        tuiCmd.add(govExt.getAbsolutePath());
+                    }
                     File askExt = askExtensionFile(usr);
                     if (askExt != null) {
                         tuiCmd.add("--extension");
@@ -1415,6 +1528,16 @@ public class PiService extends Service implements RuntimeInstaller.Progress {
                 if (memExt != null) {
                     rpcCmd.add("--extension");
                     rpcCmd.add(memExt.getAbsolutePath());
+                }
+                File discExt = disciplineExtensionFile(usr);
+                if (discExt != null) {
+                    rpcCmd.add("--extension");
+                    rpcCmd.add(discExt.getAbsolutePath());
+                }
+                File govExt = governanceExtensionFile(usr);
+                if (govExt != null) {
+                    rpcCmd.add("--extension");
+                    rpcCmd.add(govExt.getAbsolutePath());
                 }
                 File askExt = askExtensionFile(usr);
                 if (askExt != null) {

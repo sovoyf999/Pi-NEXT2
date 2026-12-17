@@ -249,4 +249,133 @@ let passed = 0;
   }
 }
 
+// ---------------- discipline ----------------
+{
+  const src = fs.readFileSync(path.join(ASSETS, "pi-discipline.js"), "utf8");
+  const tmp = path.join(os.tmpdir(), "pi-discipline-" + process.pid + ".mjs");
+  fs.writeFileSync(tmp, src, "utf8");
+  const disc = await import(pathToFileURL(tmp).href + "?v=" + Date.now());
+  fs.unlinkSync(tmp);
+
+  // 15. 调用签名：键序无关、参数不同即不同（循环检测靠它）
+  {
+    const a = disc.callSig("edit", { path: "x", edits: [1] });
+    const b = disc.callSig("edit", { edits: [1], path: "x" });
+    assert.equal(a, b, "键序不同应算同一调用");
+    assert.notEqual(a, disc.callSig("edit", { path: "y", edits: [1] }));
+    assert.notEqual(a, disc.callSig("write", { path: "x", edits: [1] }));
+    passed++;
+  }
+
+  // 16. 每轮注入的状态块
+  {
+    assert.equal(disc.stateText([], []), "", "没有待办也没有改动时不该塞废话");
+    const t = disc.stateText(
+      [
+        { content: "改 A", status: "completed" },
+        { content: "跑测试", status: "in_progress" },
+      ],
+      ["a.js"]
+    );
+    assert.ok(t.includes("待办 1/2"));
+    assert.ok(t.includes("[x] 改 A"));
+    assert.ok(t.includes("[>] 跑测试"));
+    assert.ok(t.includes("本会话已修改文件：a.js"));
+    passed++;
+  }
+
+  // 17. 没 read 过的文件禁止 edit；read 之后放行；write 新建的视为已读
+  {
+    delete process.env.PI_SUBAGENT_CHILD;
+    const handlers = {};
+    disc.default({
+      on(name, fn) { (handlers[name] = handlers[name] || []).push(fn); },
+      registerTool() {},
+    });
+    assert.ok(handlers.tool_call && handlers.tool_call.length, "必须挂 tool_call");
+    const tc = handlers.tool_call[0];
+    const ctx = { cwd: "/work" };
+
+    const blocked = await tc({ toolName: "edit", input: { path: "a.js", edits: [] } }, ctx);
+    assert.ok(blocked && blocked.block === true, "没读过就 edit 必须拦截");
+    assert.ok(/read/.test(blocked.reason || ""), "拦截理由要告诉模型先 read");
+
+    await tc({ toolName: "read", input: { path: "a.js" } }, ctx);
+    const ok = await tc({ toolName: "edit", input: { path: "a.js", edits: [] } }, ctx);
+    assert.equal(ok, undefined, "read 过就放行");
+
+    // 绝对路径和相对路径指向同一文件也要认
+    await tc({ toolName: "read", input: { path: "/work/b.js" } }, ctx);
+    const okAbs = await tc({ toolName: "edit", input: { path: "b.js", edits: [] } }, ctx);
+    assert.equal(okAbs, undefined, "绝对路径读过，相对路径也该放行");
+
+    // write 新建的文件可以继续 edit
+    await tc({ toolName: "write", input: { path: "new.js" } }, ctx);
+    const okWrite = await tc({ toolName: "edit", input: { path: "new.js", edits: [] } }, ctx);
+    assert.equal(okWrite, undefined, "write 新建的文件视为已读");
+    passed++;
+  }
+
+  // 18. 同一个调用连续 3 次 → 追加「不要重复」提示；报错 → 追加「先读报错」提示
+  {
+    delete process.env.PI_SUBAGENT_CHILD;
+    const handlers = {};
+    const src2 = fs.readFileSync(path.join(ASSETS, "pi-discipline.js"), "utf8");
+    const tmp2 = path.join(os.tmpdir(), "pi-discipline2-" + process.pid + ".mjs");
+    fs.writeFileSync(tmp2, src2, "utf8");
+    const disc2 = await import(pathToFileURL(tmp2).href + "?v=" + Date.now());
+    fs.unlinkSync(tmp2);
+    disc2.default({
+      on(name, fn) { (handlers[name] = handlers[name] || []).push(fn); },
+      registerTool() {},
+    });
+    const tc = handlers.tool_call[0];
+    const rt = handlers.tool_result[0];
+    const ctx = { cwd: "/work" };
+    const same = { command: "ls" };
+    await tc({ toolName: "bash", input: same }, ctx);
+    await tc({ toolName: "bash", input: same }, ctx);
+    await tc({ toolName: "bash", input: same }, ctx);
+    const r = await rt({ toolName: "bash", input: same, content: [{ type: "text", text: "out" }], isError: false });
+    assert.ok(r && Array.isArray(r.content) && r.content.length === 2, "第 3 次相同调用要追加提示");
+    assert.ok(/不要重复/.test(r.content[1].text), "提示要说不要重复");
+
+    // 不同参数就不会触发重复提示
+    const other = { command: "pwd" };
+    await tc({ toolName: "bash", input: other }, ctx);
+    const r2 = await rt({ toolName: "bash", input: other, content: [{ type: "text", text: "x" }], isError: false });
+    assert.equal(r2, undefined, "不同调用不该加提示");
+
+    // 报错要给提示
+    await tc({ toolName: "bash", input: { command: "bad" } }, ctx);
+    const r3 = await rt({ toolName: "bash", input: { command: "bad" }, content: [{ type: "text", text: "err" }], isError: true });
+    assert.ok(r3 && r3.content.length === 2 && /工具返回了错误/.test(r3.content[1].text), "报错要追加提示");
+    passed++;
+  }
+
+  // 19. before_agent_start 追加【工作纪律】+ 当前状态（待办从磁盘读）
+  {
+    delete process.env.PI_SUBAGENT_CHILD;
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "disc-state-"));
+    process.env.PI_AGENT_DIR = dir;
+    fs.writeFileSync(path.join(dir, "todos.json"), JSON.stringify([
+      { content: "改 A", activeForm: "改 A", status: "completed" },
+      { content: "跑测试", activeForm: "跑测试", status: "pending" },
+    ]), "utf8");
+    const handlers = {};
+    disc.default({
+      on(name, fn) { (handlers[name] = handlers[name] || []).push(fn); },
+      registerTool() {},
+    });
+    const r = await handlers.before_agent_start[0]({ systemPrompt: "BASE" });
+    assert.ok(r.systemPrompt.startsWith("BASE"), "要在原系统提示词后面追加");
+    assert.ok(r.systemPrompt.includes("【工作纪律】"), "必须带工作纪律");
+    assert.ok(r.systemPrompt.includes("待办 1/2"), "必须带当前待办状态");
+    assert.ok(r.systemPrompt.includes("[ ] 跑测试"));
+    fs.rmSync(dir, { recursive: true, force: true });
+    delete process.env.PI_AGENT_DIR;
+    passed++;
+  }
+}
+
 console.log(`pi-workflow unit gate OK: ${passed}/${passed} cases passed`);

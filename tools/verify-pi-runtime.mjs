@@ -335,8 +335,8 @@ need(/function startTurnTicker\(/.test(app), `${APP}: 缺少 startTurnTicker()`)
 need(/rs\.turnStartedAt/.test(app),
   `${APP}: piOnResume 没有按 turnStartedAt 重算秒数（后台回来会停在旧数字）`);
 
-// 21. 待办清单与计划模式：照 Claude Code 搬过来的两套工作流。
-for (const f of ["pi-todo.js", "pi-plan.js"]) {
+// 21. 待办清单、计划模式与工作纪律：照 Claude Code 搬过来的工作流。
+for (const f of ["pi-todo.js", "pi-plan.js", "pi-discipline.js", "pi-governance.js"]) {
   need(read(`pi-app/src/main/assets/${f}`) !== "", `缺少 pi-app/src/main/assets/${f}`);
 }
 {
@@ -344,20 +344,41 @@ for (const f of ["pi-todo.js", "pi-plan.js"]) {
   // 所以这组只在仓库里有完整实现时才检查 —— 否则自测会因为桩文件假红。
   const svc = read("pi-app/src/main/java/dev/pidesktop/PiService.java");
   if (/class PiService\s+extends\s+Service/.test(svc)) {
-    for (const f of ["pi-todo.js", "pi-plan.js"]) {
+    for (const f of ["pi-todo.js", "pi-plan.js", "pi-discipline.js", "pi-governance.js"]) {
       // 用字符串包含而不是拼正则：文件名是常量，拼正则既要转义又容易被
       // CodeQL 判成 incomplete-sanitization，纯属给自己找麻烦。
       need(svc.includes(`extensionAsset("${f}"`), `PiService.java: ${f} 没有挂载点`);
     }
     for (const cmd of ["tuiCmd", "rpcCmd"]) {
       const has = svc.split(cmd + ".add(\"--extension\")").length - 1;
-      // permission + memory + ask + todo + plan = 5 处挂载
-      need(has >= 5, `PiService.java: ${cmd} 只挂了 ${has} 个扩展，应为 5 个`);
+      // permission + memory + ask + todo + plan + discipline + governance = 7 处挂载
+      need(has >= 7, `PiService.java: ${cmd} 只挂了 ${has} 个扩展，应为 7 个`);
     }
+    // 内置 grep/find/ls 必须通过 --tools +name 追加，模型才不用在 bash 里拼命令。
+    need(svc.includes("+grep,+find,+ls"),
+      "PiService.java: 没有用 --tools +grep,+find,+ls 启用内置的 grep/find/ls 工具");
   }
 }
 
-// 22. 轮盘的 HEX/透明度必须插进弹层，不能被设置页里那个 .ms-picker 抢走。
+// 22. 发图不能只剩一句「图片被省略」。
+//     旧接口写 models.json 时没写 input:["image"]，Pi 会把整张图降级成占位文字；
+//     兼容迁移必须补上 input，发送侧还得给模型留一条能读懂的文字说明。
+need(/m\.put\("input", input\)/.test(read("pi-app/src/main/java/dev/pidesktop/MainActivity.java")),
+  "MainActivity.java: 旧接口模型没有补 input:[text,image]，Pi 会把图片降级成占位文字");
+need(/如果看不到图片也不要说图片被省略/.test(app),
+  `${APP}: 图片消息没有附带文字说明，模型只会看到「image omitted」占位`);
+need(/out\.images\.push\(\{ type: 'image', data: imgData/.test(app),
+  `${APP}: 图片没有作为 inline image 送进 prompt`);
+
+// 23. 抽屉里「正在跑」和「当前选中」必须能分开看。
+need(/className = 'dw-item-check'/.test(app), `${APP}: 当前会话缺少运行中也能看到的选中标记`);
+need(/\.dw-item-check\s*\{/.test(css), `${CSS}: .dw-item-check 没有样式`);
+need(/row\.classList\.toggle\('on', isOn\)/.test(app),
+  `${APP}: 切槽后抽屉的选中态没有跟着更新（勾会留在旧会话上）`);
+need(/syncDrawerRunningMarks\(\); \}\s*catch \(e\) \{\}\s*\n\s*\/\/ A slot that has never been opened/.test(app),
+  `${APP}: switchSlot() 没有更新抽屉选中态`);
+
+// 24. 轮盘的 HEX/透明度必须插进弹层，不能被设置页里那个 .ms-picker 抢走。
 {
   const wheel = read("pi-app/src/main/assets/accent-wheel.js");
   need(wheel !== "", "缺少 pi-app/src/main/assets/accent-wheel.js");

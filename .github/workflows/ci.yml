@@ -44,6 +44,8 @@ jobs:
           node --check pi-app/src/main/assets/ui-style.js
           node --check pi-app/src/main/assets/pi-todo.js
           node --check pi-app/src/main/assets/pi-plan.js
+          node --check pi-app/src/main/assets/pi-discipline.js
+          node --check pi-app/src/main/assets/pi-governance.js
           node --check pi-app/src/main/assets/pi-protocol.js
           node --check permission-extension.js
 
@@ -51,6 +53,10 @@ jobs:
         run: |
           node tools/verify-permission-unit.mjs
           node tools/verify-subagent-unit.mjs
+          node tools/verify-governance-unit.mjs
+          node tools/governance-engine.test.mjs
+          node tools/governance-labels.test.mjs
+          node tools/sync-issue-checklist.test.mjs
           node tools/verify-ask-unit.mjs
           node tools/verify-workflow-unit.mjs
 
@@ -118,6 +124,7 @@ jobs:
           node tools/verify-protocol.test.mjs
           node tools/verify-lint.test.mjs
           node tools/verify-ui-style.test.mjs
+          node tools/verify-governance-unit.test.mjs
 
       - name: JNI C syntax check
         run: |

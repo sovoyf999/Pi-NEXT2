@@ -493,6 +493,7 @@
     resetScrollAnchor();
     scrollBottom(true);
     renderSlotChips();
+    try { syncDrawerRunningMarks(); } catch (e) {}
     // A slot that has never been opened has no Pi process yet. Start it on
     // switch, otherwise its composer cannot send and the tab looks dead.
     if (!slots[i].rpcRunning) ensureSlotStarted(i);
@@ -2061,7 +2062,15 @@
   function toolSummaryArg(name, args) {
     if (!args) return '';
     var raw = '';
-    if (Array.isArray(args.tasks) && args.tasks.length) raw = '共 ' + args.tasks.length + ' 个子任务';
+    if (Array.isArray(args.todos) && args.todos.length) {
+      // todo_write：摘要写清「还有几条没做完」，比裸的「待办 2/3」有用。
+      var left = args.todos.filter(function (t) { return t && t.status !== 'completed'; });
+      var doing = args.todos.find(function (t) { return t && t.status === 'in_progress'; });
+      raw = left.length
+        ? left.length + ' 条待办' + (doing && doing.activeForm ? ' · ' + doing.activeForm : '')
+        : '全部完成';
+    }
+    else if (Array.isArray(args.tasks) && args.tasks.length) raw = '共 ' + args.tasks.length + ' 个子任务';
     // ask_user：优先显示问句本身，比「调用工具」有用得多。
     else if (typeof args.question === 'string' && args.question.trim()) raw = args.question;
     else if (Array.isArray(args.questions) && args.questions.length) raw = args.questions[0].question || '';
@@ -2076,6 +2085,20 @@
     return cleanToolSummary(raw, 88);
   }
 
+  // 折叠组在「模型又调了一次工具」时必须续用同一个框，
+  // 否则一轮 20 步的任务会碎成十几个「1 步 / 2 步」的小卡片，
+  // 真正想看的一整段过程反而被淹没（参考 Claude Code 的「24 个步骤」单框）。
+  //
+  // 什么时候才另起一框？只有模型说了话（正文）之后：
+  // 那时读者已经进入「新的回答」，工具框应该排在它后面。
+  function closeToolGroups(host) {
+    if (!host) return;
+    ['_piToolGroup', '_piSubagentGroup', '_piBgGroup'].forEach(function (k) {
+      var g = host[k];
+      if (g) g._piClosed = true;
+    });
+  }
+
   // One assistant message can run dozens of tools. Keep three visually
   // separate streams the way the user reads them: ordinary work, sub-agents,
   // and background jobs. Each collapses on its own.
@@ -2084,9 +2107,13 @@
     kind = kind === 'subagent' || kind === 'background' ? kind : 'work';
     var key = kind === 'subagent' ? '_piSubagentGroup' : kind === 'background' ? '_piBgGroup' : '_piToolGroup';
     var g = host[key];
-    // 只有这一组还排在正文最后（后面没追加过回答文本）时才继续往里塞；
-    // 回答完又调工具时新建一个工具框，按时间顺序往下排。
-    if (g && g.parentNode === host && !g.nextElementSibling) return g;
+    // 同一轮里连续的同类工具共用一个框；只有被正文隔开过才另起一个。
+    if (g && g.parentNode === host && !g._piClosed) {
+      // 把它挪到宿主末尾：新工具继续往里加时，框仍然排在最后，
+      // 不会被先前的思考卡压在中间。
+      try { host.appendChild(g); } catch (e) {}
+      return g;
+    }
     var label = kind === 'subagent' ? '子代理' : kind === 'background' ? '后台任务' : '工作记录';
     g = document.createElement('div');
     g.className = 'tool-group' + (kind === 'subagent' ? ' subagent-group' : kind === 'background' ? ' bg-group' : '');
@@ -2095,6 +2122,7 @@
       '<button type="button" class="tg-head" aria-expanded="false">' +
         '<span class="tg-ico" aria-hidden="true"></span>' +
         '<span class="tg-main"><b class="tg-title">' + label + '</b><small class="tg-now">准备中…</small></span>' +
+        '<span class="tg-flag hidden">有失败</span>' +
         '<span class="tg-count">0 ' + (kind === 'subagent' ? '批' : '步') + '</span>' +
         '<span class="tg-chev" aria-hidden="true">›</span>' +
       '</button>' +
@@ -2135,6 +2163,31 @@
     });
     g.classList.toggle('running', running);
     g.classList.toggle('err', error);
+    // 折叠时也要看得见「有失败」，不用展开逐条找（参考 cccodroid 的红字标记）。
+    var flag = g.querySelector('.tg-flag');
+    if (flag) flag.classList.toggle('hidden', !error);
+    // 折叠摘要按「类别」合并，而不是只写最后一个工具名：
+    // 同类的一起（查看文件 ×4、运行命令 ×3），读起来才知道干了什么。
+    var summary = g.querySelector('.tg-now');
+    if (summary && !isSub) {
+      var cats = [], last = null;
+      Array.prototype.forEach.call(tools, function (t) {
+        var rawName = (t.querySelector('.tool-name') || {}).title || '';
+        var label = toolLabel(rawName);
+        if (label === '运行命令') {
+          var arg = t.querySelector('.tool-arg');
+          var cmd = arg ? arg.textContent || '' : '';
+          var intent = commandIntent(cmd);
+          label = intent === '查看文件' || intent === '搜索内容' ? intent : '运行命令';
+        }
+        if (last && last.label === label) last.n++;
+        else { last = { label: label, n: 1 }; cats.push(last); }
+      });
+      if (cats.length) {
+        summary.textContent = cats.slice(-3)
+          .map(function (c) { return c.label + (c.n > 1 ? ' ×' + c.n : ''); }).join(' · ');
+      }
+    }
     if (isSub) {
       var sl = slots[renderSlot];
       var act = sl && (sl.subagentTasks || []).filter(taskActive);
@@ -2148,13 +2201,6 @@
         }
       }
       return;
-    }
-    if (card && card.nameEl && card.argEl) {
-      var nowEl = g.querySelector('.tg-now');
-      if (nowEl) {
-        var arg = card.argEl.textContent || '';
-        nowEl.textContent = (card.nameEl.textContent || 'tool') + (arg ? ' · ' + arg : '');
-      }
     }
     // Never force the group open when a new tool starts or fails: the user
     // folds it deliberately and it must stay folded until they tap it.
@@ -2174,6 +2220,11 @@
     el.querySelector('.tool-arg').textContent = toolSummaryArg(name, args);
     el.querySelector('.tool-args').textContent = pretty(args || {});
     var host = parent || (S.current && S.current.body) || chat;
+    // todo_write 不渲染成普通工具卡：它的产物是清单卡片本身，
+    // 直接画成「任务清单」并把详情收进去，否则同类信息在屏幕上出现两遍。
+    if (String(name || '').toLowerCase() === 'todo_write' && host !== chat) {
+      try { if (renderTodoCard(args, null, host)) return null; } catch (e) {}
+    }
     // Without an assistant bubble there is no natural turn to fold into; a
     // group hung directly on the scroll container would swallow later turns.
     var group = host === chat ? null : toolGroupFor(host, groupKindFor(name, args));
@@ -2228,6 +2279,9 @@
     if (Array.isArray(result)) return result.map(toolResultText).join('\n');
     if (result.content) return toolResultText(result.content);
     if (result.type === 'text') return result.text || '';
+    // 工具返回的图片（read 读截图）：历史里不显示图片本身，只留个占位；
+    // 千万别 fall through 到 pretty() —— 那会把整段 base64 当文字塞进卡片。
+    if (result.type === 'image') return '[图片]';
     if (result.text) return result.text;
     return pretty(result);
   }
@@ -2240,6 +2294,11 @@
         var p2 = toolArtifactPath(name, args);
         if (p2) recordArtifact(p2);
       } catch (e) {}
+    }
+    // todo_write：清单卡片独立于工具卡，随每次调用实时更新。
+    if (String(name || '').toLowerCase() === 'todo_write') {
+      try { renderTodoCard(args, result); } catch (e) {}
+      return null; // 没有普通工具卡，后续的参数/输出回填都不适用
     }
     try {
       var tsl = slots[renderSlot];
@@ -2396,6 +2455,81 @@
     }, 120);
   }
 
+  // ---- 待办清单卡片 ----------------------------------------------------
+  //
+  // 原来左上角只有一句「待办 2/3」：没有内容、点不动、还占一整行。
+  // 现在 todo_write 一更新就把清单画成一张卡片（默认折叠、可点开看明细），
+  // 状态行那句裸数字直接省掉；卡片才是待办的唯一展示位。
+  function todoCardFor(host) {
+    if (!host) return null;
+    var g = host._piTodoCard;
+    if (g && g.parentNode === host) return g;
+    g = document.createElement('div');
+    g.className = 'tool-group todo-card open';
+    g.dataset.kind = 'todo';
+    g.innerHTML =
+      '<button type="button" class="tg-head" aria-expanded="true">' +
+        '<span class="tg-ico" aria-hidden="true"></span>' +
+        '<span class="tg-main"><b class="tg-title">任务清单</b>' +
+        '<small class="tg-now"></small></span>' +
+        '<span class="tg-count"></span>' +
+        '<span class="tg-chev" aria-hidden="true">›</span>' +
+      '</button>' +
+      '<div class="tool-group-body"><div class="todo-list"></div></div>';
+    var bodyEl = g.querySelector('.tool-group-body');
+    if (bodyEl) installScrollFollow(bodyEl);
+    g.querySelector('.tg-head').addEventListener('click', function () {
+      var open = g.classList.toggle('open');
+      g.querySelector('.tg-head').setAttribute('aria-expanded', open ? 'true' : 'false');
+      if (!open) { try { resetScrollAnchor(); scrollBottom(true); } catch (e) {} }
+    });
+    host._piTodoCard = g;
+    return g;
+  }
+
+  /** 把 todo_write 的参数画成清单卡片。返回 true 表示已渲染。 */
+  function renderTodoCard(args, result, hostHint) {
+    var list = (args && Array.isArray(args.todos) && args.todos)
+      || (result && result.details && Array.isArray(result.details.todos) ? result.details.todos : []);
+    if (!list.length) return false;
+    var host = hostHint || (S.current && S.current.body) || null;
+    if (!host) return false;
+    var g = todoCardFor(host);
+    if (!g) return false;
+    var bodyEl = g.querySelector('.todo-list');
+    bodyEl.innerHTML = '';
+    /** @type {number} */
+    var done = 0;
+    /** @type {any} */
+    var doing = null;
+    list.forEach(function (t) {
+      if (!t || typeof t !== 'object') return;
+      var row = document.createElement('div');
+      row.className = 'todo-item';
+      var mark = document.createElement('span');
+      var text = document.createElement('span');
+      if (t.status === 'completed') { mark.textContent = '✓'; row.classList.add('done'); done++; }
+      else if (t.status === 'in_progress') { mark.textContent = '●'; row.classList.add('doing'); doing = t; }
+      else { mark.textContent = '○'; }
+      text.textContent = String(t.content || t.activeForm || '').slice(0, 120);
+      row.appendChild(mark); row.appendChild(text);
+      bodyEl.appendChild(row);
+    });
+    var total = bodyEl.children.length;
+    if (!total) return false;
+    var countEl = g.querySelector('.tg-count');
+    if (countEl) countEl.textContent = done + '/' + total;
+    var nowEl = g.querySelector('.tg-now');
+    if (nowEl) {
+      nowEl.textContent = doing ? String(doing.activeForm || doing.content || '').slice(0, 40)
+        : (done === total ? '全部完成' : '剩余 ' + (total - done) + ' 条');
+    }
+    g.classList.toggle('running', !!doing);
+    // 新清单出现/更新时才挪到末尾；不要每次刷新都抢滚动。
+    if (g.parentNode !== host || g.nextElementSibling) host.appendChild(g);
+    return true;
+  }
+
   function isJsonBlob(text) {
     var s = String(text || '').trim();
     if (s.length < 120 || !/^[\[{]/.test(s)) return false;
@@ -2419,15 +2553,13 @@
 
   function renderContentBlocks(blocks, parent, toolResults, thinkCtx) {
     var textEls = {};
-    // 每条 assistant 消息（每轮回答）的工具调用单独成组
-    if (parent) {
-      parent._piToolGroup = null;
-      parent._piSubagentGroup = null;
-      parent._piBgGroup = null;
-    }
+    // 历史回放和实时流式一样：同一轮里连续的工具调用共用一个折叠框，
+    // 不按 assistant 消息切片；只有正文（text 块）才会 closeToolGroups() 另起一框。
+    // 否则一次 69 步的任务恢复出来就是 69 张「1 步」小卡片。
     (blocks || []).forEach(function (block, idx) {
       if (!block) return;
       if (block.type === 'text') {
+        closeToolGroups(parent);
         var t = document.createElement('div');
         t.className = 'text';
         paintTextElement(t, block.text || '');
@@ -2447,6 +2579,10 @@
           parent.appendChild(det);
         }
       } else if (block.type === 'toolCall') {
+        // 历史回放：todo_write 只画清单卡片，不生成一条「1 步」工具记录。
+        if (String(block.name || '').toLowerCase() === 'todo_write') {
+          try { if (renderTodoCard(block.arguments, null, parent)) return; } catch (e) {}
+        }
         var res = toolResults && toolResults[block.id];
         var card = ensureToolCard(block.id, block.name, block.arguments, parent);
         if (res) {
@@ -2740,12 +2876,8 @@
       v.textEls = {};
       v.thinkEls = {};
       v.toolEls = {};
-      // 新一轮回答的工具调用另起一组工具框，不并进上一轮的框里
-      if (v.body) {
-        v.body._piToolGroup = null;
-        v.body._piSubagentGroup = null;
-        v.body._piBgGroup = null;
-      }
+      // 新一轮模型回答沿用同一个「工作记录」折叠框，不另起小卡片：
+      // 只有模型说了话（正文）才会 closeToolGroups()，把这一组收进历史。
       // A new model iteration starts a new round in the same thinking card.
       v.thinkRoundActive = false;
       v.el.classList.add('streaming');
@@ -2832,6 +2964,7 @@
     var idx = up.contentIndex;
     if (up.type === 'text_start') {
       endThinkSpinner(view);
+      closeToolGroups(view.body);
       view.blocks[idx] = { type: 'text', text: '' };
       var el = document.createElement('div');
       el.className = 'text';
@@ -2985,9 +3118,15 @@
         view.blocks[idx].text = block.thinking || '';
         return;
       } else if (block.type === 'toolCall') {
+        // todo_write 只有清单卡片，没有工具卡，card 可能为 null。
+        if (String(block.name || '').toLowerCase() === 'todo_write') {
+          try { if (renderTodoCard(block.arguments, null, view.body)) return; } catch (e) {}
+        }
         var card = ensureToolCard(block.id, block.name, block.arguments, view.body);
-        card.argsEl.textContent = pretty(block.arguments || {});
-        card.argEl.textContent = toolSummaryArg(block.name, block.arguments);
+        if (card) {
+          card.argsEl.textContent = pretty(block.arguments || {});
+          card.argEl.textContent = toolSummaryArg(block.name, block.arguments);
+        }
       }
     });
     endThinkSpinner(view);
@@ -3588,7 +3727,12 @@
         handleMessageUpdate(ev);
         break;
       case 'message_end':
-        if (ev.message && ev.message.role === 'assistant') finishAssistant(ev.message);
+        if (ev.message && ev.message.role === 'assistant') {
+          finishAssistant(ev.message);
+          // 每条回复落地就刷一次统计：token 用量随消息落账，等整轮结束（agent_settled）
+          // 才刷的话，多步任务跑几分钟右上角「今日 / 本次」都纹丝不动。
+          try { sendCmdTo(slot, 'get_session_stats', {}, null); } catch (e) {}
+        }
         break;
       case 'tool_execution_start':
         if (slot === activeSlot) notifyWork('正在运行 ' + (ev.toolName || '工具'));
@@ -3992,6 +4136,10 @@
     closeDrawer();
     closeSheet();
     closeFiles();
+    closeUsage(true);
+    closeProjectSheet(true);
+    closeBookmarks(true);
+    closeSettings(true);
     S.mode = 'terminal';
     termPage.classList.remove('hidden');
     initTerm();
@@ -4626,6 +4774,7 @@
       }
       var b = document.createElement('button');
       b.className = 'dw-item' + (it.path === S.sessionFile ? ' on' : '') + (running ? ' running' : '');
+      if (it.path === S.sessionFile) b.setAttribute('aria-current', 'true');
       b.type = 'button';
       b.setAttribute('data-path', it.path);
       b.setAttribute('data-slot', String(it.slot || 0));
@@ -4639,6 +4788,15 @@
       var kb = Math.max(1, Math.round((it.size || 0) / 1024));
       meta.textContent = drawerWhen(it.time) + ' · ' + kb + ' KB';
       txt.appendChild(nm); txt.appendChild(meta);
+      if (it.path === S.sessionFile) {
+        // The blue "running" background looks identical whether the row is
+        // selected or not. A check mark stays visible in both states.
+        var check = document.createElement('span');
+        check.className = 'dw-item-check';
+        check.textContent = '✓';
+        check.setAttribute('aria-label', '当前会话');
+        b.appendChild(check);
+      }
       var chev = document.createElement('span');
       chev.className = 'dw-item-chev';
       chev.textContent = '⋯';
@@ -4809,6 +4967,25 @@
     if (!box) return;
     var rows = box.querySelectorAll('.dw-item');
     if (!rows.length) return;
+    Array.prototype.forEach.call(rows, function (row) {
+      var p = row.getAttribute('data-path') || '';
+      var isOn = !!p && p === S.sessionFile;
+      row.classList.toggle('on', isOn);
+      if (isOn) row.setAttribute('aria-current', 'true');
+      else row.removeAttribute('aria-current');
+      var check = row.querySelector('.dw-item-check');
+      if (isOn && !check) {
+        // A slot switch may change the selected session without rebuilding
+        // the list. Add/remove the visible check in place so it still works.
+        check = document.createElement('span');
+        check.className = 'dw-item-check';
+        check.textContent = '✓';
+        check.setAttribute('aria-label', '当前会话');
+        row.insertBefore(check, row.querySelector('.dw-item-chev'));
+      } else if (!isOn && check) {
+        check.remove();
+      }
+    });
     var runningPaths = Object.create(null), fallbackSlot = Object.create(null);
     for (var si = 0; si < SLOT_MAX; si++) {
       var ssl = slots[si];
@@ -4911,7 +5088,7 @@
         setTimeout(function () { chatEl.classList.remove('enter'); }, 300);
       }
     }
-    var order = { chat: 0, projects: 1, bookmarks: 2, settings: 3 };
+    var order = { chat: 0, usage: 1, bookmarks: 2, settings: 3 };
     if (prevName && prevName !== name && order[prevName] != null && order[name] != null) {
       document.body.style.setProperty('--tab-from', (order[name] > order[prevName] ? 1 : -1) * 22 + 'px');
     }
@@ -4956,16 +5133,18 @@
     return item.offsetLeft + (item.offsetWidth - blob.offsetWidth) / 2;
   }
   function activateDockTab(k) {
-    if (k === 'projects') openProjects();
-    else if (k === 'bookmarks') openBookmarks();
-    else if (k === 'settings') openSettings();
-    else {
-      closeProjectSheet(true);
-      closeBookmarks(true);
-      closeSettings(true);
-      closeDrawer();
-      setDock('chat', true);
-    }
+    // 关闭所有浮层（包括 miuixSettingsRoot Vue 设置页与 old 设置页），
+    // 把原生底栏选中态与页面同步，回到对应的 Tab 页面。
+    if (k === 'usage') { openUsageFullScreen(); return; }
+    if (k === 'bookmarks') { openBookmarks(); return; }
+    if (k === 'settings') { openSettings(); return; }
+    // chat / 其它：关闭一切浮层，回到对话
+    closeProjectSheet(true);
+    closeBookmarks(true);
+    closeSettings(true);
+    closeUsage(true);
+    closeDrawer();
+    setDock('chat', true);
   }
   function installDockDrag() {
     var inner = document.querySelector('#dock .dock-inner');
@@ -5507,7 +5686,7 @@
     searchSheet: 'searchScrim', librarySheet: 'libraryScrim', extSheet: 'extScrim',
     diagSheet: 'diagScrim', thinkSheet: 'thinkScrim', lineageSheet: 'lineageScrim',
     forkSheet: 'forkScrim', schedSheet: 'schedScrim', bookmarkSheet: 'bookmarkScrim',
-    usageSheet: 'usageScrim', projectSheet: 'projectScrim', sessionSheet: 'sheetScrim',
+    projectSheet: 'projectScrim', sessionSheet: 'sheetScrim',
     modelSheet: 'sheetScrim', drawer: 'scrim', mcpSheet: 'mcpScrim',
     mcpEditSheet: 'mcpEditScrim', mcpLogSheet: 'mcpLogScrim',
     skillSheet: 'skillScrim', skillEditSheet: 'skillEditScrim',
@@ -5515,7 +5694,7 @@
   };
   var BACK_LAYERS = ['dlgBox', 'extuiSheet', 'configSheet', 'loginSheet', 'miuixSettingsRoot',
     'settingsSheet', 'plusSheet', 'searchSheet', 'librarySheet', 'extSheet', 'diagSheet',
-    'thinkSheet', 'lineageSheet', 'forkSheet', 'schedSheet', 'bookmarkSheet', 'usageSheet',
+    'thinkSheet', 'lineageSheet', 'forkSheet', 'schedSheet', 'bookmarkSheet',
     'skillEditSheet', 'skillSheet', 'mcpLogSheet', 'mcpEditSheet', 'mcpSheet',
     'updateSheet', 'storageSheet', 'helpSheet',
     'projectSheet', 'sessionSheet', 'modelSheet', 'filesPage', 'drawer', 'welcome'];
@@ -6967,8 +7146,12 @@
     });
   }
 
-  function closeUsage() {
-    hideSheetLayer($('usageSheet'), $('usageScrim'));
+  // 用量是底栏 tab 页：关掉它时底栏选中态也要回到对话，
+  // 否则页面是对话、底栏还亮着「用量」。keepDock=true 只隐藏页面不切 tab。
+  function closeUsage(keepDock) {
+    var page = $('usagePage');
+    if (page) page.classList.add('hidden');
+    if (!keepDock) setDock('chat', true);
   }
   function renderUsage(d) {
     var box = $('usageBody');
@@ -7245,11 +7428,26 @@
   }
   function openUsage() {
     closeDrawer();
-    renderUsage({});
-    showSheetLayer($('usageSheet'), $('usageScrim'));
-    loadUsage();
-    loadUsageHistory();
+    openUsageFullScreen();
   }
+
+  // 用量页现在是全屏 Tab 页面：打开/切换时关闭其他浮层，把底栏选中态同步到用量。
+  function openUsageFullScreen() {
+    closeDrawer();
+    closeProjectSheet(true);
+    closeBookmarks(true);
+    closeSettings(true);
+    // settings 页关闭后底栏会自动回 chat，这里要再切回 usage，否则底栏和页面不同步。
+    setDock('usage', true);
+    var page = $('usagePage');
+    if (page) {
+      page.classList.remove('hidden');
+      renderUsage({});
+      loadUsage();
+      loadUsageHistory();
+    }
+  }
+
   function jumpToBookmark(text) {
     var needle = String(text || '').trim().slice(0, 80);
     if (!needle) return;
@@ -7317,6 +7515,7 @@
     closeDrawer();
     closeProjectSheet(true);
     closeSettings(true);
+    closeUsage(true);
     invalidateBookmarks();
     renderBookmarks();
     document.body.classList.add('tab-bookmarks');
@@ -7441,17 +7640,18 @@
     list.appendChild(add);
     closeBookmarks(true);
     closeSettings(true);
+    closeUsage(true);
     document.body.classList.add('tab-projects');
     // Projects is a dock tab page: no scrim, but clear any pending close.
     resetSheetEl($('projectScrim'));
     if ($('projectScrim')) $('projectScrim').classList.add('hidden');
     showSheetLayer($('projectSheet'), null);
-    setDock('projects', true);
+    // 项目不再是底栏标签，打开项目页时不改变底栏选中态
   }
   function closeProjectSheet(keepDock) {
     hideSheetLayer($('projectSheet'), $('projectScrim'));
     document.body.classList.remove('tab-projects');
-    if (!keepDock) setDock('chat');
+    if (!keepDock) { closeUsage(true); setDock('chat'); }
   }
   function openPlus() {
     closeDrawer();
@@ -7990,7 +8190,7 @@ var slashCache = { at: 0, prompts: [], skills: [] };
   window.piOpenWelcome = function (force) { openWelcome(force); };
   window.piSetDock = function (name, animate) { setDock(name, animate); };
   window.piNativeTab = function (index) {
-    var names = ['chat', 'projects', 'bookmarks', 'settings'];
+    var names = ['chat', 'usage', 'bookmarks', 'settings'];
     activateDockTab(names[index] || 'chat');
   };
   function nativeDockVisible(v) {
@@ -8004,12 +8204,12 @@ var slashCache = { at: 0, prompts: [], skills: [] };
     // 原生 dock 是压在 WebView 之上的独立视图，凡是贴底弹出、底部带按钮的 sheet
     // 都必须列进来，否则最后一行按钮会被它盖住（技能面板的「新建技能」就是这样丢的）。
     var ids = ['welcome', 'loginSheet', 'plusSheet', 'searchSheet', 'extuiSheet', 'dlgBox',
-      'configSheet', 'modelSheet', 'sessionSheet', 'thinkSheet', 'forkSheet', 'usageSheet',
+      'configSheet', 'modelSheet', 'sessionSheet', 'thinkSheet', 'forkSheet',
       'schedSheet', 'lineageSheet', 'extSheet', 'diagSheet', 'filesPage', 'termPage', 'drawer',
       'librarySheet', 'artifactSheet', 'accentWheelSheet', 'outlineSheet', 'noticeSheet', 'storageSheet', 'helpSheet',
       'taskSheet', 'updateSheet',
       'skillSheet', 'skillEditSheet', 'mcpSheet', 'mcpEditSheet', 'mcpLogSheet'];
-    // 收藏页与项目页是 dock 的 tab 页，不是临时浮层：它们的 id 刻意不在这里，
+    // 收藏页、项目页与用量页是 dock 的 tab 页，不是临时浮层：它们的 id 刻意不在这里，
     // 否则点进去 dock 会被 hide，回不到别的 tab。showSheetLayer 里也做了同样的放行。
     for (var i = 0; i < ids.length; i++) {
       var el = $(ids[i]);
@@ -8142,8 +8342,8 @@ var slashCache = { at: 0, prompts: [], skills: [] };
     try {
       var watchIds = { drawer: 1, scrim: 1, modelSheet: 1, sheetScrim: 1, plusSheet: 1,
         plusScrim: 1, loginSheet: 1, loginScrim: 1, extuiSheet: 1, extuiScrim: 1,
-        diagSheet: 1, diagScrim: 1, thinkSheet: 1, thinkScrim: 1, usageSheet: 1,
-        usageScrim: 1, sessionSheet: 1, sessionScrim: 1, artifactSheet: 1,
+        diagSheet: 1, diagScrim: 1, thinkSheet: 1, thinkScrim: 1,
+        sessionSheet: 1, sessionScrim: 1, artifactSheet: 1,
         artifactScrim: 1, outlineSheet: 1, noticeSheet: 1, storageSheet: 1,
         settingsSheet: 1, mcpSheet: 1, mcpScrim: 1, mcpEditSheet: 1, mcpEditScrim: 1,
         mcpLogSheet: 1, mcpLogScrim: 1, skillSheet: 1, skillScrim: 1,
@@ -8285,7 +8485,7 @@ var slashCache = { at: 0, prompts: [], skills: [] };
     applySwipeGesture: function (on) { applySwipeGesture(on); },
     applyUiScale: function (n) { applyUiScale(n); },
     toast: function (m) { toast(m); },
-    openModel: function () { closeSettings(true); openSheet(); },
+    openModel: function () { closeSettings(); openSheet(); },
     openProvider: function () { closeSettings(); openLogin('key'); },
     openConfig: function (n, ti, h) { closeSettings(); openConfigEditor(n, ti, h); },
     openWelcome: function () { closeSettings(); openWelcome(true); },
@@ -8522,6 +8722,7 @@ var slashCache = { at: 0, prompts: [], skills: [] };
     closeDrawer();
     closeProjectSheet(true);
     closeBookmarks(true);
+    closeUsage(true);
     document.body.classList.add('settings-open');
     document.body.classList.remove('settings-picker-open');
     setDock('settings', true);
@@ -9454,7 +9655,11 @@ var slashCache = { at: 0, prompts: [], skills: [] };
   function renderExtStatus() {
     var s = slotExtStatus[renderSlot] || {};
     var parts = [];
-    Object.keys(s).forEach(function (k) { if (s[k]) parts.push(String(s[k])); });
+    Object.keys(s).forEach(function (k) {
+      // 「待办 2/3」没有内容也点不动，纯占一行；清单卡片已替代它。
+      if (k === 'todos') return;
+      if (s[k]) parts.push(String(s[k]));
+    });
     var bar = $('extStatus');
     if (bar) {
       bar.textContent = parts.join(' · ');
@@ -9723,6 +9928,10 @@ var slashCache = { at: 0, prompts: [], skills: [] };
     closeDrawer();
     closeSheet();
     closeSessions();
+    closeUsage(true);
+    closeProjectSheet(true);
+    closeBookmarks(true);
+    closeSettings(true);
     termPage.classList.add('hidden');
     S.mode = 'files';
     $('filesPage').classList.remove('hidden');
@@ -11274,20 +11483,34 @@ var slashCache = { at: 0, prompts: [], skills: [] };
     (imgs || []).forEach(function (a) {
       var kind = attachKind(a);
       if (kind === 'image') {
+        var imgData = null, imgMime = 'image/jpeg';
         if (a.data) {
-          out.images.push({ type: 'image', data: a.data, mimeType: a.mimeType || 'image/jpeg' });
-          return;
-        }
-        if (a.path) {
+          imgData = a.data;
+          imgMime = a.mimeType || 'image/jpeg';
+        } else if (a.path) {
           var r = {};
           try { r = JSON.parse(bridge.prepareImage ? bridge.prepareImage(a.path, 1568) : '{}'); } catch (e) { r = {}; }
           if (r && r.ok && r.data) {
-            out.images.push({ type: 'image', data: r.data, mimeType: 'image/jpeg' });
+            imgData = r.data;
+            imgMime = r.mime || 'image/jpeg';
+          } else {
+            // The native photo pipeline never fails for ordinary shots; if it
+            // does, still tell the model a photo was attached (with its path)
+            // instead of silently leaving only the bubble on our side.
+            out.notes.push('[图片] ' + a.path + (r && r.error ? '（读取失败：' + r.error + '）' : ''));
             return;
           }
-          out.notes.push('[图片] ' + a.path);
-          return;
         }
+        if (!imgData) return;
+        // Pi drops image blocks for models whose config lacks input:"image".
+        // We cannot change that here, but we can stop the model from seeing a
+        // bare "(image omitted ...)" placeholder: describe the attachment in
+        // text so it can read it with its own tools if it has any.
+        out.images.push({ type: 'image', data: imgData, mimeType: imgMime });
+        var imageNote = '[图片附件] 这是一张图片，请直接查看随消息发送的图片内容；';
+        if (a.path) imageNote += '图片文件：' + a.path + '。如果看不到图片但可以使用工具，请先用 bash 执行 pwd 确认工作目录，再用 read 打开这个路径。';
+        else imageNote += '如果看不到图片也不要说图片被省略，用户已经把图片一起发过来了。';
+        out.notes.push(imageNote);
         return;
       }
       if (kind === 'video' && a.path) {
@@ -11463,7 +11686,7 @@ var slashCache = { at: 0, prompts: [], skills: [] };
       sp.fresh = false;
       // Keep the full title; the chip ellipsizes with CSS and the drawer uses
       // the same text, so the two never disagree.
-      sp.title = text.replace(/\s+/g, ' ').trim();
+      sp.title = (text || (modelImages.length ? '图片' : '')).replace(/\s+/g, ' ').trim();
       sp.lastActive = sentAt;
       renderSlotChips();
     } catch (e) {}
@@ -12056,19 +12279,22 @@ var slashCache = { at: 0, prompts: [], skills: [] };
       b.addEventListener('click', function () { applyAccent(b.getAttribute('data-accent')); toast('强调色已切换'); });
     });
     $('compactMode').addEventListener('click', function () { applyCompact(!switchOn($('compactMode'))); });
-    $('setModelRow').addEventListener('click', function () { closeSettings(true); openSheet(); });
-    $('usageScrim').addEventListener('click', closeUsage);
-    $('usageClose').addEventListener('click', closeUsage);
+    // 模型面板是从设置页离开后才打开的：设置页一关页面就回到对话，
+    // 底栏选中态要一起回「对话」，否则从模型面板退出来底栏还亮着「设置」。
+    $('setModelRow').addEventListener('click', function () { closeSettings(); openSheet(); });
+    // 不要直接写 closeUsage：click 回调会把 Event 当成 keepDock 传进去。
+    $('usageBack').addEventListener('click', function () { closeUsage(); });
+    $('usageClosePage').addEventListener('click', function () { closeUsage(); });
     $('usageRefresh').addEventListener('click', function () { loadUsage(); loadUsageHistory(); });
     if ($('usageExport')) $('usageExport').addEventListener('click', exportUsageCsv);
-    $('bookmarkScrim').addEventListener('click', closeBookmarks);
+    $('bookmarkScrim').addEventListener('click', function () { closeBookmarks(); });
     $('bookmarkClose').addEventListener('click', function () { closeBookmarks(); });
     $('drawerProjects').addEventListener('click', openProjects);
-    $('projectScrim').addEventListener('click', closeProjectSheet);
+    $('projectScrim').addEventListener('click', function () { closeProjectSheet(); });
     $('projectClose').addEventListener('click', function () { closeProjectSheet(); });
     $('drawerSettings').addEventListener('click', openSettings);
-    $('settingsScrim').addEventListener('click', closeSettings);
-    $('settingsClose').addEventListener('click', closeSettings);
+    $('settingsScrim').addEventListener('click', function () { closeSettings(); });
+    $('settingsClose').addEventListener('click', function () { closeSettings(); });
     window.piCloseAccentWheel = function () {
       var el = $('accentWheelSheet');
       if (!el || el.classList.contains('hidden')) return false;
@@ -12517,7 +12743,7 @@ var slashCache = { at: 0, prompts: [], skills: [] };
     if (open('forkSheet')) { closeFork(); return true; }
     if (open('schedSheet')) { closeSchedules(); return true; }
     if (open('bookmarkSheet')) { closeBookmarks(); return true; }
-    if (open('usageSheet')) { closeUsage(); return true; }
+    if (open('usagePage')) { closeUsage(); return true; }
     if (open('outlineSheet')) { closeOutline(); return true; }
     if (open('noticeSheet')) { closeNotices(); return true; }
     if (open('taskSheet')) { closeTasks(); return true; }

@@ -15,6 +15,16 @@
 
 ---
 
+## Unreleased — 治理工作流升级（未改版本号）
+
+- 新增平台无关本地治理工作流：`PI_GOVERNANCE_MODE=local|github|auto`、`.pi/board.md` 看板、lane 锁/git worktree 并发隔离、`agent_before_settle` 收工门禁与 `.pi/reviews/` 审计归档。
+- 新增硬护栏：拦截高危破坏命令、治理/冻结文件越权修改与 github 模式无人值守 `gh pr merge`；保留原权限扩展的凭据拦截与 fail-closed 语义。
+- 新增 GitHub 标签协议、Issue 清单自动闭环工作流与精简版 Doc Tavern 文档评审规范；新增 governance-engine / labels / sync-issue-checklist / verify-governance-unit 四组纯 Node 单测。
+- 底栏「项目」标签换成「用量」，用量改成全屏 Tab 页（不再是底部弹层）；修了用量页打开后底栏被当成临时浮层 hide 掉、导致整个界面像卡死的问题——用量/收藏/项目都是底栏 tab 页，底栏必须常驻。设置页/项目页/收藏页关闭时底栏选中态同步回对话；切到终端/文件页时收起各 tab 页。`verify-webview-ui` 增加底栏四 tab 切换流程断言，`verify-ui-style` 底栏断言改为四枚标签。
+- 会话恢复卡顿：`get_messages` 会把 toolResult 里 `read` 读到的截图 base64 原样带回（带十几张截图的会话 ~20MB），再经 Base64 → evaluateJavascript → 解码 JSON.parse 全压在主线程上。`PiService.postRpcLine` 在进 WebView 前清空 toolResult / `tool_execution_*` 里 image 块的 `data`（保留文字与 mimeType），界面侧 `toolResultText` 对图片块返回「[图片]」而不是把 base64 当文字渲染。实测该会话负载 19.7MB → 1.0MB。历史回放也按「同一轮连续工具共用一个折叠框」渲染（之前每恢复一次会话又碎成几十张「1 步」小卡片）。
+- 设置页点「当前模型」打开模型面板时用 `closeSettings()`（底栏回对话）而不是 `closeSettings(true)`：之前从模型面板退出后底栏还亮着「设置」、页面却是对话。
+- 右上角「今日 / 本次」token 统计改为实时：每条 assistant 回复 `message_end` 就请求一次 `get_session_stats`（之前只在整轮 `agent_settled` 才刷，多步任务几分钟不更新）。
+
 ## 1.4.5 — versionCode 98
 
 主题是**Pi 运行时可以脱离 APK 单独更新**、**补上 ask_user 提问工具**，以及此前一轮
@@ -41,6 +51,24 @@
 
 `verify-ui-style` 补一条「按钮必须可见可点」断言（量真实矩形，宽高任一为 0
 就报错），并增加对应负例。自测 20 → 22 项。
+
+### 新增：工作纪律扩展（把 Claude Code 的壳层约束搬过来）
+
+「Pi 比 Claude Code 傻」里模型之外能补的部分，做在壳上（不换模型）：
+
+- **内置 grep / find / ls 工具已启用**：Pi 默认只有 read/bash/edit/write，现在
+  PiService 加 `--tools +grep,+find,+ls`（子代理也用同样的 flag）。搜内容/找文件/
+  列目录走专用工具，不用在 bash 里手拼命令——弱模型最容易拼错引号与选项的地方。
+- **新扩展 `pi-discipline.js`**：
+  - 每次开跑在系统提示词后面追加【工作纪律】（先读后改、用专用工具、改完验证、
+    多步先 todo、有歧义用 ask_user、报错如实、回复要短）+ 当前状态（待办清单 +
+    本会话改过的文件）。
+  - `edit` 前必须用 `read` 读过该文件（按解析后的绝对路径记在本进程里），没读过
+    就拦下并告诉模型先 read；`write` 新建的文件视为已读。
+  - 同一工具 + 同一参数（键序无关）连续第 3 次调用，或工具报错时，在工具结果末尾
+    追加提示：不要重复调用 / 先读报错再改。
+- `verify-workflow-unit` 增加 5 个用例（19 例），`verify-pi-runtime` 检查新扩展的
+  挂载点与 `--tools` 参数；README / CI 的语法清单同步。
 
 ### 新增：Miuix / Material 双风格可切换
 

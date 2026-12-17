@@ -543,7 +543,7 @@ body.light #ctxBar { background: var(--bg); }
 .msg-actions button:active { color: var(--accent); }
 #usageScrim, #bookmarkScrim { position: fixed; inset: 0; z-index: 65; background: rgba(0,0,0,.35); }
 #usageSheet, #bookmarkSheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 66; background: var(--bg2); border-radius: 18px 18px 0 0; border-top: 1px solid var(--line); max-height: 80vh; overflow: auto; padding-bottom: calc(8px + var(--safe-b)); }
-.usage-body { padding: 4px 14px 12px; }
+.usage-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 4px 14px calc(120px + var(--safe-b)); }
 .usage-row { display: flex; justify-content: space-between; gap: 12px; padding: 11px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
 .usage-val { color: var(--fg3); text-align: right; max-width: 64vw; }
 .bookmark-list { padding: 4px 10px; }
@@ -4758,6 +4758,16 @@ body.dark.native-shell #composer { background: rgba(24, 25, 28, .95) !important;
 .dw-item.on .dw-item-dot:not(.spin) { background: var(--fg2); opacity: .85; box-shadow: none !important; }
 .dw-item.running { background: color-mix(in srgb, var(--accent) 8%, transparent) !important; }
 .dw-item.running .dw-item-txt b { color: var(--accent) !important; }
+/* A running row is blue either way; only the check mark distinguishes the
+   one that is actually open. Keep it visible over both backgrounds. */
+.dw-item-check {
+  flex: none; width: 18px; height: 18px; border-radius: 50%;
+  display: inline-flex; align-items: center; justify-content: center;
+  font-size: 12px; font-weight: 700; line-height: 1;
+  color: #fff; background: var(--accent); opacity: 1;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 25%, transparent);
+}
+.dw-item.on:not(.running) { border-left: 3px solid var(--accent); padding-left: 7px; }
 .dw-item-dot.spin {
   position: relative; width: 8px; height: 8px; border-radius: 50%;
   /* .thinking is also the thinking-card class, whose dark background rule
@@ -4893,6 +4903,37 @@ body.light #drawer .dw-actions button {
   color: var(--warn);
   background: color-mix(in srgb, var(--warn) 14%, transparent);
 }
+/* 折叠组里的失败标记：不用展开就能看见「有失败」。 */
+.tg-flag {
+  flex: none; font-size: 10px; color: var(--err);
+  padding: 2px 6px; border-radius: 999px;
+  background: color-mix(in srgb, var(--err) 12%, transparent);
+}
+.tg-flag.hidden { display: none; }
+
+/* 待办清单卡片：默认展开、可折叠，是「任务清单」的唯一展示位，
+   不再让左上角那句裸的「待办 2/3」占一行。 */
+.tool-group.todo-card {
+  border-color: color-mix(in srgb, var(--accent) 22%, var(--tool-line));
+  background: color-mix(in srgb, var(--accent) 4%, var(--tool-bg));
+}
+.tool-group.todo-card .tg-title { color: var(--accent); }
+.tool-group.todo-card .tg-count {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+.todo-list { display: flex; flex-direction: column; gap: 4px; }
+.todo-item {
+  display: flex; align-items: baseline; gap: 8px;
+  font-size: 12px; line-height: 1.5; color: var(--fg2);
+  word-break: break-word;
+}
+.todo-item > span:first-child { flex: none; width: 12px; text-align: center; color: var(--fg3); }
+.todo-item.done { color: var(--fg3); }
+.todo-item.done > span:first-child { color: var(--ok); }
+.todo-item.done > span:last-child { text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--fg3) 55%, transparent); }
+.todo-item.doing { color: var(--fg); }
+.todo-item.doing > span:first-child { color: var(--accent); }
 
 /* theme pills: show which mode is active (light / dark / auto) */
 #settingsSheet .mi-acts .mi-pill.on {
