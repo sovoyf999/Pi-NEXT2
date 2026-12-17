@@ -44,7 +44,7 @@
         "tools/verify-webfetch-unit.mjs": "5c41f0ff3845786bc821286d6f1f3831dbb62df9e6198928fb7976334cbac417",
         "tools/verify-webfetch-unit.test.mjs": "b4cb6a02df568f3ff1cf621fc18e446755bf2f3947247687b9341f7f639807f2",
         "tools/css-vars-baseline.json": "2dec76be41e75018e4e46d2078f3c22bc89365830a565ad513928a595e0b80bc",
-        "eslint.config.mjs": "61a6dd19526fbb0a792c2ce832f9158403d232047f3286d52ba667646426c51a",
+        "eslint.config.mjs": "911d6d6c168278bf9379fb64b0b1884a4b4819fd7b63ad84e193f73165299456",
         "tools/ts/tsconfig.checkjs.json": "a7dd64f53c83c5b1fdb006d53687596ab6fa55ab347dd4882e63b4e048d7e82c",
         "tools/ts/assets-globals.d.ts": "aa4b324f87419056c95053141a77ac10ac55b70655630020246f2c555b503a93",
         "pi-app/src/main/java/dev/pidesktop/WebBridge.java": "93f8cd5ea9a9d5961dfda94ee37099cd3e78b7ffe16911b1bd62b0fa823531e4",
