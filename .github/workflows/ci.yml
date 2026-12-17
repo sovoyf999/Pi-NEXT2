@@ -84,6 +84,10 @@ jobs:
         # Fermix Stage-1 构建脚本 / API<29 兼容头 / SSOT pin / THIRD-PARTY 合规登记。
         run: node tools/verify-fermix.mjs
 
+      - name: Fermix JNI pilot ABI gate (golden header + ASan/UBSan contract test)
+        # 试点模块 fmx_rules.fmx：黄金 ABI 头快照 + arm64 ELF 符号 + 宿主契约测试。
+        run: node tools/verify-fmx-abi.mjs
+
       - name: Protocol bundle gate
         run: node tools/verify-protocol.mjs
 
@@ -130,6 +134,7 @@ jobs:
           node tools/verify-ui-style.test.mjs
           node tools/verify-governance-unit.test.mjs
           node tools/verify-fermix.test.mjs
+          node tools/verify-fmx-abi.test.mjs
 
       - name: JNI C syntax check
         run: |
@@ -147,7 +152,7 @@ jobs:
             exit 1
           fi
           echo "JNI headers: $JNI_INC"
-          gcc -fsyntax-only -Wall -Wextra -I"$JNI_INC" -I"$JNI_INC/linux" pi-app/src/main/jni/pty.c
+          gcc -fsyntax-only -Wall -Wextra -I"$JNI_INC" -I"$JNI_INC/linux" pi-app/src/main/jni/pty.c pi-app/src/main/jni/fmx_rules_jni.c
 
       - name: Actionlint (workflow YAML)
         uses: raven-actions/actionlint@b2c081142d48083ced1b35912160cab58b91b816 # v2.3.0
