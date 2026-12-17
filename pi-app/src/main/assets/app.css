@@ -470,9 +470,15 @@ textarea.login-input { height: auto; min-height: 62px; padding: 9px 11px; line-h
 }
 body.dark .composer-attach { background: rgba(255,255,255,.08); border-color: rgba(255,255,255,.12); }
 #sendBtn.stop { background: var(--err) !important; color: #fff !important; }
-#attachChips { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 12px 6px; }
-.attach-chip { display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--line); background: var(--bg2); color: var(--fg2); border-radius: 9px; padding: 4px 8px; font-size: 11.5px; max-width: 60vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.attach-chip button { border: 0; background: transparent; color: var(--fg3); font-size: 14px; padding: 0 0 0 2px; }
+/* 附件条必须单行横向滚动：窄屏上一旦换行，文件一多就堆成一列盖住聊天区。 */
+#attachChips {
+  display: flex; flex-wrap: nowrap; gap: 6px; padding: 0 12px 6px;
+  overflow-x: auto; overflow-y: hidden; -webkit-overflow-scrolling: touch;
+  scrollbar-width: none; max-width: 820px; margin: 0 auto; box-sizing: border-box;
+}
+#attachChips::-webkit-scrollbar { display: none; }
+.attach-chip { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--line); background: var(--bg2); color: var(--fg2); border-radius: 9px; padding: 4px 8px; font-size: 11.5px; max-width: 60vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.attach-chip button { flex: none; border: 0; background: transparent; color: var(--fg3); font-size: 14px; padding: 0 0 0 2px; }
 
 #drawer { display: flex; flex-direction: column; background: var(--bg2); }
 .drawer-head { display: flex; align-items: center; gap: 10px; padding: calc(var(--safe-t) + 12px) 14px 10px; }
