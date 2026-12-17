@@ -8,6 +8,7 @@ export interface AndroidBridge {
   dockRefresh(): void;
   dockGlass(on: boolean): void;
   dockBlur(on: boolean): void;
+  setUiStyle(style: string): void;
   dockFloat(on: boolean): void;
   dockTheme(dark: boolean): void;
   setDefaultModel(provider: string, modelId: string): void;
@@ -32,6 +33,7 @@ export interface AndroidBridge {
   saveApiKey(provider: string, key: string): string;
   listSessions(): string;
   renameSession(path: string, name: string): string;
+  readSession(path: string): string;
   shareSession(path: string): string;
   deleteSession(path: string): string;
   listFiles(rel: string): string;
@@ -52,6 +54,7 @@ export interface AndroidBridge {
   deleteFile(rel: string): string;
   shareFile(rel: string): string;
   installApk(rel: string): string;
+  exportSession(name: string, content: string): string;
   saveFile(rel: string, text: string): string;
   saveCustomProvider(id: string, name: string, baseUrl: string, api: string, key: string, modelsCsv: string, contextWindow: number): string;
   openOAuth(url: string): void;
@@ -122,6 +125,11 @@ export interface AndroidBridge {
   testProviderJson(json: string): string;
   fetchProviderModels(json: string): string;
   appInfo(): string;
+  piRuntimeInfo(): string;
+  piRuntimeCheck(): string;
+  piRuntimeCheckAsync(): void;
+  piRuntimeUpdateAsync(version: string): void;
+  piRuntimeRollbackAsync(): void;
   checkUpdate(): string;
   checkUpdateAsync(): void;
   downloadUpdateAsync(url: string, name: string): void;
@@ -140,6 +148,11 @@ export interface AndroidBridge {
   resize(cols: number, rows: number): void;
   action(a: string): void;
   copyText(text: string): void;
+  browserOpen(url: string): void;
+  browserClose(): void;
+  browserBack(): void;
+  browserReload(): void;
+  browserPick(on: boolean): void;
   openUrl(url: string): void;
   copyLog(text: string): void;
 }

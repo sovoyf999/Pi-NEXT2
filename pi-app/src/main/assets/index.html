@@ -358,6 +358,10 @@ var us=localStorage.getItem('pi.uiStyle')==='material'?'material':'miuix';docume
       <div class="sheet-title">扩展</div>
       <button id="extClose" class="icon-btn"><svg class="icon"><use href="#i-x"></use></svg></button>
     </div>
+    <div id="piBrowserBar" class="pi-browser-entry">
+      <input id="piBrowserInput" class="login-input" type="url" placeholder="https://…" autocapitalize="off" spellcheck="false" autocomplete="off">
+      <button id="piBrowserOpen" class="set-btn primary" type="button">打开</button>
+    </div>
     <div id="extBody" class="ext-body"></div>
     <div class="ext-acts">
       <button id="extMcp" class="set-btn">MCP 服务器</button>
@@ -997,6 +1001,8 @@ var us=localStorage.getItem('pi.uiStyle')==='material'?'material':'miuix';docume
 <script src="purify.js"></script>
 <script src="pi-protocol.js"></script>
 <script src="app.js"></script>
+<script src="session-export.js"></script>
+<script src="export-browser.js"></script>
 <script src="extras.js"></script>
 <script src="ui-style.js"></script>
 <script>

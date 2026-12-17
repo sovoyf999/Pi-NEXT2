@@ -4937,9 +4937,7 @@
     });
     sheet.querySelector('[data-a="export"]').addEventListener('click', function () {
       close();
-      var r = {};
-      try { r = JSON.parse(bridge.shareSession(it.path) || '{}'); } catch (e) {}
-      if (!r.ok) toast(r.error || '导出失败');
+      window.exportSessionFile(it.path);
     });
     sheet.querySelector('[data-a="delete"]').addEventListener('click', function () {
       close();

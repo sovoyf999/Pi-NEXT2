@@ -525,6 +525,43 @@ final class WebBridge {
     }
 
     @JavascriptInterface
+    /** 读取会话 jsonl 供前端导出（session-export.js 纯函数渲染），上限 4MB。 */
+    @JavascriptInterface
+    public String readSession(final String path) {
+        try {
+            File f = new File(path == null ? "" : path);
+            File root = new File(host.getFilesDir(), "home/.pi/chat-sessions");
+            String rp = root.getCanonicalPath(), fp = f.getCanonicalPath();
+            if (!fp.startsWith(rp + File.separator) || !f.isFile()) return fileError("会话不存在");
+            if (java.nio.file.Files.isSymbolicLink(f.toPath())) return fileError("会话路径不合法");
+            int limit = (int) Math.min(f.length(), 4L * 1024 * 1024);
+            byte[] data = new byte[limit];
+            FileInputStream in = new FileInputStream(f);
+            int off = 0;
+            try {
+                while (off < limit) {
+                    int n = in.read(data, off, limit - off);
+                    if (n <= 0) break;
+                    off += n;
+                }
+            } finally {
+                in.close();
+            }
+            StringWriter sw = new StringWriter();
+            JsonWriter w = new JsonWriter(sw);
+            w.beginObject();
+            w.name("ok").value(true);
+            w.name("name").value(f.getName());
+            w.name("truncated").value(f.length() > limit);
+            w.name("text").value(new String(data, 0, off, "UTF-8"));
+            w.endObject(); w.close();
+            return sw.toString();
+        } catch (Throwable t) {
+            return fileError("读取会话失败：" + t.getMessage());
+        }
+    }
+
+    @JavascriptInterface
     public String shareSession(final String path) {
         try {
             File f = new File(path == null ? "" : path);
@@ -1271,6 +1308,40 @@ final class WebBridge {
             return "{\"ok\":true}";
         } catch (Throwable t) {
             return fileError("无法打开安装器：" + t.getMessage());
+        }
+    }
+
+    @JavascriptInterface
+    /**
+     * 会话导出：内容由前端 session-export.js 渲染（纯函数、可测），这里只负责
+     * 落到工作区 exports/ 下并做路径/大小校验。name 只允许安全字符。
+     */
+    @JavascriptInterface
+    public String exportSession(final String name, final String content) {
+        try {
+            if (content == null || content.length() == 0) return fileError("没有可导出的内容");
+            if (content.length() > 4 * 1024 * 1024) return fileError("导出内容超过 4 MB");
+            String safe = name == null ? "session" : name.replaceAll("[^A-Za-z0-9._-]", "_");
+            if (safe.length() == 0 || safe.length() > 80) safe = "session";
+            String lower = safe.toLowerCase(java.util.Locale.US);
+            if (!lower.endsWith(".md") && !lower.endsWith(".html")) return fileError("只支持 .md 或 .html");
+            File dir = safeWorkspaceFile("exports");
+            if (dir == null) return fileError("无法访问工作区 exports 目录");
+            if (!dir.isDirectory() && !dir.mkdirs()) return fileError("无法创建 exports 目录");
+            File out = new File(dir, safe);
+            if (safeWorkspaceFile("exports/" + safe) == null) return fileError("目标路径不合法");
+            FileOutputStream os = new FileOutputStream(out);
+            try { os.write(content.getBytes("UTF-8")); } finally { os.close(); }
+            StringWriter sw = new StringWriter();
+            JsonWriter w = new JsonWriter(sw);
+            w.beginObject();
+            w.name("ok").value(true);
+            w.name("path").value("exports/" + safe);
+            w.name("bytes").value(out.length());
+            w.endObject(); w.close();
+            return sw.toString();
+        } catch (Throwable t) {
+            return fileError("导出失败：" + t.getMessage());
         }
     }
 
@@ -4563,6 +4634,73 @@ final class WebBridge {
         } catch (Throwable t) {
             Log.w("PiDesktop", "copyText failed", t);
         }
+    }
+
+    @JavascriptInterface
+    // ---------------- 应用内浏览器 ----------------
+    // 只接受 http/https；元素选取结果交给前端 window.piBrowserPicked。
+
+    private BrowserPanel browserPanel;
+
+    private synchronized BrowserPanel browser() {
+        if (browserPanel == null) {
+            ViewGroup parent = (ViewGroup) host.findViewById(android.R.id.content);
+            browserPanel = new BrowserPanel(host, parent);
+            browserPanel.setListener(new BrowserPanel.Listener() {
+                @Override public void onBrowserUrl(String u) {
+                    try {
+                        if (u != null && !u.isEmpty()) {
+                            host.js("window.piBrowserUrl && window.piBrowserUrl(" + MainActivity.quote(u) + ")");
+                        }
+                    } catch (Throwable ignored) { }
+                }
+
+                @Override public void onBrowserPick(String html) {
+                    try {
+                        host.js("window.piBrowserPicked && window.piBrowserPicked(" + MainActivity.quote(html) + ")");
+                    } catch (Throwable ignored) { }
+                }
+            });
+        }
+        return browserPanel;
+    }
+
+    @JavascriptInterface
+    public void browserOpen(final String url) {
+        if (url == null) return;
+        String u = url.trim();
+        if (!(u.startsWith("http://") || u.startsWith("https://"))) return;
+        host.runOnUiThread(new Runnable() {
+            @Override public void run() { try { browser().show(u); } catch (Throwable ignored) { } }
+        });
+    }
+
+    @JavascriptInterface
+    public void browserClose() {
+        host.runOnUiThread(new Runnable() {
+            @Override public void run() { try { if (browserPanel != null) browserPanel.close(); } catch (Throwable ignored) { } }
+        });
+    }
+
+    @JavascriptInterface
+    public void browserBack() {
+        host.runOnUiThread(new Runnable() {
+            @Override public void run() { try { if (browserPanel != null) browserPanel.goBack(); } catch (Throwable ignored) { } }
+        });
+    }
+
+    @JavascriptInterface
+    public void browserReload() {
+        host.runOnUiThread(new Runnable() {
+            @Override public void run() { try { if (browserPanel != null) browserPanel.reload(); } catch (Throwable ignored) { } }
+        });
+    }
+
+    @JavascriptInterface
+    public void browserPick(final boolean on) {
+        host.runOnUiThread(new Runnable() {
+            @Override public void run() { try { browser().setPicking(on); } catch (Throwable ignored) { } }
+        });
     }
 
     @JavascriptInterface
