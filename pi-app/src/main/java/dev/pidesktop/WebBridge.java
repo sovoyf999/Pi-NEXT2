@@ -1987,6 +1987,65 @@ final class WebBridge {
         if (s != null) s.stopRpc();
     }
 
+    // ---------------- Git 面板 ----------------
+    // 原生执行层在 GitPanel（运行时自带 git，参数数组传递不经 shell）。
+    // 这里只做路径校验与委托；解析在前端 git-core.js（有 Node 契约测试）。
+
+    private GitPanel gitPanel;
+
+    private synchronized GitPanel git() {
+        if (gitPanel == null) gitPanel = new GitPanel(host);
+        return gitPanel;
+    }
+
+    private File gitRepo(String rel) {
+        File f = safeWorkspaceFile(rel == null || rel.trim().isEmpty() ? "." : rel);
+        if (f == null || !f.isDirectory()) return null;
+        return f;
+    }
+
+    @JavascriptInterface
+    public String gitStatus(final String rel) {
+        File repo = gitRepo(rel);
+        if (repo == null) return fileError("目录不在工作区里");
+        return git().status(repo);
+    }
+
+    @JavascriptInterface
+    public String gitDiff(final String rel, final String path, final boolean staged) {
+        File repo = gitRepo(rel);
+        if (repo == null) return fileError("目录不在工作区里");
+        return git().diff(repo, path, staged);
+    }
+
+    @JavascriptInterface
+    public String gitLog(final String rel, final int n) {
+        File repo = gitRepo(rel);
+        if (repo == null) return fileError("目录不在工作区里");
+        return git().log(repo, n);
+    }
+
+    @JavascriptInterface
+    public String gitBranches(final String rel) {
+        File repo = gitRepo(rel);
+        if (repo == null) return fileError("目录不在工作区里");
+        return git().branches(repo);
+    }
+
+    @JavascriptInterface
+    public String gitCheckout(final String rel, final String name) {
+        File repo = gitRepo(rel);
+        if (repo == null) return fileError("目录不在工作区里");
+        return git().checkout(repo, name);
+    }
+
+    @JavascriptInterface
+    public String gitCommit(final String rel, final String message, final String pathsJson) {
+        File repo = gitRepo(rel);
+        if (repo == null) return fileError("目录不在工作区里");
+        return git().commit(repo, message, pathsJson);
+    }
+
     @JavascriptInterface
     public String listRecentFiles() {
         try {

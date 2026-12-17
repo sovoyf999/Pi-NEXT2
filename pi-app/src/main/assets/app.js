@@ -12718,11 +12718,19 @@ var slashCache = { at: 0, prompts: [], skills: [] };
   function piPrompt(message, value, okText) {
     return piAsk({ message: message, input: true, value: value || '', ok: okText || '确定' }).then(function (v) { return v == null ? null : v; });
   }
+  // 给后加载模块（git-panel 等）复用的对话框 / 弹层 / 抽屉钩子。
+  window.piConfirmDialog = piConfirm;
+  window.piPromptDialog = piPrompt;
+  window.piToast = toast;
+  window.piShowSheet = showSheetLayer;
+  window.piHideSheet = hideSheetLayer;
+  window.piCloseDrawer = closeDrawer;
 
   window.piBack = function () {
     function open(id) { var el = $(id); return el && !el.classList.contains('hidden'); }
     try { if (window.piCloseGlassEditor && window.piCloseGlassEditor()) return true; } catch (e) {}
     try { if (window.piCloseAccentWheel && window.piCloseAccentWheel()) return true; } catch (e) {}
+    try { if (window.piCloseGit && window.piCloseGit()) return true; } catch (e) {}
     if (open('dlgBox')) { closeDlg(null); return true; }
     // 弹层从上到下，一层一层退，最后才离开应用
     if (open('extuiSheet')) { respondExt({ cancelled: true }); return true; }

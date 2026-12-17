@@ -8,6 +8,7 @@ export interface AndroidBridge {
   dockRefresh(): void;
   dockGlass(on: boolean): void;
   dockBlur(on: boolean): void;
+  setUiStyle(style: string): void;
   dockFloat(on: boolean): void;
   dockTheme(dark: boolean): void;
   setDefaultModel(provider: string, modelId: string): void;
@@ -86,6 +87,12 @@ export interface AndroidBridge {
   rpcSend(json: string): void;
   rpcSendTo(slot: number, json: string): void;
   stopRpc(): void;
+  gitStatus(rel: string): string;
+  gitDiff(rel: string, path: string, staged: boolean): string;
+  gitLog(rel: string, n: number): string;
+  gitBranches(rel: string): string;
+  gitCheckout(rel: string, name: string): string;
+  gitCommit(rel: string, message: string, pathsJson: string): string;
   listRecentFiles(): string;
   searchSessions(query: string): string;
   writePiSkill(id: string, content: string): string;
@@ -122,6 +129,11 @@ export interface AndroidBridge {
   testProviderJson(json: string): string;
   fetchProviderModels(json: string): string;
   appInfo(): string;
+  piRuntimeInfo(): string;
+  piRuntimeCheck(): string;
+  piRuntimeCheckAsync(): void;
+  piRuntimeUpdateAsync(version: string): void;
+  piRuntimeRollbackAsync(): void;
   checkUpdate(): string;
   checkUpdateAsync(): void;
   downloadUpdateAsync(url: string, name: string): void;
