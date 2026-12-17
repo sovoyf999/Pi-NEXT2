@@ -410,6 +410,26 @@ d = repo();
 r = run(d);
 chk("ssot_versionname_changelog_fails", r.code !== 0 && /ssot\/gradle: versionName/.test(r.out), r.out.slice(0, 300));
 
+// ---- 31. 测试按修复叙事命名（fix-*.test.mjs） ----
+d = repo();
+edit(d, "tools/fix-login.mjs", "// fix\n");
+edit(d, "tools/fix-login.test.mjs", "// fix test\n");
+r = run(d);
+chk("narrative_test_name_fails", r.code !== 0 && /叙事词/.test(r.out), r.out.slice(0, 300));
+
+// ---- 32. 测试文件名不是 kebab-case ----
+d = repo();
+edit(d, "tools/BadName.mjs", "// x\n");
+edit(d, "tools/BadName.test.mjs", "// x\n");
+r = run(d);
+chk("non_kebab_test_name_fails", r.code !== 0 && /kebab-case/.test(r.out), r.out.slice(0, 300));
+
+// ---- 33. 孤立测试没有同名契约实现 ----
+d = repo();
+edit(d, "tools/orphan.test.mjs", "// orphan\n");
+r = run(d);
+chk("orphan_test_fails", r.code !== 0 && /没有同名契约实现/.test(r.out), r.out.slice(0, 300));
+
 for (const x of cleanup) fs.rmSync(x, { recursive: true, force: true });
 
 console.log(`\n${pass} passed, ${fail} failed`);

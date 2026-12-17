@@ -6,7 +6,7 @@
       "label": "allow-gate-edit",
       "why": "治理门禁、工作流、CODEOWNERS —— 改这些等于改裁判",
       "files": {
-        "tools/verify-governance.mjs": "2b89542969b8f9b369196af450dfa05695370c0aed236c2d0d449889ba877ad8",
+        "tools/verify-governance.mjs": "851dda3b740afccf845dac88326c0a93f0cbaa5f2a5804f18093967e7f9f3ec8",
         "tools/verify-permission-unit.mjs": "379e45087b93e87d42142722dfe3b433c9e806cdbb053d4221c9951c0981b60b",
         "tools/verify-subagent-unit.mjs": "82d89b843e116cb1dce9405c5ee2d83ae553a09430a0de8531ae0c4d42896348",
         "tools/verify-webview-ui.mjs": "c5151f9ebddbbd13b5259c2a533d1e3eeeddf7c9d3978c2ce11d85b8b4aaf7ad",
@@ -28,7 +28,7 @@
         "tools/sync-issue-checklist.mjs": "761d5b693b9fe6aa1cddd36e8d1bf7f1c91299b734893547eef438f49571c962",
         "tools/sync-issue-checklist.test.mjs": "454b5b762e4a547a68c2601a82aec661ab0fc700688313454ff65d1be13cf50a",
         "tools/check-anti-tamper.mjs": "852d41906f77adf4ce7613b5fdde6eb26a7d4102c8dd87914f076ed28b923045",
-        "tools/verify-governance.test.mjs": "806f303456838e40b5fda5db3fb1e6b4c10e6f6d38ba9de44be9cb958898d41e",
+        "tools/verify-governance.test.mjs": "a0e973604969a664c680bf6c310e97252ed00a4e0ce9a6ecc2dfc3adeec31b19",
         "tools/verify-permission-unit.test.mjs": "e73079de1cbc7907d2f3b2df28444f8be70666cfcf899d8899d327b064e8a4b7",
         "tools/verify-subagent-unit.test.mjs": "18528f469b613f41b9bac064225e2cce708b5a99bc8408af5f7d473302cb7577",
         "tools/verify-webview-ui.test.mjs": "97ea178a13998ddef165d3818ef4c0c7c0f1c7d2ce5df5413da1ab2476eeaf66",
@@ -53,7 +53,7 @@
         ".github/CODEOWNERS": "d7adccd2facc8cd0390c5efb8f33587bd9fea36c289876ec9f2f52ad55ab07e0",
         ".pi/gate.json": "3566371d72b9ebff7b46715a961b1908cfe2e2e23da2133bdabde05d4d247e31",
         ".pi/board.md": "d368698428ab012455726f3b5aabe2b9ab367d265060ed8c7fee56711c864f97",
-        "AGENTS.md": "f617fefd12eaa48838b91f3fdd5e76866bc4810264bd4b694215d1bb85798763",
+        "AGENTS.md": "9225365266f0cd7b4b0a37876f95f05ee06112c832eda35e7a5965c0d481961a",
         "SECURITY.md": "534581920f35a1da045d625c47dbb999537304ea052fafa85c0aaef7956c4b05",
         "permission-extension.js": "0556240cc67c3ea7e37aeca75facf7e56334fe1430129bef04f771c24ca14bfc",
         "pi-app/src/main/assets/pi-permission.js": "0556240cc67c3ea7e37aeca75facf7e56334fe1430129bef04f771c24ca14bfc"

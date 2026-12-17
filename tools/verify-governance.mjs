@@ -212,6 +212,26 @@ for (const g of GATES) {
   must(ci.includes(`${g}.test.mjs`), `ci.yml 未运行 ${test}`);
 }
 
+// 5. 契约级测试减熵纪律：测试文件名只描述契约域（小写 kebab-case，禁止
+//    修复/PR/Issue 叙事或编号），并且每个 *.test.mjs 必须有同名实现文件——
+//    一个契约域一份测试，不允许按补丁不断新增/追加。
+{
+  const toolsDir = path.join(root, "tools");
+  let tests = [];
+  try { tests = fs.readdirSync(toolsDir).filter((f) => f.endsWith(".test.mjs")); } catch { tests = []; }
+  must(tests.length > 0, "tools/ 下没有任何 *.test.mjs 契约测试");
+  const narrative = /(^|-)(fix|fixes|hotfix|bug|bugs|regression|edge|cases|patch|smoke|tmp|temp)(-|\d|$)|(^|-)pr\d+(-|$)|(^|-)issue\d+(-|$)/i;
+  for (const f of tests) {
+    const base = f.slice(0, -".test.mjs".length);
+    must(/^[a-z][a-z0-9]*(-[a-z0-9]+)*$/.test(base),
+      `tools/${f}: 测试文件名必须是纯小写 kebab-case 的契约名（如 verify-fermix.test.mjs）`);
+    must(!narrative.test(base),
+      `tools/${f}: 测试文件名带了修复/PR/Issue 叙事词或编号——就地更新对应契约测试，不新增叙事文件`);
+    must(fs.existsSync(path.join(toolsDir, base + ".mjs")),
+      `tools/${f}: 没有同名契约实现 tools/${base}.mjs（一个契约域一份测试，禁止孤立/重复追加）`);
+  }
+}
+
 // 文档漂移：README 是给外面看的那份，最容易和代码走散——加了门禁不写进去、
 // 删了脚本还留在清单里、改了行数不改说明。这几条机械对齐，别再靠人记得。
 {
