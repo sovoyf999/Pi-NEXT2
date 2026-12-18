@@ -205,6 +205,29 @@
       try { attach(cv); } catch (e) {}
     }
   }
-  try { new MutationObserver(scan).observe(document.body, { childList: true, subtree: true }); } catch (e) {}
+  // 只盯轮盘弹层自己：attach() 会往弹层里插 HEX/透明度控件，
+  // 观察 document.body 的整棵树等于「插节点→回调→再插」，流式输出时尤其明显。
+  // 弹层首次出现时用一次性的 body 监听接住，接住后立刻断开。
+  function watchSheet() {
+    var host = document.getElementById('accentWheelSheet');
+    if (!host) return false;
+    try {
+      new MutationObserver(function () {
+        scan();
+        var cv = document.getElementById('msAccentWheel');
+        if (cv && cv === canvas && fields) { try { this.disconnect(); } catch (e) {} }
+      }).observe(host, { childList: true, subtree: true });
+    } catch (e) {}
+    return true;
+  }
+  if (!watchSheet()) {
+    var once = null;
+    try {
+      once = new MutationObserver(function () {
+        if (watchSheet()) { try { once.disconnect(); } catch (e) {} }
+      });
+      once.observe(document.body, { childList: true, subtree: true });
+    } catch (e) {}
+  }
   scan();
 })();

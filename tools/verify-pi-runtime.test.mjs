@@ -332,7 +332,9 @@ scenario("wheel_fields_stolen",
     // 不限定在弹层里找 .ms-picker：HEX/透明度会插进设置页那个轮盘。
     const p = path.join(d, "pi-app/src/main/assets/accent-wheel.js");
     const c = fs.readFileSync(p, "utf8");
-    const next = c.replace(/var host = document\.getElementById\('accentWheelSheet'\);/, "var host = null;");
+    // 全部替换：文件里不止一处 getElementById('accentWheelSheet')，
+    // 只替换第一处的话 ensureFields 之外那份还在，门禁照样放行。
+    const next = c.replace(/document\.getElementById\('accentWheelSheet'\)/g, "null");
     fs.writeFileSync(p, next);
     return next !== c;
   },

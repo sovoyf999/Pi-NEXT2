@@ -12,6 +12,22 @@
     try { return JSON.parse(ab[fn](payload) || '{}'); } catch (e) { return { ok: false, error: e.message }; }
   }
 
+  // 异步额度查询回来时按厂商 id 找回那一行；重绘后旧行自然作废。
+  var quotaRows = Object.create(null);
+  var quotaCache = Object.create(null);
+  window.piQuotaResult = function (e) {
+    // 原生回来的是 { provider, result }：按厂商 id 找回那一行，并发查询也不会串。
+    if (!e || typeof e !== 'object') return;
+    var id = String(e.provider || '');
+    var r = e.result;
+    var slot = quotaRows[id];
+    if (!slot) return;
+    delete quotaRows[id];
+    if (typeof slot.show === 'function') {
+      try { slot.show(r && typeof r === 'object' ? r : null); } catch (err) {}
+    }
+  };
+
   /** 登录页：给 KEY_PROVIDERS 里的套餐项加「用专属端点新建」按钮。 */
   function wirePlanPresets() {
     var host = $('pvPlanPresets');
@@ -61,17 +77,32 @@
       row.className = 'quota-balance-row';
       row.textContent = preset.name + ' · 查询中…';
       host.appendChild(row);
-      var r = call('queryProviderQuota', JSON.stringify({
-        provider: preset.id, url: req.url, bearer: req.bearer,
-      }));
-      if (!r.ok) {
-        row.textContent = preset.name + ' · ' + (r.error || '查询失败');
-      } else {
+      // 额度查询要发 HTTPS 请求（最长 8 秒），必须走异步，否则进入用量页就卡死。
+      var showQuota = function (r) {
+        if (!r || !r.ok) {
+          row.textContent = preset.name + ' · ' + ((r && r.error) || '查询失败');
+          return;
+        }
         var q = c.parseQuota(req.kind, r.body);
         row.textContent = preset.name + ' · ' + (q
           ? (q.currency + ' ' + Number(q.remaining).toFixed(2) + ' 可用'
             + (q.total != null ? ' / ' + Number(q.total).toFixed(2) : ''))
           : '余额格式无法识别（接口可用，字段未知）');
+      };
+      var payload = JSON.stringify({ provider: preset.id, url: req.url, bearer: req.bearer });
+      // 用量页重绘很频繁；同一厂商 60 秒内只真发一次请求，其余用上次的结果。
+      var now = Date.now();
+      var cached = quotaCache[preset.id];
+      if (cached && now - cached.at < 60000) {
+        showQuota(cached.result);
+      } else if (ab.queryProviderQuotaAsync) {
+        quotaRows[preset.id] = { row: row, show: function (r) { quotaCache[preset.id] = { at: Date.now(), result: r }; showQuota(r); } };
+        try { ab.queryProviderQuotaAsync(payload); } catch (e) {
+          delete quotaRows[preset.id];
+          showQuota({ ok: false, error: e && e.message ? e.message : '查询失败' });
+        }
+      } else {
+        showQuota(call('queryProviderQuota', payload));
       }
     } else {
       var hint = document.createElement('div');
