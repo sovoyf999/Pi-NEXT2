@@ -116,11 +116,17 @@
       window.piSetQuotaCards = renderQuotaCards;
     }
     wirePlanPresets();
-    var observer = new MutationObserver(function () {
-      wirePlanPresets();
-      if ($('usageBody') && !$('usageBody').classList.contains('hidden')) renderQuotaCards();
-    });
-    observer.observe(document.body, { childList: true, subtree: true });
+    // 只盯 usageBody 自己的子树。#quotaCards 是 usageBody 的兄弟节点，
+    // 而 renderQuotaCards() 会重写 #quotaCards —— 如果这里观察 body 的 subtree，
+    // 每次重绘都会再触发一次渲染，变成永远不结束的自激循环（页面不再空闲）。
+    var usageBody = $('usageBody');
+    if (usageBody) {
+      var observer = new MutationObserver(function () {
+        wirePlanPresets();
+        if (!usageBody.classList.contains('hidden')) renderQuotaCards();
+      });
+      observer.observe(usageBody, { childList: true, subtree: true });
+    }
   }
 
   window.piRefreshQuota = renderQuotaCards;
