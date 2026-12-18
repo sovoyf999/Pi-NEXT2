@@ -3772,7 +3772,6 @@ final class WebBridge {
      * 自动拉取接口的模型清单：GET /models，把 id 和能猜到的上下文窗口返回给页面。
      * 返回 {"ok":true,"status":200,"models":[{"id":"x","contextWindow":128000}],"detail":""}
      */
-    @JavascriptInterface
     /**
      * 查询厂商套餐余额。只接受内置的公开余额端点（白名单在 quota-core.js），
      * Key 从本机已保存配置读或从参数临时传入；HTTP 请求只带 Authorization /
