@@ -4413,6 +4413,43 @@ final class WebBridge {
         host.getSharedPreferences("pi_onboard", Context.MODE_PRIVATE).edit().putBoolean("done", true).apply();
     }
 
+    // ---------------- 系统面板：Shizuku 状态 / 内存 / 耗电 ----------------
+    // 纯逻辑与 assets/system-core.js 对齐；原生实现见 SystemBridge.kt。
+
+    private SystemBridge systemBridge;
+
+    private synchronized SystemBridge system() {
+        if (systemBridge == null) systemBridge = new SystemBridge(host);
+        return systemBridge;
+    }
+
+    @JavascriptInterface
+    public String systemInfo() {
+        try {
+            return system().info();
+        } catch (Throwable t) {
+            return fileError("读取系统信息失败：" + t.getMessage());
+        }
+    }
+
+    @JavascriptInterface
+    public String memoryInfo() {
+        try {
+            return system().memoryInfo();
+        } catch (Throwable t) {
+            return fileError("读取内存失败：" + t.getMessage());
+        }
+    }
+
+    @JavascriptInterface
+    public String batteryInfo() {
+        try {
+            return system().batteryInfo();
+        } catch (Throwable t) {
+            return fileError("读取电量失败：" + t.getMessage());
+        }
+    }
+
     @JavascriptInterface
     public boolean isIgnoringBatteryOptimizations() {
         try {

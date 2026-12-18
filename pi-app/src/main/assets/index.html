@@ -237,6 +237,7 @@ var us=localStorage.getItem('pi.uiStyle')==='material'?'material':'miuix';docume
       <button class="dw-tool" id="drawerModel"><svg class="icon"><use href="#i-sliders"></use></svg><span>模型</span></button>
       <button class="dw-tool" id="drawerCaps"><svg class="icon"><use href="#i-toggle"></use></svg><span>能力</span></button>
       <button class="dw-tool" id="drawerExt"><svg class="icon"><use href="#i-apps"></use></svg><span>扩展</span></button>
+      <button class="dw-tool" id="drawerSys"><svg class="icon"><use href="#i-sliders"></use></svg><span>系统</span></button>
       <button class="dw-tool" id="drawerSched"><svg class="icon"><use href="#i-clock"></use></svg><span>定时</span></button>
       <button class="dw-tool" id="drawerUsage"><svg class="icon"><use href="#i-chart"></use></svg><span>用量</span></button>
       <button class="dw-tool" id="drawerBookmarks"><svg class="icon"><use href="#i-bookmark"></use></svg><span>收藏</span></button>
@@ -352,6 +353,17 @@ var us=localStorage.getItem('pi.uiStyle')==='material'?'material':'miuix';docume
   </div>
 
   <div id="extScrim" class="hidden"></div>
+  <div id="sysScrim" class="hidden"></div>
+  <div id="sysSheet" class="hidden" role="dialog" aria-label="系统">
+    <div class="sheet-handle"></div>
+    <div class="sheet-head">
+      <div class="sheet-title">系统</div>
+      <button id="sysRefresh" class="icon-btn" title="刷新"><svg class="icon"><use href="#i-refresh"></use></svg></button>
+      <button id="sysClose" class="icon-btn"><svg class="icon"><use href="#i-x"></use></svg></button>
+    </div>
+    <div id="sysBody" class="sys-body"></div>
+  </div>
+
   <div id="extSheet" class="hidden">
     <div class="sheet-handle"></div>
     <div class="sheet-head">
@@ -997,6 +1009,8 @@ var us=localStorage.getItem('pi.uiStyle')==='material'?'material':'miuix';docume
 <script src="purify.js"></script>
 <script src="pi-protocol.js"></script>
 <script src="app.js"></script>
+<script src="system-core.js"></script>
+<script src="system-panel.js"></script>
 <script src="extras.js"></script>
 <script src="ui-style.js"></script>
 <script>

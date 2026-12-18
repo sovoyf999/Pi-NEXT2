@@ -48,6 +48,8 @@ jobs:
           node --check pi-app/src/main/assets/pi-governance.js
           node --check pi-app/src/main/assets/pi-protocol.js
           node --check pi-app/src/main/assets/pi-webfetch.js
+          node --check pi-app/src/main/assets/system-core.js
+          node --check pi-app/src/main/assets/system-panel.js
           node --check permission-extension.js
 
       - name: Unit gates (pure Node)
@@ -55,6 +57,7 @@ jobs:
           node tools/verify-permission-unit.mjs
           node tools/verify-subagent-unit.mjs
           node tools/verify-webfetch-unit.mjs
+          node tools/verify-system-unit.mjs
           node tools/verify-governance-unit.mjs
           node tools/governance-engine.test.mjs
           node tools/governance-labels.test.mjs
@@ -131,6 +134,7 @@ jobs:
           node tools/verify-permission-unit.test.mjs
           node tools/verify-subagent-unit.test.mjs
           node tools/verify-webfetch-unit.test.mjs
+          node tools/verify-system-unit.test.mjs
           node tools/verify-ask-unit.test.mjs
           node tools/verify-pi-runtime.test.mjs
           node tools/verify-keyboard-pos.test.mjs
