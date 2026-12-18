@@ -26,9 +26,12 @@ const FILES = [
 ];
 function copyRepo(dir) {
   for (const f of FILES) {
+    const src = path.join(root, f);
+    // usr.zip 是发布产物、不进 git，CI 里没有；缺了就跳过，门禁自己也会 SKIP。
+    if (!fs.existsSync(src)) continue;
     const dst = path.join(dir, f);
     fs.mkdirSync(path.dirname(dst), { recursive: true });
-    fs.copyFileSync(path.join(root, f), dst);
+    fs.copyFileSync(src, dst);
   }
   // 复制 gate 依赖的 check-runtime-pack.py（usr.zip 检查）
   const dst = path.join(dir, "tools/check-runtime-pack.py");

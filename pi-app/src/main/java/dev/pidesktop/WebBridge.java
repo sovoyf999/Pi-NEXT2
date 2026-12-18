@@ -982,7 +982,6 @@ final class WebBridge {
         return false;
     }
 
-    @JavascriptInterface
     /**
      * Office 文档预览：用运行时自带 python3 + zipfile/xml 提取纯文本/行列，
      * 不引入第三方解析器。文件名与支持的扩展名由调用方（前端）判断；
