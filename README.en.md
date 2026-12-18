@@ -350,7 +350,7 @@ done
 node --check permission-extension.js
 
 # Gates
-node tools/verify-permission-unit.mjs     # 12 cases
+node tools/verify-permission-unit.mjs     # 23 cases
 node tools/verify-subagent-unit.mjs       # 8 cases
 node tools/verify-webfetch-unit.mjs       # 8 cases (webfetch tool)
 node tools/verify-backup-unit.mjs         # 9 cases (PIBK1 encrypted backup: roundtrip/tamper/cross-check)

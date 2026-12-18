@@ -69,8 +69,8 @@
         ".pi/board.md": "d368698428ab012455726f3b5aabe2b9ab367d265060ed8c7fee56711c864f97",
         "AGENTS.md": "db36040357bce857e2c210d00b6876cb5226342d4820f1b9864a5618e9e42a8b",
         "SECURITY.md": "3d979f38befe511b153caf34f806324ca9265c2e7701b6e7f650f581aca8da37",
-        "permission-extension.js": "5e89e80c358226bf3f32e3d95df0c1119c134f766208a6cda48bd0ce29e51fc6",
-        "pi-app/src/main/assets/pi-permission.js": "5e89e80c358226bf3f32e3d95df0c1119c134f766208a6cda48bd0ce29e51fc6"
+        "permission-extension.js": "6fed1eb65ed1c6971c415c68a42e98ebe4188d906ce454459e062204d5d1f3a5",
+        "pi-app/src/main/assets/pi-permission.js": "6fed1eb65ed1c6971c415c68a42e98ebe4188d906ce454459e062204d5d1f3a5"
       }
     },
     "core": {

@@ -29,13 +29,13 @@ function runIn(dir) {
 
 // ---- 1. 真实仓库里跑通 ----
 const real = runIn(root);
-chk("real_repo_passes", real.code === 0 && /permission unit gate OK: 19\/19/.test(real.out), real.out.slice(0, 300));
+chk("real_repo_passes", real.code === 0 && /permission unit gate OK: 23\/23/.test(real.out), real.out.slice(0, 300));
 
 // ---- 2. 用例数对得上源码里的注释编号 ----
 const src = fs.readFileSync(path.join(here, "verify-permission-unit.mjs"), "utf8");
 const caseNums = [...src.matchAll(/^\/\/ (\d+)\. /gm)].map((m) => Number(m[1]));
 const maxCase = caseNums.length ? Math.max(...caseNums) : 0;
-chk("case_count_matches", /19\/19/.test(real.out) && maxCase === 19, { maxCase });
+chk("case_count_matches", /23\/23/.test(real.out) && maxCase === 23, { maxCase });
 
 // ---- 3. 注入回归 → 必须红 ----
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "perm-test-"));

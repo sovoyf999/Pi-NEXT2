@@ -308,7 +308,7 @@ done
 node --check permission-extension.js
 
 # 门禁
-node tools/verify-permission-unit.mjs     # 12 例
+node tools/verify-permission-unit.mjs     # 23 例
 node tools/verify-subagent-unit.mjs       # 8 例
 node tools/verify-webfetch-unit.mjs       # 8 例（webfetch 抓取工具）
 node tools/verify-backup-unit.mjs         # 9 例（PIBK1 加密备份：往返/篡改/交叉验证）
