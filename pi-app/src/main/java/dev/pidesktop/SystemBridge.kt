@@ -1,10 +1,12 @@
 package dev.pidesktop
 
 import android.content.Context
+import android.content.pm.PackageManager
 import android.os.BatteryManager
 import android.os.Process
 import java.io.File
 import org.json.JSONObject
+import rikka.shizuku.Shizuku
 
 /**
  * 系统能力：Shizuku 特权通道（可选）、耗电统计、内存面板。
@@ -28,19 +30,47 @@ internal class SystemBridge(private val context: Context) {
     private fun shizukuState(): JSONObject {
         val out = JSONObject()
         try {
+            // Shizuku API 随包提供，binder 由 ShizukuProvider 经内容提供器注入。
+            // 这里只探测状态；授权必须用户在系统弹窗里点允许，不自行 granting。
             val cls = Class.forName("rikka.shizuku.Shizuku")
             val binder = cls.getMethod("getBinder").invoke(null)
-            if (binder != null) {
-                out.put("ok", true).put("state", "ready").put("note", "Shizuku 已连接")
+            if (Shizuku.pingBinder() && binder != null) {
+                val ready = Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED
+                out.put("ok", ready)
+                    .put("state", if (ready) "ready" else "no_permission")
+                    .put("version", Shizuku.getVersion())
+                    .put("note", if (ready) "Shizuku 已连接并授权"
+                           else "Shizuku 已连接但尚未授权，点下面的按钮申请")
             } else {
-                out.put("ok", false).put("state", "no_permission")
-                    .put("note", "Shizuku 已安装但未授权，请在 Shizuku 应用里给 Pi Desktop 授权")
+                out.put("ok", false).put("state", "unavailable")
+                    .put("note", "未检测到 Shizuku；请先安装并启动 Shizuku，耗电与内存使用本地估算")
             }
         } catch (t: Throwable) {
             out.put("ok", false).put("state", "unavailable")
                 .put("note", "未检测到 Shizuku；特权查询不可用，耗电与内存使用本地估算")
         }
         return out
+    }
+
+    /** 申请 Shizuku 授权：必须由用户在 Shizuku 的系统弹窗里确认。 */
+    fun requestShizukuPermission(): String {
+        return try {
+            val out = JSONObject()
+            if (!Shizuku.pingBinder()) {
+                out.put("ok", false).put("state", "unavailable")
+                    .put("note", "Shizuku 服务未运行，先激活 Shizuku")
+            } else if (Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED) {
+                out.put("ok", true).put("state", "ready").put("note", "Shizuku 已授权")
+            } else {
+                Shizuku.requestPermission(88)
+                out.put("ok", true).put("state", "requested")
+                    .put("note", "已弹出 Shizuku 授权请求，请在系统弹窗里允许")
+            }
+            out.toString()
+        } catch (t: Throwable) {
+            JSONObject().put("ok", false).put("state", "unavailable")
+                .put("note", "申请授权失败：" + (t.message ?: "未知错误")).toString()
+        }
     }
 
     /** 内存面板：/proc/meminfo + 自身 RSS + PiService 子进程数。 */

@@ -117,11 +117,20 @@
     var spendHost = document.createElement('div');
     spendHost.className = 'quota-spend';
     host.appendChild(spendHost);
+    // 用量历史统计要扫会话文件，绝不能在 JS 线程同步等它；这里只从共享缓存读，
+    // app.js 的 usageHistoryAsync 回调会更新缓存并重画消费卡。
+    var h = window.piUsageHistoryShared && window.piUsageHistoryShared(14);
+    var byModel = h && h.byModel;
     var hist = {};
-    try {
-      var h = JSON.parse(ab && ab.usageHistory ? ab.usageHistory(30) : '{}');
-      hist = h.byModel || {};
-    } catch (e) {}
+    if (Array.isArray(byModel)) {
+      // usageHistory 返回的是 [{key,input,output,cacheRead,cacheWrite,tokens}]，
+      // providerSpendCards 收的是 {key:[in,out,cacheRead,cacheWrite]}。
+      byModel.forEach(function (x) {
+        if (x && typeof x.key === 'string') hist[x.key] = [x.input, x.output, x.cacheRead, x.cacheWrite];
+      });
+    } else if (byModel && typeof byModel === 'object') {
+      hist = byModel;
+    }
     var cards = c.providerSpendCards(hist);
     if (!cards.length) {
       var empty = document.createElement('div');
@@ -152,9 +161,14 @@
     // 每次重绘都会再触发一次渲染，变成永远不结束的自激循环（页面不再空闲）。
     var usageBody = $('usageBody');
     if (usageBody) {
+      var refreshTimer = 0;
       var observer = new MutationObserver(function () {
         wirePlanPresets();
-        if (!usageBody.classList.contains('hidden')) renderQuotaCards();
+        if (usageBody.classList.contains('hidden')) return;
+        clearTimeout(refreshTimer);
+        refreshTimer = setTimeout(function () {
+          if (!usageBody.classList.contains('hidden')) renderQuotaCards();
+        }, 120);
       });
       observer.observe(usageBody, { childList: true, subtree: true });
     }

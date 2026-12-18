@@ -449,7 +449,10 @@ internal class ComponentInstaller(private val context: Context) {
                 val e: ZipEntry = zin.nextEntry ?: break
                 entries++
                 if (entries > MAX_ENTRIES) throw IllegalStateException("条目数超过上限")
-                val rel = safePath(e.name) ?: throw IllegalStateException("条目路径不安全：" + e.name)
+                // tar/zip 的目录条目名带尾斜杠（pandoc-3.6.3/），safePath 按 Zip Slip
+                // 防线拒绝空段；目录条目先剥掉尾斜杠再做校验，仍拒绝 "a//b"、".." 等。
+                val entryName = if (e.isDirectory) e.name.trimEnd('/') else e.name
+                val rel = safePath(entryName) ?: throw IllegalStateException("条目路径不安全：" + e.name)
                 val dest = File(outDir, rel.path)
                 if (e.isDirectory) {
                     dest.mkdirs()
@@ -494,7 +497,9 @@ internal class ComponentInstaller(private val context: Context) {
                     val sizeField = String(header, 124, 12, Charsets.US_ASCII).trim().trimEnd('\u0000').trim()
                     val size = if (sizeField.isEmpty()) 0L else sizeField.toLong(8)
                     val type = header[156].toInt().toChar()
-                    val rel = safePath(fullName) ?: throw IllegalStateException("条目路径不安全：$fullName")
+                    // tar 的目录条目名一律带尾部 '/'，safePath 拒空段；目录先去掉尾斜杠再校验。
+                    val checkedName = if (type == '5') fullName.trimEnd('/') else fullName
+                    val rel = safePath(checkedName) ?: throw IllegalStateException("条目路径不安全：$fullName")
                     val dest = File(outDir, rel.path)
                     if (type == '5') {
                         dest.mkdirs()
