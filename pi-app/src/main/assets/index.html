@@ -300,6 +300,7 @@ var us=localStorage.getItem('pi.uiStyle')==='material'?'material':'miuix';docume
       <div class="pv-sum-item pv-sum-default"><span class="pv-sum-lbl">默认接口</span><span class="pv-sum-val" id="pvDefault">—</span></div>
       <label class="field-label">选择接口</label>
       <select id="pvSelect" class="login-input"></select>
+      <div id="pvPlanPresets" class="pv-plan-presets"></div>
       <div id="pvEditor" class="pv-editor"></div>
       <div id="oauthFlow" class="hidden">
         <div id="oauthStatus" class="auth-status"></div>
@@ -474,6 +475,7 @@ var us=localStorage.getItem('pi.uiStyle')==='material'?'material':'miuix';docume
       <button id="usageRefresh" class="chip">刷新</button>
       <button id="usageClosePage" class="icon-btn" aria-label="关闭"><svg class="icon"><use href="#i-x"></use></svg></button>
     </header>
+    <div id="quotaCards" class="quota-cards"></div>
     <div id="usageBody" class="usage-body"></div>
   </section>
 
@@ -1025,6 +1027,8 @@ var us=localStorage.getItem('pi.uiStyle')==='material'?'material':'miuix';docume
 <script src="git-core.js"></script>
 <script src="git-panel.js"></script>
 <script src="sched-core.js"></script>
+<script src="quota-core.js"></script>
+<script src="quota-panel.js"></script>
 <script src="extras.js"></script>
 <script src="ui-style.js"></script>
 <script>

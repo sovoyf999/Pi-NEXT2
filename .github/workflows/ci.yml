@@ -51,6 +51,8 @@ jobs:
           node --check pi-app/src/main/assets/git-core.js
           node --check pi-app/src/main/assets/git-panel.js
           node --check pi-app/src/main/assets/sched-core.js
+          node --check pi-app/src/main/assets/quota-core.js
+          node --check pi-app/src/main/assets/quota-panel.js
           node --check permission-extension.js
 
       - name: Unit gates (pure Node)
@@ -67,6 +69,7 @@ jobs:
           node tools/verify-backup-unit.mjs
           node tools/verify-git-unit.mjs
           node tools/verify-schedule-unit.mjs
+          node tools/verify-quota-unit.mjs
 
       - name: Python agent-lane controller tests
         run: python3 -m unittest discover -s tests -v
@@ -139,6 +142,7 @@ jobs:
           node tools/verify-webfetch-unit.test.mjs
           node tools/verify-backup-unit.test.mjs
           node tools/verify-git-unit.test.mjs
+          node tools/verify-quota-unit.test.mjs
           node tools/verify-ask-unit.test.mjs
           node tools/verify-pi-runtime.test.mjs
           node tools/verify-keyboard-pos.test.mjs

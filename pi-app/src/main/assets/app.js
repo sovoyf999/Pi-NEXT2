@@ -7483,6 +7483,7 @@
       loadUsage();
       loadUsageHistory();
     }
+    try { if (window.piRefreshQuota) window.piRefreshQuota(); } catch (e) {}
   }
 
   function jumpToBookmark(text) {
@@ -12760,6 +12761,22 @@ var slashCache = { at: 0, prompts: [], skills: [] };
   window.piRpcLog = function (line) { window.piSlotLog(0, line); };
 
   window.piOpenLogin = openLogin;
+  // 给套餐预设填表单：打开「新建自定义接口」，按预设填端点/协议/模型。
+  window.piOpenProviderEditor = function (prefill) {
+    openLogin('custom');
+    pvState.sel = 'new';
+    pvRenderEditor();
+    var f = prefill || {};
+    try {
+      if ($('pvId')) $('pvId').value = String(f.id || '').toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 40);
+      if ($('pvName')) $('pvName').value = String(f.name || '');
+      if ($('pvUrl')) $('pvUrl').value = String(f.url || '');
+      if ($('pvApi') && f.api) $('pvApi').value = String(f.api);
+      if ($('pvAuthMode')) $('pvAuthMode').value = f.authHeader === false ? '0' : '1';
+      if ($('pvModels')) $('pvModels').value = String(f.models || '');
+      pvUpdateModelCount();
+    } catch (e) {}
+  };
   window.piAuthLine = piAuthLine;
   window.piAuthState = piAuthState;
 

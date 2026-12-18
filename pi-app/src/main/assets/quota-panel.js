@@ -1,0 +1,129 @@
+/* quota-panel.js — 套餐预设入口 + 用量页厂商额度/消费卡片。
+   依赖 quota-core.js（纯逻辑）与 AndroidBridge；所有文本走 textContent。 */
+(function () {
+  'use strict';
+  function $(id) { return document.getElementById(id); }
+  function core() { return window.PiQuotaCore || null; }
+  function toast(m) { try { if (window.piToast) window.piToast(m); } catch (e) {} }
+
+  function call(fn, payload) {
+    var ab = window.AndroidBridge;
+    if (!ab || typeof ab[fn] !== 'function') return { ok: false, error: '接口未连接' };
+    try { return JSON.parse(ab[fn](payload) || '{}'); } catch (e) { return { ok: false, error: e.message }; }
+  }
+
+  /** 登录页：给 KEY_PROVIDERS 里的套餐项加「用专属端点新建」按钮。 */
+  function wirePlanPresets() {
+    var host = $('pvPlanPresets');
+    var c = core();
+    if (!host || !c || host._piPlanBound) return;
+    host._piPlanBound = true;
+    c.PLAN_PRESETS.forEach(function (p) {
+      var b = document.createElement('button');
+      b.className = 'plan-preset';
+      b.type = 'button';
+      b.textContent = p.name + ' · 用专属端点新建';
+      b.addEventListener('click', function () {
+        // 复用自定义接口表单：填好端点/协议/模型清单，用户只需粘 Key 后保存。
+        if (!window.piOpenProviderEditor) { toast('请打开接口面板后再试'); return; }
+        window.piOpenProviderEditor({
+          name: p.name,
+          url: p.baseUrl,
+          api: p.api,
+          models: p.models.join('\n'),
+        });
+        toast('已填入 ' + p.name + ' 的专属端点与模型，粘上套餐 Key 保存即可');
+      });
+      host.appendChild(b);
+    });
+  }
+
+  /** 用量页：厂商余额卡（能查的厂商查公开接口）+ 本地按厂商消费卡。 */
+  function renderQuotaCards() {
+    var host = $('quotaCards');
+    var c = core();
+    if (!host || !c) return;
+    host.innerHTML = '';
+    var ab = window.AndroidBridge;
+    var using = '';
+    try { using = JSON.parse(ab && ab.getAgentSettings ? ab.getAgentSettings() : '{}').defaultProvider || ''; } catch (e) {}
+
+    var titles = document.createElement('div');
+    titles.className = 'quota-card-title';
+    titles.textContent = '厂商额度';
+    host.appendChild(titles);
+
+    // 可查余额的内置预设（只对当前正在使用的厂商发请求，不遍历全部 Key）。
+    var preset = c.planPreset(using);
+    if (preset && preset.quota && ab && typeof ab.queryProviderQuota === 'function') {
+      var req = c.quotaRequest(preset.id, '');
+      var row = document.createElement('div');
+      row.className = 'quota-balance-row';
+      row.textContent = preset.name + ' · 查询中…';
+      host.appendChild(row);
+      var r = call('queryProviderQuota', JSON.stringify({
+        provider: preset.id, url: req.url, bearer: req.bearer,
+      }));
+      if (!r.ok) {
+        row.textContent = preset.name + ' · ' + (r.error || '查询失败');
+      } else {
+        var q = c.parseQuota(req.kind, r.body);
+        row.textContent = preset.name + ' · ' + (q
+          ? (q.currency + ' ' + Number(q.remaining).toFixed(2) + ' 可用'
+            + (q.total != null ? ' / ' + Number(q.total).toFixed(2) : ''))
+          : '余额格式无法识别（接口可用，字段未知）');
+      }
+    } else {
+      var hint = document.createElement('div');
+      hint.className = 'quota-balance-row';
+      hint.textContent = using && !preset
+        ? '当前厂商 ' + using + ' 没有公开额度接口，下面显示本地统计'
+        : '未选择支持额度查询的厂商，下面显示本地统计';
+      host.appendChild(hint);
+    }
+
+    // 本地按厂商消费：usageHistory 已有 byModel，零网络。
+    var spendHost = document.createElement('div');
+    spendHost.className = 'quota-spend';
+    host.appendChild(spendHost);
+    var hist = {};
+    try {
+      var h = JSON.parse(ab && ab.usageHistory ? ab.usageHistory(30) : '{}');
+      hist = h.byModel || {};
+    } catch (e) {}
+    var cards = c.providerSpendCards(hist);
+    if (!cards.length) {
+      var empty = document.createElement('div');
+      empty.className = 'quota-balance-row';
+      empty.textContent = '本地还没有用量记录';
+      spendHost.appendChild(empty);
+      return;
+    }
+    cards.forEach(function (it) {
+      var card = document.createElement('div');
+      card.className = 'quota-spend-card';
+      var n = document.createElement('b'); n.textContent = it.provider;
+      var t = document.createElement('span');
+      t.textContent = it.models + ' 个模型 · ' + it.tokens.toLocaleString() + ' tokens';
+      card.appendChild(n); card.appendChild(t);
+      spendHost.appendChild(card);
+    });
+  }
+
+  function wire() {
+    if (!window.piSetQuotaCards) {
+      // usage 页每次重绘后由 app.js 调一次；这里也做一次 DOM 监听兜底。
+      window.piSetQuotaCards = renderQuotaCards;
+    }
+    wirePlanPresets();
+    var observer = new MutationObserver(function () {
+      wirePlanPresets();
+      if ($('usageBody') && !$('usageBody').classList.contains('hidden')) renderQuotaCards();
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+  }
+
+  window.piRefreshQuota = renderQuotaCards;
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', wire);
+  else wire();
+})();

@@ -4032,6 +4032,79 @@ final class WebBridge {
      * 自动拉取接口的模型清单：GET /models，把 id 和能猜到的上下文窗口返回给页面。
      * 返回 {"ok":true,"status":200,"models":[{"id":"x","contextWindow":128000}],"detail":""}
      */
+    /**
+     * 查询厂商套餐余额。只接受内置的公开余额端点（白名单在 quota-core.js），
+     * Key 从本机已保存配置读或从参数临时传入；HTTP 请求只带 Authorization /
+     * api_key，不拼任何本机路径。查询失败如实返回，不编数字。
+     */
+    @JavascriptInterface
+    public String queryProviderQuota(final String json) {
+        String provider = "", key = "", url = "";
+        boolean bearer = true;
+        try {
+            JsonReader r = new JsonReader(new java.io.StringReader(json == null ? "" : json));
+            Object o;
+            try { o = MainActivity.readJson(r); } finally { r.close(); }
+            if (o instanceof Map) {
+                Map<String, Object> m = MainActivity.castMap(o);
+                provider = strOf(m.get("provider"), "").trim();
+                key = strOf(m.get("key"), "").trim();
+                url = strOf(m.get("url"), "").trim();
+                Object b = m.get("bearer");
+                bearer = !(b instanceof Boolean) || Boolean.TRUE.equals(b);
+            }
+        } catch (Throwable t) {
+            return "{\"ok\":false,\"error\":\"参数格式错误\"}";
+        }
+        // 端点白名单：只允许 quota-core.js 里三个已知 URL，防 SSRF / 本地接口探测。
+        boolean known = url.equals("https://api.moonshot.cn/v1/users/me/balance")
+                || url.startsWith("https://api.minimaxi.com/v1/payin/get_balance")
+                || url.equals("https://openrouter.ai/api/v1/credits");
+        if (!known) return "{\"ok\":false,\"error\":\"不支持的额度查询端点\"}";
+        if (key.isEmpty() && !provider.isEmpty()) {
+            try {
+                Map<String, Object> root = readMapFileStrict(agentConfigFile("models.json"));
+                Object pobj = root.get("providers");
+                if (pobj instanceof Map) {
+                    Object po = MainActivity.castMap(pobj).get(provider);
+                    if (po instanceof Map) key = strOf(MainActivity.castMap(po).get("apiKey"), "");
+                }
+            } catch (Throwable t) { /* 读不到就当没 Key，下面如实报错 */ }
+        }
+        if (key.isEmpty() || "local".equals(key)) {
+            return "{\"ok\":false,\"error\":\"这个厂商没有配置 API Key，无法查询额度\"}";
+        }
+        java.net.HttpURLConnection conn = null;
+        try {
+            conn = (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
+            conn.setRequestMethod("GET");
+            conn.setConnectTimeout(6000);
+            conn.setReadTimeout(8000);
+            conn.setInstanceFollowRedirects(false);
+            if (bearer) conn.setRequestProperty("Authorization", "Bearer " + key);
+            conn.setRequestProperty("Accept", "application/json");
+            conn.setRequestProperty("User-Agent", "PiDesktop-Android");
+            int code = conn.getResponseCode();
+            java.io.InputStream is = code >= 400 ? conn.getErrorStream() : conn.getInputStream();
+            StringBuilder sb = new StringBuilder();
+            if (is != null) {
+                java.io.BufferedReader br = new java.io.BufferedReader(new InputStreamReader(is, "UTF-8"));
+                char[] buf = new char[4096];
+                int n, tot = 0;
+                while ((n = br.read(buf)) > 0 && tot < 65536) { sb.append(buf, 0, n); tot += n; }
+                br.close();
+            }
+            if (code < 200 || code >= 300) {
+                return "{\"ok\":false,\"error\":\"额度接口返回 HTTP " + code + "（Key 或套餐不支持）\"}";
+            }
+            return "{\"ok\":true,\"body\":" + MainActivity.quote(sb.toString()) + "}";
+        } catch (Throwable t) {
+            return "{\"ok\":false,\"error\":\"额度查询失败：" + String.valueOf(t.getMessage()) + "\"}";
+        } finally {
+            try { if (conn != null) conn.disconnect(); } catch (Throwable ignored) { }
+        }
+    }
+
     @JavascriptInterface
     public String fetchProviderModels(final String json) {
         String url = "", modelsUrl = "", key = "", api = "openai-completions", id = "";

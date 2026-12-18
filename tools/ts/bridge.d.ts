@@ -130,6 +130,7 @@ export interface AndroidBridge {
   saveCustomProviderEx(json: string): string;
   clearCustomProviderKey(id: string): string;
   testProviderJson(json: string): string;
+  queryProviderQuota(json: string): string;
   fetchProviderModels(json: string): string;
   appInfo(): string;
   piRuntimeInfo(): string;
