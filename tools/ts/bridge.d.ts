@@ -134,6 +134,13 @@ export interface AndroidBridge {
   requestIgnoreBatteryOptimizations(): boolean;
   openAppSettings(): boolean;
   workspacePath(): string;
+  workspaceRootPath(): string;
+  componentList(): string;
+  componentStatus(id: string): string;
+  componentInstall(id: string): void;
+  componentRemove(id: string): void;
+  pandocConvertAsync(src: string, dst: string): void;
+  ocrImageAsync(src: string, dst: string, lang: string): void;
   listProjects(): string;
   selectProject(rel: string): string;
   send(b64: string): void;

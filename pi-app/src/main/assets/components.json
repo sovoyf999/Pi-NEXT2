@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "note": "可选组件清单。下载地址必须是 https，sha256 必须是 64 位小写十六进制；两者任一缺失都视为不可安装。",
+  "components": [
+    {
+      "id": "pandoc",
+      "name": "Pandoc 文档转换",
+      "desc": "Markdown / Word / HTML / EPUB 互转，官方 arm64 静态构建，离线运行",
+      "version": "3.6.3",
+      "url": "https://github.com/jgm/pandoc/releases/download/3.6.3/pandoc-3.6.3-linux-arm64.tar.gz",
+      "sha256": "4e774cb1bdb6e56bc55b8eb79200bd9aa6a39905a04ecda7267f5149116f0881",
+      "size": 35687915,
+      "bin": "pandoc",
+      "requires": []
+    },
+    {
+      "id": "tessdata-chi-sim",
+      "name": "OCR 简体中文训练数据",
+      "desc": "Tesseract 的 chi_sim 语言包，约 2.5 MB；OCR 本体已随运行时提供",
+      "version": "4.1.0",
+      "url": "https://github.com/tesseract-ocr/tessdata_fast/raw/4.1.0/chi_sim.traineddata",
+      "sha256": "a5fcb6f0db1e1d6d8522f39db4e848f05984669172e584e8d76b6b3141e1f730",
+      "size": 2469156,
+      "bin": "",
+      "target": "tessdata",
+      "requires": []
+    },
+    {
+      "id": "tessdata-chi-trad",
+      "name": "OCR 繁体中文训练数据",
+      "desc": "Tesseract 的 chi_tra 语言包，约 2.6 MB",
+      "version": "4.1.0",
+      "url": "https://github.com/tesseract-ocr/tessdata_fast/raw/4.1.0/chi_tra.traineddata",
+      "sha256": "529c5b5797d64b126065cd55f2bb4c7fd7b15790798091b1ff259941a829330b",
+      "size": 2366642,
+      "bin": "",
+      "target": "tessdata",
+      "requires": []
+    }
+  ]
+}
