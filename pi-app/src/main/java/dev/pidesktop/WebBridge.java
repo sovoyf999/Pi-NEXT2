@@ -635,27 +635,50 @@ final class WebBridge {
     private File safeWorkspaceFile(String rel) {
         try {
             String s = rel == null ? "" : rel.trim();
+            File root, f;
             if (s.startsWith("/")) {
                 // Tools report the files they wrote as absolute paths (cwd is the
                 // workspace). Resolve those against the whole workspace instead of
                 // joining them onto the current project dir, which made every
                 // artifact click fail with "文件不存在". Absolute access stays
                 // inside home/workspace so .pi credentials remain unreachable.
-                File workspace = new File(host.getFilesDir(), "home/workspace");
-                File f = new File(s);
-                String wp = workspace.getCanonicalPath();
-                String fp = f.getCanonicalPath();
-                if (!fp.equals(wp) && !fp.startsWith(wp + File.separator)) return null;
-                return f;
+                root = new File(host.getFilesDir(), "home/workspace");
+                f = new File(s);
+            } else {
+                root = workspaceRoot();
+                f = new File(root, s);
             }
-            File root = workspaceRoot();
-            File f = new File(root, s);
+            // 真实路径核对：canonical 必须落在工作区内。
             String rp = root.getCanonicalPath();
             String fp = f.getCanonicalPath();
             if (!fp.equals(rp) && !fp.startsWith(rp + File.separator)) return null;
+            // 字面路径核对：从根到目标逐段看有没有符号链接。只比 canonical
+            // 拦不住「工作区内的链接指向外部」之后再被 replace 的竞态。
+            if (!literalWithinRoot(root, f)) return null;
             return f;
         } catch (Throwable t) {
             return null;
+        }
+    }
+
+    /** 字面路径逐段校验：每一段都必须是根目录下的真实子项，且自身不是符号链接。 */
+    private static boolean literalWithinRoot(File root, File target) {
+        try {
+            String r = root.getAbsolutePath();
+            String t = target.getAbsolutePath();
+            if (!t.equals(r) && !t.startsWith(r + File.separator)) return false;
+            if (t.equals(r)) return true;
+            String rest = t.substring(r.length() + 1);
+            File cursor = new File(r);
+            for (String seg : rest.split(File.separator)) {
+                if (seg.isEmpty() || seg.equals(".")) continue;
+                if (seg.equals("..")) return false;
+                cursor = new File(cursor, seg);
+                if (java.nio.file.Files.isSymbolicLink(cursor.toPath())) return false;
+            }
+            return true;
+        } catch (Throwable t) {
+            return false;
         }
     }
 
@@ -1219,37 +1242,53 @@ final class WebBridge {
             String prefix = outDir.getCanonicalPath() + File.separator;
             long total = 0; int files = 0;
             boolean aborted = false;
+            boolean bomb = false;
             final long limit = 300L * 1024 * 1024;
+            final int maxEntries = 2000;
+            final long perEntry = 64L * 1024 * 1024;
+            final long ratioLimit = 100L;
             java.util.zip.ZipFile z = new java.util.zip.ZipFile(src);
             try {
                 java.util.Enumeration<? extends java.util.zip.ZipEntry> en = z.entries();
                 int guard = 0;
-                while (!aborted && en.hasMoreElements() && guard++ < 5000) {
+                while (!aborted && en.hasMoreElements() && guard++ < maxEntries) {
                     java.util.zip.ZipEntry e = en.nextElement();
                     String name = e.getName();
                     if (zipNameUnsafe(name)) continue;
                     File out = new File(outDir, name);
                     if (!out.getCanonicalPath().startsWith(prefix)) continue;
+                    // 字面路径逐段核对：拒绝符号链接（含先校验后替换的 TOCTOU）。
+                    if (!literalWithinRoot(outDir, out)) continue;
                     if (e.isDirectory()) { out.mkdirs(); continue; }
                     File parent = out.getParentFile();
                     if (parent != null && !parent.isDirectory() && !parent.mkdirs()) continue;
+                    // 压缩炸弹防线：单条目解压上限、压缩比上限。
+                    long declared = e.getSize();
+                    long packed = e.getCompressedSize();
+                    if (declared > perEntry) { bomb = true; continue; }
+                    if (declared > 1024 * 1024 && packed > 0 && declared / packed > ratioLimit) {
+                        bomb = true; continue;
+                    }
                     // Check the budget BEFORE writing: the old code wrote first
                     // and only then broke the inner loop, so the outer loop kept
                     // creating entries and blew past the 300 MB cap.
                     if (total >= limit) { aborted = true; break; }
                     java.io.InputStream in = z.getInputStream(e);
                     java.io.FileOutputStream os = new java.io.FileOutputStream(out);
+                    long written = 0;
                     try {
                         byte[] buf = new byte[65536]; int r;
                         while ((r = in.read(buf)) > 0) {
-                            if (total + r > limit) { aborted = true; break; }
+                            if (total + r > limit || written + r > perEntry) { aborted = true; break; }
                             total += r;
+                            written += r;
                             os.write(buf, 0, r);
                         }
                     } finally { try { in.close(); } catch (Throwable ignored) { } try { os.close(); } catch (Throwable ignored) { } }
                     if (aborted) { try { out.delete(); } catch (Throwable ignored) { } break; }
                     files++;
                 }
+                if (en.hasMoreElements()) aborted = true;
             } finally { z.close(); }
             StringWriter sw = new StringWriter();
             JsonWriter w = new JsonWriter(sw);

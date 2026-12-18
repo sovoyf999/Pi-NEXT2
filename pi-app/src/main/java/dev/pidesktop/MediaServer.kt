@@ -95,18 +95,27 @@ internal class MediaServer(private val workspace: File) {
             val method = parts[0]
             val target = parts[1]
             var rangeHeader: String? = null
+            var originHeader: String? = null
             var line: String?
             var guard = 0
             while (readLine(raw).also { line = it } != null && line!!.isNotEmpty() && guard++ < 64) {
                 val colon = line!!.indexOf(':')
                 if (colon <= 0) continue
-                if (line!!.substring(0, colon).trim().equals("Range", ignoreCase = true)) {
+                val key = line!!.substring(0, colon).trim()
+                if (key.equals("Range", ignoreCase = true)) {
                     rangeHeader = line!!.substring(colon + 1).trim()
+                } else if (key.equals("Origin", ignoreCase = true)) {
+                    originHeader = line!!.substring(colon + 1).trim()
                 }
             }
             val out = BufferedOutputStream(client.getOutputStream(), 64 * 1024)
             if (method != "GET" && method != "HEAD") {
                 writeStatus(out, 405, "Method Not Allowed", 0)
+                out.flush(); client.close(); return
+            }
+            // 来源收紧：对端必须是回环；带 Origin 时只接受本机回环或 null（file://）。
+            if (!originAllowed(originHeader, client.inetAddress?.hostAddress)) {
+                writeStatus(out, 403, "Forbidden", 0)
                 out.flush(); client.close(); return
             }
             val prefix = "/$token/f?p="
@@ -194,6 +203,19 @@ internal class MediaServer(private val workspace: File) {
     }
 
     companion object {
+        /**
+         * 与 assets/path-core.js originAllowed 一致：只接受回环对端；带 Origin
+         * 时必须是本机回环或 "null"（WebView 从 file:// 发起的请求）。
+         */
+        fun originAllowed(origin: String?, remote: String?): Boolean {
+            val r = remote?.trim().orEmpty()
+            if (r.isNotEmpty() && r != "127.0.0.1" && r != "::1" && r != "localhost") return false
+            val o = origin?.trim()?.lowercase(Locale.US).orEmpty()
+            if (o.isEmpty()) return true
+            if (o == "null") return true
+            return Regex("^https?://(127\\.0\\.0\\.1|localhost|\\[::1\\])(:\\d+)?$").matches(o)
+        }
+
         @JvmStatic
         fun mimeOf(name: String?): String {
             val lower = name?.lowercase(Locale.US) ?: ""
