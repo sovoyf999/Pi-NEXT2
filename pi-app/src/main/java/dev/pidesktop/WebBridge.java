@@ -34,6 +34,7 @@ import android.util.Log;
 import android.view.PixelCopy;
 import android.view.WindowManager;
 import android.view.View;
+import android.view.ViewGroup;
 import android.webkit.ConsoleMessage;
 import android.webkit.JavascriptInterface;
 import android.webkit.JsResult;
@@ -524,7 +525,6 @@ final class WebBridge {
         }
     }
 
-    @JavascriptInterface
     /** 读取会话 jsonl 供前端导出（session-export.js 纯函数渲染），上限 4MB。 */
     @JavascriptInterface
     public String readSession(final String path) {
@@ -1311,7 +1311,6 @@ final class WebBridge {
         }
     }
 
-    @JavascriptInterface
     /**
      * 会话导出：内容由前端 session-export.js 渲染（纯函数、可测），这里只负责
      * 落到工作区 exports/ 下并做路径/大小校验。name 只允许安全字符。
@@ -4636,7 +4635,6 @@ final class WebBridge {
         }
     }
 
-    @JavascriptInterface
     // ---------------- 应用内浏览器 ----------------
     // 只接受 http/https；元素选取结果交给前端 window.piBrowserPicked。
 
