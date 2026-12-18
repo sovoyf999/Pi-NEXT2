@@ -77,7 +77,7 @@
       "label": "allow-core-edit",
       "why": "信任边界实现 —— 权限判定、进程拉起、原生 PTY",
       "files": {
-        "pi-app/src/main/java/dev/pidesktop/PiService.java": "64457f2112fcdfb4a6e3decca130751f191b86693bea09236dfb35225f7fe033",
+        "pi-app/src/main/java/dev/pidesktop/PiService.java": "77e297d7d2120f8ac756f450a96bab5d84e55460cabdb88f0898e9314d0d1d4b",
         "pi-app/src/main/java/dev/pidesktop/RuntimeInstaller.kt": "d0aaa0192b603575d9e9e186a115308b001eed3082120efc5c40933b50b69090",
         "pi-app/src/main/java/dev/pidesktop/PiUpdater.kt": "cbb1056edcccf6571574db974cd31d33620f8bb93cb5970efa060e00c24b1dab",
         "pi-app/src/main/jni/pty.c": "022c91840621f746b20639694925488edfc2c2be3502b89c18c4e6f4c4c47e05",
