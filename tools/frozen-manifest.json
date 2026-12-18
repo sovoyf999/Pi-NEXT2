@@ -6,7 +6,7 @@
       "label": "allow-gate-edit",
       "why": "治理门禁、工作流、CODEOWNERS —— 改这些等于改裁判",
       "files": {
-        "tools/verify-governance.mjs": "17a407909159a434df2b3a01da2b6bc50966304107a8a69f5d24c71b083f3bb9",
+        "tools/verify-governance.mjs": "baa0f15a35a8832208ae484976fa9db613cb9b92687d85b4439c033d0a84ba85",
         "tools/verify-permission-unit.mjs": "63e68aa87d22a5fb17bf23ab1167d7e0fec280e2c60dfa4c6163763daf2c75e8",
         "tools/verify-subagent-unit.mjs": "1c641760581181d3f1bfba864d0a08a22e3f17271db3c7e70645a8656cd0ac94",
         "tools/verify-webview-ui.mjs": "c5151f9ebddbbd13b5259c2a533d1e3eeeddf7c9d3978c2ce11d85b8b4aaf7ad",
@@ -28,7 +28,7 @@
         "tools/sync-issue-checklist.mjs": "761d5b693b9fe6aa1cddd36e8d1bf7f1c91299b734893547eef438f49571c962",
         "tools/sync-issue-checklist.test.mjs": "454b5b762e4a547a68c2601a82aec661ab0fc700688313454ff65d1be13cf50a",
         "tools/check-anti-tamper.mjs": "df3425a02ccf3d3359e0de298d0efabe559689ed86e890eec1317931d1c26b6d",
-        "tools/verify-governance.test.mjs": "d9efaa13a2621d1a463662790280d62b075f3cba8ad5184b8c6f68d3c19cb641",
+        "tools/verify-governance.test.mjs": "fcd17ed4b697de0dc898bc5bd49c4b3b2d503236b6471c565e7b50db263af418",
         "tools/verify-permission-unit.test.mjs": "f05617bb154ea0af1650543854cbc139f0178ed433d63c692e9ff18c85287144",
         "tools/verify-subagent-unit.test.mjs": "b1fa801c91aa9de2030cda4a627cc3bb95e83c6184aa08976ca40d238b615369",
         "tools/verify-webview-ui.test.mjs": "97ea178a13998ddef165d3818ef4c0c7c0f1c7d2ce5df5413da1ab2476eeaf66",
@@ -77,7 +77,7 @@
       "label": "allow-core-edit",
       "why": "信任边界实现 —— 权限判定、进程拉起、原生 PTY",
       "files": {
-        "pi-app/src/main/java/dev/pidesktop/PiService.java": "9c7e3534b170ed67e646d036a9d1f168f7c235e6e1871299683c0cfc8e7908a1",
+        "pi-app/src/main/java/dev/pidesktop/PiService.java": "9bbf82c84f7ec772d39a926e50376c519685de52c97c962fae3a786357d47ec6",
         "pi-app/src/main/java/dev/pidesktop/RuntimeInstaller.kt": "d0aaa0192b603575d9e9e186a115308b001eed3082120efc5c40933b50b69090",
         "pi-app/src/main/java/dev/pidesktop/PiUpdater.kt": "cbb1056edcccf6571574db974cd31d33620f8bb93cb5970efa060e00c24b1dab",
         "pi-app/src/main/jni/pty.c": "022c91840621f746b20639694925488edfc2c2be3502b89c18c4e6f4c4c47e05",

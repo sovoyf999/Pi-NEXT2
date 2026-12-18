@@ -64,8 +64,9 @@ internal class SystemBridge(private val context: Context) {
                 if (statm.size >= 2) statm[1].toLong() * 4 else 0L
             } catch (_: Throwable) { 0L }
         }
-        val service = PiService.CURRENT
-        val running = service?.isScheduledBusy() ?: false
+        // 面板只关心「有没有 Pi 任务在跑」：RPC 槽位活着就算忙。
+        // 不依赖 PiService 的定时任务专用方法（那条在另一个分支里）。
+        val running = PiService.CURRENT?.hasLiveRpc() ?: false
         return JSONObject()
             .put("ok", true)
             .put("totalKb", core["total"])
