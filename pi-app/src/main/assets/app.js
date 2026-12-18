@@ -10240,8 +10240,9 @@ var slashCache = { at: 0, prompts: [], skills: [] };
     body.scrollTop = 0;
   }
 
+  var officeSeq = 0;
   function openOfficePreview(path, origin) {
-    if (!bridge || !bridge.officePreview) { toast('文档解析接口未连接'); return; }
+    if (!bridge || (!bridge.officePreview && !bridge.officePreviewAsync)) { toast('文档解析接口未连接'); return; }
     S.previewOrigin = origin || (S.mode === 'chat' ? 'chat' : 'files');
     S.previewPath = path;
     S.previewData = null;
@@ -10253,9 +10254,10 @@ var slashCache = { at: 0, prompts: [], skills: [] };
     hint.className = 'preview-note';
     hint.textContent = '正在解析文档…';
     body.appendChild(hint);
-    setTimeout(function () {
-      var d = {};
-      try { d = JSON.parse(bridge.officePreview(path) || '{}'); } catch (e) { d = { ok: false, error: e.message }; }
+    // 解析要起 python 子进程，同步调用会把 JS 线程连同渲染一起冻住十几秒。
+    var myToken = ++officeSeq;
+    var renderDoc = function (d) {
+      if (myToken !== officeSeq || S.previewPath !== path) return; // 已经切到别的文件
       body.innerHTML = '';
       if (!d.ok) {
         hint.textContent = d.error || '无法解析文档';
@@ -10282,10 +10284,31 @@ var slashCache = { at: 0, prompts: [], skills: [] };
           body.appendChild(p);
         });
       });
-    }, 30);
+    };
+    window.__piOfficeRender = renderDoc;   // 异步回调里取用
+    if (bridge.officePreviewAsync) {
+      try { bridge.officePreviewAsync(path); } catch (e) {
+        window.__piOfficeRender = null;
+        hint.textContent = '无法解析文档：' + (e && e.message ? e.message : e);
+      }
+    } else {
+      setTimeout(function () {
+        var d = {};
+        try { d = JSON.parse(bridge.officePreview(path) || '{}'); } catch (e) { d = { ok: false, error: e.message }; }
+        renderDoc(d);
+      }, 30);
+    }
     $('filePreview').classList.remove('hidden');
     body.scrollTop = 0;
   }
+
+  // 原生解析完的回来入口。token 不匹配（用户已切走）就直接丢掉。
+  window.piOfficePreviewResult = function (d) {
+    var fn = window.__piOfficeRender;
+    window.__piOfficeRender = null;
+    if (typeof fn !== 'function') return;
+    try { fn(d && typeof d === 'object' ? d : { ok: false, error: '解析结果格式错误' }); } catch (e) {}
+  };
 
   function openPdfPreview(path, origin) {
     if (!bridge || !bridge.pdfInfo || !bridge.pdfPage) { toast('PDF 接口未连接'); return; }
@@ -11183,13 +11206,10 @@ var slashCache = { at: 0, prompts: [], skills: [] };
     var btn = $('pvFetch');
     if (btn) { btn.disabled = true; btn.textContent = '获取中…'; }
     pvShowMsg('正在从 ' + url + ' 拉取模型清单…', 'pending');
-    setTimeout(function () {
-      var r = null;
-      try {
-        r = JSON.parse(bridge.fetchProviderModels(JSON.stringify({
-          url: url, key: key, authHeader: authHeader, api: api, id: existing ? existing.id : ''
-        })) || '{}');
-      } catch (e) { r = null; }
+    var payload = JSON.stringify({
+      url: url, key: key, authHeader: authHeader, api: api, id: existing ? existing.id : ''
+    });
+    var finish = function (r) {
       if (btn) { btn.disabled = false; btn.textContent = '自动获取'; }
       if (!r) { pvShowMsg('获取失败：返回格式错误', 'err'); return; }
       if (!r.ok || !(r.models || []).length) {
@@ -11204,8 +11224,26 @@ var slashCache = { at: 0, prompts: [], skills: [] };
       if (box) box.value = lines.join('\n');
       pvUpdateModelCount();
       pvShowMsg('已获取 ' + r.models.length + ' 个模型，检查一下再保存。', 'ok');
+    };
+    // 同 testProviderJson：网络请求不能占着 JS 线程。
+    if (bridge.fetchProviderModelsAsync) {
+      pvModelsDone = finish;
+      try { bridge.fetchProviderModelsAsync(payload); } catch (e) { pvModelsDone = null; finish(null); }
+      return;
+    }
+    setTimeout(function () {
+      var r = null;
+      try { r = JSON.parse(bridge.fetchProviderModels(payload) || '{}'); } catch (e) { r = null; }
+      finish(r);
     }, 30);
   }
+
+  var pvModelsDone = null;
+  window.piProviderModelsResult = function (r) {
+    var fn = pvModelsDone;
+    pvModelsDone = null;
+    if (typeof fn === 'function') { try { fn(r && typeof r === 'object' ? r : null); } catch (e) {} }
+  };
 
   function pvSaveKey(id, name) {
     if (S.streaming) { toast('先停止当前这一轮'); return; }
@@ -11282,18 +11320,33 @@ var slashCache = { at: 0, prompts: [], skills: [] };
     if (!/^https?:\/\//i.test(url)) { pvShowMsg('接口地址要以 http:// 或 https:// 开头', 'err'); return; }
     if (!bridge || !bridge.testProviderJson) { pvShowMsg('运行时未连接', 'err'); return; }
     pvShowMsg('正在测试 ' + url + ' …', 'pending');
-    setTimeout(function () {
-      var r = null;
-      try {
-        r = JSON.parse(bridge.testProviderJson(JSON.stringify({
-          url: url, key: key, authHeader: authHeader, api: api, id: existing ? existing.id : ''
-        })) || '{}');
-      } catch (e) { r = null; }
+    var payload = JSON.stringify({
+      url: url, key: key, authHeader: authHeader, api: api, id: existing ? existing.id : ''
+    });
+    // 网络探测最长要 8 秒，同步调用会把整个界面冻住。
+    var done = function (r) {
       if (!r) { pvShowMsg('测试失败：返回格式错误', 'err'); return; }
       if (r.ok) pvShowMsg('连接成功（HTTP ' + r.status + '）' + (r.detail ? ' · ' + r.detail : ''), 'ok');
       else pvShowMsg('连接失败' + (r.status ? '（HTTP ' + r.status + '）' : '') + (r.detail ? '：' + r.detail : ''), 'err');
+    };
+    if (bridge.testProviderAsync) {
+      pvTestDone = done;
+      try { bridge.testProviderAsync(payload); } catch (e) { pvTestDone = null; done(null); }
+      return;
+    }
+    setTimeout(function () {
+      var r = null;
+      try { r = JSON.parse(bridge.testProviderJson(payload) || '{}'); } catch (e) { r = null; }
+      done(r);
     }, 30);
   }
+
+  var pvTestDone = null;
+  window.piTestProviderResult = function (r) {
+    var fn = pvTestDone;
+    pvTestDone = null;
+    if (typeof fn === 'function') { try { fn(r && typeof r === 'object' ? r : null); } catch (e) {} }
+  };
 
   function pvClearAuth(id, name) {
     piConfirm('清除「' + (name || id) + '」保存的登录 / Key？', '清除', true).then(function (ok) {

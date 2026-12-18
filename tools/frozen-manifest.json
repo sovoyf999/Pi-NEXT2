@@ -47,7 +47,7 @@
         "eslint.config.mjs": "911d6d6c168278bf9379fb64b0b1884a4b4819fd7b63ad84e193f73165299456",
         "tools/ts/tsconfig.checkjs.json": "a7dd64f53c83c5b1fdb006d53687596ab6fa55ab347dd4882e63b4e048d7e82c",
         "tools/ts/assets-globals.d.ts": "baca2fddfba973299a3c0809e6759b1b61dd85f129e548c2d1ddd07b5ba1e5ef",
-        "pi-app/src/main/java/dev/pidesktop/WebBridge.java": "65e6955d871621b2521eded2ae4b5398a8345d2982b61c7ee0470a6a6e2c3c3d",
+        "pi-app/src/main/java/dev/pidesktop/WebBridge.java": "713141658caacf9b1d72445fc01ba2a12d720f164fe85ae4dedae9b53fae333b",
         ".github/workflows/ci.yml": "127fff6c1c55029c4e50fc61a46cce1c39d3979aa50b2163e45a97edaef7015f",
         ".github/workflows/codeql.yml": "29ed064c7a6555e0104b73785a10e6dca90ae72a83d019febf0903e28d348178",
         ".github/workflows/scorecard.yml": "d7e428619cee3ceb49951ec0af35c4052e029ffba9589e70cb18d33207092a31",

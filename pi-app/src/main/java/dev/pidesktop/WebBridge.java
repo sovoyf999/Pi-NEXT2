@@ -4159,6 +4159,94 @@ final class WebBridge {
     }
 
     /** 测一下接口能不能连：GET 模型列表，返回状态码和发现的模型数。 */
+    // ---------------- 主线程不得阻塞：网络/子进程一律丢到后台线程 ----------------
+    // WebView 的 @JavascriptInterface 调用跑在 WebCore 的 JS 线程上，而 JS 线程和
+    // UI 渲染共用一条消息循环：在这里同步等 HTTP 超时（6-8s）或 python 子进程
+    // （15s），整个界面就是冻住的。下面这组异步版把工作挪到后台线程，结果经
+    // window.<callback> 回传；原同步方法保留（单元门禁与旧调用方仍在用）。
+
+    private static final java.util.concurrent.ExecutorService BG =
+            java.util.concurrent.Executors.newFixedThreadPool(4, new java.util.concurrent.ThreadFactory() {
+                @Override public Thread newThread(Runnable r) {
+                    Thread t = new Thread(r, "pi-bridge-bg");
+                    t.setDaemon(true);
+                    return t;
+                }
+            });
+
+    /** 把一段可能阻塞的产出作为 JSON 字面量回调给页面。 */
+    private void bgCallback(final String cb, final java.util.concurrent.Callable<String> job) {
+        BG.execute(new Runnable() {
+            @Override public void run() {
+                String r;
+                try {
+                    r = job.call();
+                } catch (Throwable t) {
+                    r = fileError(String.valueOf(t.getMessage()));
+                }
+                final String js = "window." + cb + " && window." + cb + "(" + (r == null ? "{}" : r) + ")";
+                host.runOnUiThread(new Runnable() {
+                    @Override public void run() {
+                        if (host.isFinishing() || host.isDestroyed() || host.web == null) return;
+                        try { host.web.evaluateJavascript(js, null); } catch (Throwable ignored) { }
+                    }
+                });
+            }
+        });
+    }
+
+    @JavascriptInterface
+    public void officePreviewAsync(final String rel) {
+        bgCallback("piOfficePreviewResult", new java.util.concurrent.Callable<String>() {
+            @Override public String call() { return officePreview(rel); }
+        });
+    }
+
+    @JavascriptInterface
+    public void testProviderAsync(final String json) {
+        bgCallback("piTestProviderResult", new java.util.concurrent.Callable<String>() {
+            @Override public String call() { return testProviderJson(json); }
+        });
+    }
+
+    /** 额度查询：结果里带上厂商 id，前端才能把值填回对应那一行。 */
+    @JavascriptInterface
+    public void queryProviderQuotaAsync(final String json) {
+        String provider = "";
+        try {
+            JsonReader r = new JsonReader(new java.io.StringReader(json == null ? "" : json));
+            Object o;
+            try { o = MainActivity.readJson(r); } finally { r.close(); }
+            if (o instanceof Map) provider = strOf(MainActivity.castMap(o).get("provider"), "");
+        } catch (Throwable ignored) { }
+        final String pid = provider == null ? "" : provider;
+        BG.execute(new Runnable() {
+            @Override public void run() {
+                String body;
+                try {
+                    body = queryProviderQuota(json);
+                } catch (Throwable t) {
+                    body = fileError(String.valueOf(t.getMessage()));
+                }
+                final String js = "window.piQuotaResult && window.piQuotaResult("
+                        + "{\"provider\":" + MainActivity.quote(pid) + ",\"result\":" + (body == null ? "{}" : body) + "})";
+                host.runOnUiThread(new Runnable() {
+                    @Override public void run() {
+                        if (host.isFinishing() || host.isDestroyed() || host.web == null) return;
+                        try { host.web.evaluateJavascript(js, null); } catch (Throwable ignored) { }
+                    }
+                });
+            }
+        });
+    }
+
+    @JavascriptInterface
+    public void fetchProviderModelsAsync(final String json) {
+        bgCallback("piProviderModelsResult", new java.util.concurrent.Callable<String>() {
+            @Override public String call() { return fetchProviderModels(json); }
+        });
+    }
+
     @JavascriptInterface
     public String testProviderJson(final String json) {
         String url = "", modelsUrl = "", key = "", api = "openai-completions", id = "";
