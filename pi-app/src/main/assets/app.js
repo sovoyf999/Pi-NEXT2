@@ -7336,15 +7336,29 @@
     } catch (e) { toast('导出失败：' + (e.message || e)); }
   }
 
+  var usageHistoryDays = 14;
+  window.piUsageHistoryShared = function () { return S.usageHistory; };
+  window.piUsageHistoryResult = function (days, d) {
+    if (Number(days) !== usageHistoryDays) return;
+    S.usageHistory = d && typeof d === 'object' ? d : null;
+    paintUsageHistory();
+    try { if (window.piRefreshQuota) window.piRefreshQuota(); } catch (e) {}
+  };
   function loadUsageHistory() {
-    if (!bridge || !bridge.usageHistory) return;
+    if (!bridge) return;
     var host = $('usageHistoryCard');
     if (host) host.textContent = '正在统计历史用量…';
+    if (typeof bridge.usageHistoryAsync === 'function') {
+      usageHistoryDays = 14;
+      bridge.usageHistoryAsync(14);
+      return;
+    }
     setTimeout(function () {
       var d = null;
       try { d = JSON.parse(bridge.usageHistory(14) || '{}'); } catch (e) { d = null; }
       S.usageHistory = d;
       paintUsageHistory();
+      try { if (window.piRefreshQuota) window.piRefreshQuota(); } catch (e) {}
     }, 40);
   }
   function paintUsageHistory() {
@@ -8290,7 +8304,7 @@ var slashCache = { at: 0, prompts: [], skills: [] };
       'configSheet', 'modelSheet', 'sessionSheet', 'thinkSheet', 'forkSheet',
       'schedSheet', 'lineageSheet', 'extSheet', 'diagSheet', 'filesPage', 'termPage', 'drawer',
       'librarySheet', 'artifactSheet', 'accentWheelSheet', 'outlineSheet', 'noticeSheet', 'storageSheet', 'helpSheet',
-      'taskSheet', 'updateSheet',
+      'taskSheet', 'updateSheet', 'gitSheet', 'compSheet', 'convertSheet', 'sysSheet',
       'skillSheet', 'skillEditSheet', 'mcpSheet', 'mcpEditSheet', 'mcpLogSheet'];
     // 收藏页、项目页与用量页是 dock 的 tab 页，不是临时浮层：它们的 id 刻意不在这里，
     // 否则点进去 dock 会被 hide，回不到别的 tab。showSheetLayer 里也做了同样的放行。
@@ -8430,7 +8444,12 @@ var slashCache = { at: 0, prompts: [], skills: [] };
         artifactScrim: 1, outlineSheet: 1, noticeSheet: 1, storageSheet: 1,
         settingsSheet: 1, mcpSheet: 1, mcpScrim: 1, mcpEditSheet: 1, mcpEditScrim: 1,
         mcpLogSheet: 1, mcpLogScrim: 1, skillSheet: 1, skillScrim: 1,
-        skillEditSheet: 1, skillEditScrim: 1, bookmarkSheet: 1, projectSheet: 1 };
+        skillEditSheet: 1, skillEditScrim: 1, bookmarkSheet: 1, projectSheet: 1,
+        gitSheet: 1, gitScrim: 1, compSheet: 1, compScrim: 1,
+        convertSheet: 1, convertScrim: 1, sysSheet: 1, sysScrim: 1,
+        schedSheet: 1, schedScrim: 1, extSheet: 1, searchSheet: 1,
+        librarySheet: 1, libraryScrim: 1, taskSheet: 1, updateSheet: 1,
+        configSheet: 1, helpSheet: 1, forkSheet: 1, forkScrim: 1 };
       var dockTimer = 0;
       new MutationObserver(function (records) {
         for (var i = 0; i < records.length; i++) {

@@ -152,6 +152,8 @@ export interface AndroidBridge {
   needsOnboarding(): boolean;
   completeOnboarding(): void;
   systemInfo(): string;
+  shizukuRequestPermission(): string;
+  usageHistoryAsync(daysIn: number): void;
   memoryInfo(): string;
   batteryInfo(): string;
   isIgnoringBatteryOptimizations(): boolean;

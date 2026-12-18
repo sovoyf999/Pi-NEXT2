@@ -132,6 +132,11 @@ const good = (over) => Object.assign({
   assert.match(kt, /tmp\.delete\(\)/);
   // 符号链接条目必须跳过（tar 里的 '2' 类型）
   assert.ok(kt.includes("MAX_RATIO"), "缺少压缩比上限");
+  // tar/zip 的目录条目名带尾斜杠，必须在安全校验前剥掉，否则 pandoc 等包必失败。
+  assert.ok(/type\s*==\s*'5'[\s\S]{0,120}trimEnd\('\/'\)/.test(kt),
+    "tar 目录条目必须先去掉尾斜杠再校验路径");
+  assert.ok(/e\.isDirectory[\s\S]{0,160}trimEnd\('\/'\)/.test(kt),
+    "zip 目录条目必须先去掉尾斜杠再校验路径");
   passed++;
 }
 

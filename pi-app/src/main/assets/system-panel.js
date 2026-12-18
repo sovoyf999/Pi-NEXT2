@@ -47,6 +47,11 @@
     var secA = document.createElement('div'); secA.className = 'ext-sec'; secA.textContent = '特权通道';
     box.appendChild(secA);
     box.appendChild(row('Shizuku', sh.state || 'unknown', sh.note || ''));
+    var auth = $('sysAuth');
+    if (auth) {
+      auth.style.display = sh.state === 'no_permission' ? '' : 'none';
+      auth.disabled = sh.state === 'ready';
+    }
 
     var mem = d.memory || {};
     var secB = document.createElement('div'); secB.className = 'ext-sec'; secB.textContent = '内存';
@@ -92,6 +97,15 @@
     });
     var refresh = $('sysRefresh');
     if (refresh) refresh.addEventListener('click', render);
+    var auth = $('sysAuth');
+    if (auth) auth.addEventListener('click', function () {
+      try {
+        var ab = window.AndroidBridge;
+        if (!ab || typeof ab.shizukuRequestPermission !== 'function') return;
+        ab.shizukuRequestPermission();
+        setTimeout(render, 200);
+      } catch (e) {}
+    });
   }
 
   window.piRefreshSystem = render;

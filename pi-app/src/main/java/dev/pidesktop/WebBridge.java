@@ -2864,6 +2864,30 @@ final class WebBridge {
         }
     }
 
+    /** 用量统计要扫描会话文件，不能占用 JS 线程；结果按天数回填。 */
+    @JavascriptInterface
+    public void usageHistoryAsync(final int daysIn) {
+        final int days = Math.max(1, Math.min(31, daysIn <= 0 ? 14 : daysIn));
+        BG.execute(new Runnable() {
+            @Override public void run() {
+                String body;
+                try {
+                    body = usageHistory(days);
+                } catch (Throwable t) {
+                    body = fileError(String.valueOf(t.getMessage()));
+                }
+                final String js = "window.piUsageHistoryResult && window.piUsageHistoryResult("
+                        + days + "," + (body == null ? "{}" : body) + ")";
+                host.runOnUiThread(new Runnable() {
+                    @Override public void run() {
+                        if (host.isFinishing() || host.isDestroyed() || host.web == null) return;
+                        try { host.web.evaluateJavascript(js, null); } catch (Throwable ignored) { }
+                    }
+                });
+            }
+        });
+    }
+
     @JavascriptInterface
     public String usageHistory(final int daysIn) {
         final int days = Math.max(1, Math.min(31, daysIn <= 0 ? 14 : daysIn));
@@ -5099,6 +5123,15 @@ final class WebBridge {
             return system().info();
         } catch (Throwable t) {
             return fileError("读取系统信息失败：" + t.getMessage());
+        }
+    }
+
+    @JavascriptInterface
+    public String shizukuRequestPermission() {
+        try {
+            return system().requestShizukuPermission();
+        } catch (Throwable t) {
+            return fileError("申请 Shizuku 授权失败：" + t.getMessage());
         }
     }
 

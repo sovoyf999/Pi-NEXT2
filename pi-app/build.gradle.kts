@@ -14,8 +14,8 @@ android {
         applicationId = "dev.pidesktop"
         minSdk = 26
         targetSdk = 28
-        versionCode = 102
-        versionName = "1.5.1"
+        versionCode = 103
+        versionName = "1.5.2"
     }
 
     // The keystore is never committed. Generate one locally:
@@ -72,6 +72,8 @@ kotlin {
 }
 
 dependencies {
+    implementation(libs.shizukuApi)
+    implementation(libs.shizukuProvider)
     implementation(libs.backdrop)
     implementation(libs.shapes)
     implementation(platform(libs.compose.bom))

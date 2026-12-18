@@ -37,7 +37,7 @@
     if (!r.ok) {
       var e = document.createElement('div');
       e.className = 'ext-empty';
-      e.textContent = r.error || '不是 git 仓库';
+      e.textContent = r.error || '这个目录不是 git 仓库；在终端里运行 git init 后这里就能看改动、提交和切分支';
       box.appendChild(e);
       $('gitBranch').textContent = '—';
       return;

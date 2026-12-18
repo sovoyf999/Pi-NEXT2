@@ -47,7 +47,7 @@
         "eslint.config.mjs": "911d6d6c168278bf9379fb64b0b1884a4b4819fd7b63ad84e193f73165299456",
         "tools/ts/tsconfig.checkjs.json": "a7dd64f53c83c5b1fdb006d53687596ab6fa55ab347dd4882e63b4e048d7e82c",
         "tools/ts/assets-globals.d.ts": "baca2fddfba973299a3c0809e6759b1b61dd85f129e548c2d1ddd07b5ba1e5ef",
-        "pi-app/src/main/java/dev/pidesktop/WebBridge.java": "713141658caacf9b1d72445fc01ba2a12d720f164fe85ae4dedae9b53fae333b",
+        "pi-app/src/main/java/dev/pidesktop/WebBridge.java": "e6148f324cd7fec37b5e5f225f56b8618bfbdb93de3cd351fe73192cad78566e",
         ".github/workflows/ci.yml": "127fff6c1c55029c4e50fc61a46cce1c39d3979aa50b2163e45a97edaef7015f",
         ".github/workflows/codeql.yml": "29ed064c7a6555e0104b73785a10e6dca90ae72a83d019febf0903e28d348178",
         ".github/workflows/scorecard.yml": "d7e428619cee3ceb49951ec0af35c4052e029ffba9589e70cb18d33207092a31",
@@ -67,8 +67,8 @@
         ".github/CODEOWNERS": "d7adccd2facc8cd0390c5efb8f33587bd9fea36c289876ec9f2f52ad55ab07e0",
         ".pi/gate.json": "3566371d72b9ebff7b46715a961b1908cfe2e2e23da2133bdabde05d4d247e31",
         ".pi/board.md": "d368698428ab012455726f3b5aabe2b9ab367d265060ed8c7fee56711c864f97",
-        "AGENTS.md": "a7dbc52d4c11e015a0750e7cfc040f51c17b75e00f6f27abda7a8c37cb2b4ad7",
-        "SECURITY.md": "554f4d9f0f18934b84c80cd062420ef3755dcf88527924705c0bf253c9ba757b",
+        "AGENTS.md": "38c89db06795ea80236f0fb52ec625f0c8c0c869de77d342d1cae9748e8b6218",
+        "SECURITY.md": "1b6fdf834bc3607b203dbb3ed1bd8d6794cdb8fdbeff694515c8a603f054c61a",
         "permission-extension.js": "6fed1eb65ed1c6971c415c68a42e98ebe4188d906ce454459e062204d5d1f3a5",
         "pi-app/src/main/assets/pi-permission.js": "6fed1eb65ed1c6971c415c68a42e98ebe4188d906ce454459e062204d5d1f3a5"
       }

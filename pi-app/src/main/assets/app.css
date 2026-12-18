@@ -606,6 +606,8 @@ body.light #ctxBar { background: var(--bg); }
 #convertBody .set-btn { margin: 4px 0; }
 #compScrim { position: fixed; inset: 0; z-index: 65; background: rgba(0,0,0,.35); }
 #compSheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 66; background: var(--bg2); border-radius: 18px 18px 0 0; border-top: 1px solid var(--line); max-height: 82vh; overflow: auto; padding-bottom: calc(8px + var(--safe-b)); }
+#sysScrim { position: fixed; inset: 0; z-index: 65; background: rgba(0,0,0,.35); }
+#sysSheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 66; background: var(--bg2); border-radius: 18px 18px 0 0; border-top: 1px solid var(--line); max-height: 82vh; overflow: auto; padding-bottom: calc(8px + var(--safe-b)); }
 .comp-row { padding: 10px 8px 8px; }
 .comp-head { display: flex; align-items: baseline; gap: 8px; }
 .comp-head b { color: var(--fg1); font-size: 13px; font-weight: 600; }

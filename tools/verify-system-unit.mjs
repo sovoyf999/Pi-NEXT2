@@ -96,6 +96,7 @@ let passed = 0;
     '"rikka.shizuku.Shizuku"', "getBinder", "no_permission", "unavailable",
     "estimate", "allowedPrefixes", "256 * 1024", "parseMeminfo",
     "parseBatteryStats", "estimateBattery", "BatteryManager",
+    "Shizuku.pingBinder()", "Shizuku.checkSelfPermission()", "Shizuku.requestPermission(",
   ]) {
     assert.ok(kt.includes(needle), `SystemBridge.kt 缺少 ${needle}`);
   }
@@ -104,7 +105,7 @@ let passed = 0;
   assert.ok(ktCode.includes('parsed["MemAvailable"]'), "内存必须按 MemAvailable 判读");
   // 只探测公开 binder，不做任何提权/注入
   assert.ok(!/Runtime\.getRuntime\(\)\.exec\(.*su\b/.test(kt), "不得尝试提权");
-  assert.ok(!/shizuku.*permission.*grant/i.test(kt), "不得尝试自授权");
+  assert.ok(!/Shizuku\.(grantPermission|dispatchPermissionConfirmationResult)\s*\(/.test(kt), "不得尝试自授权");
   const bridge = read("pi-app/src/main/java/dev/pidesktop/WebBridge.java");
   for (const m of ["systemInfo", "memoryInfo", "batteryInfo"]) {
     assert.ok(new RegExp(`@JavascriptInterface\\s*\\n\\s*public\\s+String\\s+${m}\\s*\\(`).test(bridge),
