@@ -15,6 +15,24 @@
       .replace(/&apos;/g, "'").replace(/&amp;/g, '&');
   }
 
+  /**
+   * 剥掉标签，直到文本里不再出现 <…>。
+   * 单次 replace(/<[^>]*>/g) 是不够的：像 "a<<b>>c" 这样的输入替换一轮后
+   * 会留下 "<b>"，看起来还是标签。循环到不动点再解码实体，顺序也不能反——
+   * 先解码会把 &lt;script&gt; 变成真标签，再剥就把用户文字吃掉了。
+   */
+  function stripTags(s) {
+    var t = String(s == null ? '' : s);
+    for (var guard = 0; guard < 32; guard++) {
+      var next = t.replace(/<[^>]*>/g, '');
+      if (next === t) break;
+      t = next;
+    }
+    // 仍未收敛说明尖括号本身就不配对，直接把残余的 < 与 > 去掉。
+    if (t.indexOf('<') >= 0 || t.indexOf('>') >= 0) t = t.replace(/[<>]/g, '');
+    return decode(t);
+  }
+
   /** 安全前提：任何含 DOCTYPE/ENTITY 的 XML 直接拒绝。 */
   function unsafeXml(xml) {
     return /<!DOCTYPE|<!ENTITY|<\?xml-stylesheet|<!\[CDATA\[/i.test(String(xml || ''));
@@ -25,8 +43,8 @@
     var re = new RegExp('<' + tag + '(?:\\s[^>]*)?>([\\s\\S]*?)</' + tag + '>', 'g');
     var out = [], m;
     while ((m = re.exec(xml)) !== null) {
-      var t = String(m[1]).replace(/<[^>]*>/g, '');
-      if (t) out.push(decode(t));
+      var t = stripTags(m[1]);
+      if (t) out.push(t);
     }
     return out;
   }
@@ -64,7 +82,7 @@
     if (unsafeXml(sharedXml || '') || (sheets || []).some(unsafeXml)) {
       throw new Error("表格含不被允许的 XML 声明");
     }
-    var shared = textOf(sharedXml || '', 'si').map(function (s) { return s.replace(/<[^>]*>/g, '').trim(); });
+    var shared = textOf(sharedXml || '', 'si').map(function (s) { return stripTags(s).trim(); });
     if (!shared.length) shared = textOf(sharedXml || '', 't');
     var out = [];
     (sheets || []).slice(0, 3).forEach(function (xml, idx) {
@@ -103,7 +121,7 @@
   }
 
   return {
-    decode: decode, unsafeXml: unsafeXml,
+    decode: decode, stripTags: stripTags, unsafeXml: unsafeXml,
     parseDocx: parseDocx, parseXlsx: parseXlsx, parsePptx: parsePptx,
   };
 });

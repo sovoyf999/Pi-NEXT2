@@ -100,7 +100,29 @@ let passed = 0;
   passed++;
 }
 
-// 7. usr.zip 自带解析脚本 + 权限副本一致
+// 7. 标签剥离必须收敛：单轮 replace 会漏掉嵌套尖括号（CodeQL js/incomplete-multi-character-sanitization）
+{
+  // 普通标签
+  assert.equal(oc.stripTags("a<b>c</b>d"), "acd");
+  // 嵌套尖括号：一轮替换后会留下 "<b>"，必须继续剥
+  assert.equal(oc.stripTags("x<<b>>y"), "xy");
+  assert.equal(oc.stripTags("<<<script>>>"), "");
+  // 实体先解码会把 &lt;script&gt; 变成真标签，stripTags 不能这样做
+  assert.equal(oc.stripTags("a&lt;b&gt;c"), "a<b>c");
+  // 结果里不能残留任何 < > 
+  for (const bad of ["<a<b>>", ">a<b<", "<x<y>z>"]) {
+    const out = oc.stripTags(bad);
+    assert.ok(!/[<>]/.test(out), "stripTags 残留尖括号：" + JSON.stringify(bad) + " → " + JSON.stringify(out));
+  }
+  // docx 正文里出现嵌套尖括号也不能漏标签
+  const xml = "<w:document><w:body><w:p><w:t>a<<b>>c</w:t></w:p></w:body></w:document>";
+  const lines = oc.parseDocx(xml);
+  assert.ok(lines.length >= 1);
+  assert.ok(!/[<>]/.test(lines[0].text), "parseDocx 漏出标签：" + lines[0].text);
+  passed++;
+}
+
+// 8. usr.zip 自带解析脚本 + 权限副本一致
 {
   const zip = path.join(root, "pi-app/src/main/assets/usr.zip");
   // usr.zip 是 gitignore 的发布产物，CI 里没有；本地有才查运行时包。

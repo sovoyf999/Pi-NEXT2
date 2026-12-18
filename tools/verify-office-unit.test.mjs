@@ -42,11 +42,11 @@ function copyRepo(dir) {
 }
 
 const real = runIn(root);
-chk("real_repo_passes", real.code === 0 && /office unit gate OK: 7\/7/.test(real.out), real.out.slice(0, 300));
+chk("real_repo_passes", real.code === 0 && /office unit gate OK: 8\/8/.test(real.out), real.out.slice(0, 300));
 const src = fs.readFileSync(path.join(here, "verify-office-unit.mjs"), "utf8");
 const nums = [...src.matchAll(/^\/\/ (\d+)\. /gm)].map((m) => Number(m[1]));
 const maxCase = nums.length ? Math.max(...nums) : 0;
-chk("case_count_matches", /7\/7/.test(real.out) && maxCase === 7, { maxCase });
+chk("case_count_matches", /8\/8/.test(real.out) && maxCase === 8, { maxCase });
 
 // 回归一：office-core 去掉 DOCTYPE 拒绝 → 必须红。
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "office-test-"));
