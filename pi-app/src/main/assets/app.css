@@ -6335,3 +6335,6 @@ body.dark .git-c { color: #ef8a80; }
 .office-line { font-size: 13px; line-height: 1.6; color: var(--fg); padding: 5px 2px; white-space: pre-wrap; word-break: break-word; }
 .office-line + .office-line { border-top: .5px solid var(--line); }
 .pdf-ops { display: flex; gap: 8px; }
+/* ---- 应用内浏览器入口 ---- */
+.pi-browser-entry { display: flex; gap: 8px; padding: 10px 16px 4px; }
+.pi-browser-entry .login-input { flex: 1 1 auto; min-width: 0; }
