@@ -64,8 +64,9 @@ internal class SystemBridge(private val context: Context) {
                 if (statm.size >= 2) statm[1].toLong() * 4 else 0L
             } catch (_: Throwable) { 0L }
         }
-        val service = PiService.CURRENT
-        val running = service?.isScheduledBusy() ?: false
+        // 有没有 Pi 任务在跑：数一下本应用下的 node 子进程。
+        // 不碰 PiService 的私有状态，避免跨分支的符号依赖。
+        val running = livePiProcesses() > 0
         return JSONObject()
             .put("ok", true)
             .put("totalKb", core["total"])
@@ -104,6 +105,20 @@ internal class SystemBridge(private val context: Context) {
         root.put("memory", JSONObject(memoryInfo()))
         root.put("battery", JSONObject(batteryInfo()))
         return root.toString()
+    }
+
+    /** 本应用 uid 下正在跑的 node 进程数（Pi 本体）。读不到就返回 0。 */
+    private fun livePiProcesses(): Int {
+        return try {
+            File("/proc").listFiles()?.count { dir ->
+                val name = dir.name
+                if (name.isEmpty() || !name.all { it.isDigit() }) return@count false
+                val cmd = try { File(dir, "cmdline").readBytes() } catch (_: Throwable) { return@count false }
+                if (cmd.isEmpty()) return@count false
+                val first = String(cmd, Charsets.UTF_8).split('\u0000').firstOrNull().orEmpty()
+                first.contains("node") && first.contains("pi")
+            } ?: 0
+        } catch (_: Throwable) { 0 }
     }
 
     // ---- 纯逻辑（与 assets/system-core.js 一致，门禁逐条对齐）----
