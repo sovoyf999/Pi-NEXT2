@@ -382,7 +382,11 @@ need(/syncDrawerRunningMarks\(\); \}\s*catch \(e\) \{\}\s*\n\s*\/\/ A slot that 
 {
   const wheel = read("pi-app/src/main/assets/accent-wheel.js");
   need(wheel !== "", "缺少 pi-app/src/main/assets/accent-wheel.js");
-  need(/getElementById\('accentWheelSheet'\)/.test(wheel),
+  // 只看 ensureFields 自己的函数体：别处（例如监听弹层的那段）也有同名查找，
+  // 全局匹配会让这条检查形同虚设。
+  const efAt = wheel.indexOf("function ensureFields");
+  const efBody = efAt >= 0 ? wheel.slice(efAt, wheel.indexOf("\n  }", efAt)) : "";
+  need(/getElementById\('accentWheelSheet'\)/.test(efBody),
     "accent-wheel.js: ensureFields 没有限定在 #accentWheelSheet 内查找 —— 会把 HEX/透明度插到设置页里");
 }
 
