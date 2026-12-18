@@ -130,7 +130,33 @@ declare global {
     /** 并行槽位已安装标记（extras.js 用来防重复安装）。 */
     piParallelInstalled?: boolean;
     piPerf?: () => any;
+    /** 会话导出（export-browser.js）。 */
+    exportSessionFile?: (path: string) => void;
+    /** 应用内浏览器入口（export-browser.js）。 */
+    openInBrowser?: (url: string) => void;
+    /** 浏览器当前地址回传。 */
+    piBrowserUrl?: (url: string) => void;
+    /** 浏览器元素选取结果回传。 */
+    piBrowserPicked?: (html: string) => void;
     piPickedFiles?: (b64: string) => void;
+    /** 通用确认对话框（app.js piConfirm）。 */
+    piConfirmDialog?: (message: string, okText?: string, danger?: boolean) => Promise<boolean>;
+    /** 通用输入对话框（app.js piPrompt）。 */
+    piPromptDialog?: (message: string, value?: string, okText?: string) => Promise<string | null>;
+    /** 口令输入对话框：masked input，值只进内存（加密备份/恢复用）。 */
+    piPromptPassword?: (message: string, okText?: string) => Promise<string | null>;
+    /** 轻提示（app.js toast）。 */
+    piToast?: (msg: string) => void;
+    /** 弹层开合（app.js showSheetLayer/hideSheetLayer，带底栏联动）。 */
+    piShowSheet?: (sheet: HTMLElement, scrim: HTMLElement) => void;
+    piHideSheet?: (sheet: HTMLElement, scrim: HTMLElement) => void;
+    /** 收起抽屉（app.js closeDrawer）。 */
+    piCloseDrawer?: () => void;
+    /** Git 面板（git-panel.js）。 */
+    piOpenGit?: () => void;
+    piCloseGit?: () => boolean;
+    /** Git 解析层（git-core.js UMD）。 */
+    PiGitCore?: any;
     piRenderUpdateInfo?: () => void;
     piRpc?: (b64: string) => void;
     piRpcLog?: (line: string) => void;

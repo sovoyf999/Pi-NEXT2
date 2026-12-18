@@ -218,7 +218,7 @@ Pi Desktop 反过来——运行时、文件、会话、密钥全部在设备本
 pi-app/src/main
 ├─ java/dev/pidesktop/
 │  ├─ MainActivity.java      全屏 WebView + AndroidBridge
-│  ├─ WebBridge.java         桥接契约（146 个 @JavascriptInterface 方法），逐个委托给 MainActivity
+│  ├─ WebBridge.java         桥接契约（176 个 @JavascriptInterface 方法），逐个委托给 MainActivity
 │  ├─ PiService.java         前台服务，最多 5 个独立 RPC 会话槽 + PTY
 │  ├─ MediaServer.kt       回环 HTTP，按 Range 提供工作区媒体
 │  ├─ RuntimeInstaller.kt  assets/usr.zip → files/usr（STAMP 门控）
@@ -232,7 +232,7 @@ pi-app/src/main
 │  └─ Pty.java               JNI 声明
 ├─ jni/pty.c                 forkpty + execve + TIOCSWINSZ + SIGWINCH
 └─ assets/
-   ├─ index.html app.js app.css      聊天界面（约 12.9k 行 JS / 6.3k 行 CSS）
+   ├─ index.html app.js app.css      聊天界面（约 13.1k 行 JS / 6.4k 行 CSS）
    ├─ miuix-settings.js/.css          设置页
    ├─ extras.js glass-editor.js accent-wheel.js
    ├─ pi-permission.js                工具确认扩展（Pi 侧）
@@ -308,9 +308,18 @@ done
 node --check permission-extension.js
 
 # 门禁
-node tools/verify-permission-unit.mjs     # 12 例
+node tools/verify-permission-unit.mjs     # 23 例
 node tools/verify-subagent-unit.mjs       # 8 例
 node tools/verify-webfetch-unit.mjs       # 8 例（webfetch 抓取工具）
+node tools/verify-backup-unit.mjs         # 9 例（PIBK1 加密备份：往返/篡改/交叉验证）
+node tools/verify-git-unit.mjs            # 8 例（Git 面板：porcelain 解析/真实仓库闭环/执行层点名）
+node tools/verify-quota-unit.mjs            # 6 例（套餐预设/额度接口白名单/余额解析）
+node tools/verify-schedule-unit.mjs         # 8 例（定时任务：多日/去重/忙碌跳过/崩溃补跑）
+node tools/verify-office-unit.mjs           # 7 例（OOXML/XXE/PDF 工具/runtime 脚本）
+node tools/verify-path-unit.mjs            # 7 例（字面路径/压缩炸弹/本地接口来源）
+node tools/verify-browser-unit.mjs          # 7 例（会话导出转义/浏览器协议白名单/选取接线）
+node tools/verify-system-unit.mjs           # 7 例（命令白名单/内存判读/耗电估算标注）
+node tools/verify-component-unit.mjs      # 10 例（可选组件安装与文档转换）
 node tools/verify-governance-unit.mjs     # 6 例（本地治理扩展与硬护栏）
 node tools/verify-ask-unit.mjs            # 9 例（ask_user 提问工具）
 node tools/verify-pi-runtime.mjs          # Pi 运行时独立更新：页面/前端/桥/原生四环
@@ -346,6 +355,15 @@ node tools/verify-lint.test.mjs
 node tools/verify-ui-style.test.mjs
 node tools/verify-governance-unit.test.mjs
 node tools/verify-webfetch-unit.test.mjs
+node tools/verify-backup-unit.test.mjs
+node tools/verify-git-unit.test.mjs
+node tools/verify-quota-unit.test.mjs
+node tools/verify-office-unit.test.mjs
+node tools/verify-path-unit.test.mjs
+node tools/verify-browser-unit.test.mjs
+node tools/verify-system-unit.test.mjs
+node tools/verify-component-unit.test.mjs
+node tools/verify-schedule-unit.test.mjs
 ```
 
 ### `tools/verify-governance.mjs` 检查的 7 组

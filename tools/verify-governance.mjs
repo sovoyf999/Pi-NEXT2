@@ -174,15 +174,9 @@ must(permSrc !== "", "缺少 permission-extension.js");
 must(permAsset !== "", "缺少 pi-app/src/main/assets/pi-permission.js");
 must(permSrc === permAsset, "permission-extension.js 与 pi-app/src/main/assets/pi-permission.js 不一致");
 
-// Qedium：三个纯 Node 单测必须存在并被 CI 调用。
-for (const rel of ["tools/verify-permission-unit.mjs", "tools/verify-subagent-unit.mjs",
-  "tools/verify-ask-unit.mjs"]) {
-  must(fs.existsSync(path.join(root, rel)), `缺少函数级单测: ${rel}`);
-}
+// Qedium 的几个函数级单测（permission / subagent / ask）都在下面的 GATES 里，
+// 存在性与 CI 调用由那份清单统一校验——门禁清单只写一份，避免两处漂移。
 const ci = read(".github/workflows/ci.yml");
-must(ci.includes("verify-permission-unit.mjs"), "ci.yml 未运行 verify-permission-unit.mjs");
-must(ci.includes("verify-subagent-unit.mjs"), "ci.yml 未运行 verify-subagent-unit.mjs");
-must(ci.includes("verify-ask-unit.mjs"), "ci.yml 未运行 verify-ask-unit.mjs");
 
 // 门禁自己也要有测试。一个悄悄失效的门禁比没有门禁更危险：
 // 它给人“已经检查过了”的错觉，而实际上正则写错、异常被吞，永远输出 OK。
@@ -192,6 +186,7 @@ const GATES = [
   "check-anti-tamper",
   "verify-pr-governance",
   "verify-permission-unit",
+  "verify-subagent-unit",
   "verify-ask-unit",
   "verify-pi-runtime",
   "verify-keyboard-pos",
@@ -205,6 +200,15 @@ const GATES = [
   "verify-fmx-abi",
   "verify-doc-tavern",
   "verify-webfetch-unit",
+  "verify-system-unit",
+  "verify-component-unit",
+  "verify-backup-unit",
+  "verify-git-unit",
+  "verify-schedule-unit",
+  "verify-quota-unit",
+  "verify-office-unit",
+  "verify-path-unit",
+  "verify-browser-unit",
 ];
 for (const g of GATES) {
   const script = `tools/${g}.mjs`;

@@ -34,6 +34,7 @@ import android.util.Log;
 import android.view.PixelCopy;
 import android.view.WindowManager;
 import android.view.View;
+import android.view.ViewGroup;
 import android.webkit.ConsoleMessage;
 import android.webkit.JavascriptInterface;
 import android.webkit.JsResult;
@@ -524,6 +525,42 @@ final class WebBridge {
         }
     }
 
+    /** 读取会话 jsonl 供前端导出（session-export.js 纯函数渲染），上限 4MB。 */
+    @JavascriptInterface
+    public String readSession(final String path) {
+        try {
+            File f = new File(path == null ? "" : path);
+            File root = new File(host.getFilesDir(), "home/.pi/chat-sessions");
+            String rp = root.getCanonicalPath(), fp = f.getCanonicalPath();
+            if (!fp.startsWith(rp + File.separator) || !f.isFile()) return fileError("会话不存在");
+            if (java.nio.file.Files.isSymbolicLink(f.toPath())) return fileError("会话路径不合法");
+            int limit = (int) Math.min(f.length(), 4L * 1024 * 1024);
+            byte[] data = new byte[limit];
+            FileInputStream in = new FileInputStream(f);
+            int off = 0;
+            try {
+                while (off < limit) {
+                    int n = in.read(data, off, limit - off);
+                    if (n <= 0) break;
+                    off += n;
+                }
+            } finally {
+                in.close();
+            }
+            StringWriter sw = new StringWriter();
+            JsonWriter w = new JsonWriter(sw);
+            w.beginObject();
+            w.name("ok").value(true);
+            w.name("name").value(f.getName());
+            w.name("truncated").value(f.length() > limit);
+            w.name("text").value(new String(data, 0, off, "UTF-8"));
+            w.endObject(); w.close();
+            return sw.toString();
+        } catch (Throwable t) {
+            return fileError("读取会话失败：" + t.getMessage());
+        }
+    }
+
     @JavascriptInterface
     public String shareSession(final String path) {
         try {
@@ -635,27 +672,50 @@ final class WebBridge {
     private File safeWorkspaceFile(String rel) {
         try {
             String s = rel == null ? "" : rel.trim();
+            File root, f;
             if (s.startsWith("/")) {
                 // Tools report the files they wrote as absolute paths (cwd is the
                 // workspace). Resolve those against the whole workspace instead of
                 // joining them onto the current project dir, which made every
                 // artifact click fail with "文件不存在". Absolute access stays
                 // inside home/workspace so .pi credentials remain unreachable.
-                File workspace = new File(host.getFilesDir(), "home/workspace");
-                File f = new File(s);
-                String wp = workspace.getCanonicalPath();
-                String fp = f.getCanonicalPath();
-                if (!fp.equals(wp) && !fp.startsWith(wp + File.separator)) return null;
-                return f;
+                root = new File(host.getFilesDir(), "home/workspace");
+                f = new File(s);
+            } else {
+                root = workspaceRoot();
+                f = new File(root, s);
             }
-            File root = workspaceRoot();
-            File f = new File(root, s);
+            // 真实路径核对：canonical 必须落在工作区内。
             String rp = root.getCanonicalPath();
             String fp = f.getCanonicalPath();
             if (!fp.equals(rp) && !fp.startsWith(rp + File.separator)) return null;
+            // 字面路径核对：从根到目标逐段看有没有符号链接。只比 canonical
+            // 拦不住「工作区内的链接指向外部」之后再被 replace 的竞态。
+            if (!literalWithinRoot(root, f)) return null;
             return f;
         } catch (Throwable t) {
             return null;
+        }
+    }
+
+    /** 字面路径逐段校验：每一段都必须是根目录下的真实子项，且自身不是符号链接。 */
+    private static boolean literalWithinRoot(File root, File target) {
+        try {
+            String r = root.getAbsolutePath();
+            String t = target.getAbsolutePath();
+            if (!t.equals(r) && !t.startsWith(r + File.separator)) return false;
+            if (t.equals(r)) return true;
+            String rest = t.substring(r.length() + 1);
+            File cursor = new File(r);
+            for (String seg : rest.split(File.separator)) {
+                if (seg.isEmpty() || seg.equals(".")) continue;
+                if (seg.equals("..")) return false;
+                cursor = new File(cursor, seg);
+                if (java.nio.file.Files.isSymbolicLink(cursor.toPath())) return false;
+            }
+            return true;
+        } catch (Throwable t) {
+            return false;
         }
     }
 
@@ -982,6 +1042,146 @@ final class WebBridge {
         return false;
     }
 
+    /**
+     * Office 文档预览：用运行时自带 python3 + zipfile/xml 提取纯文本/行列，
+     * 不引入第三方解析器。文件名与支持的扩展名由调用方（前端）判断；
+     * 这里再做一次扩展名白名单与大小上限，输出 512KB 封顶。
+     */
+    @JavascriptInterface
+    public String officePreview(final String rel) {
+        File f = safeWorkspaceFile(rel);
+        if (f == null || !f.isFile()) return fileError("文件不存在");
+        String n = f.getName().toLowerCase(java.util.Locale.US);
+        if (!n.endsWith(".docx") && !n.endsWith(".xlsx") && !n.endsWith(".pptx")) {
+            return fileError("只支持 docx / xlsx / pptx");
+        }
+        if (f.length() > 120L * 1024 * 1024) return fileError("文档超过 120 MB");
+        File usr = new File(host.getFilesDir(), "usr");
+        File py = new File(usr, "bin/python3");
+        File script = new File(usr, "share/pi/office_extract.py");
+        if (!py.isFile() || !script.isFile()) return fileError("运行时缺少文档解析脚本");
+        ProcessBuilder pb = new ProcessBuilder(py.getAbsolutePath(), script.getAbsolutePath(), f.getAbsolutePath());
+        pb.directory(host.getFilesDir());
+        pb.environment().clear();
+        pb.environment().put("PATH", new File(usr, "bin").getAbsolutePath() + ":/system/bin");
+        pb.environment().put("HOME", new File(host.getFilesDir(), "home").getAbsolutePath());
+        pb.environment().put("LD_LIBRARY_PATH", new File(usr, "lib").getAbsolutePath());
+        pb.environment().put("LANG", "en_US.UTF-8");
+        pb.environment().put("PYTHONHOME", usr.getAbsolutePath());
+        pb.environment().put("PYTHONDONTWRITEBYTECODE", "1");
+        Process p = null;
+        try {
+            p = pb.start();
+            p.getOutputStream().close();
+            StringBuilder sb = new StringBuilder();
+            java.io.InputStream is = p.getInputStream();
+            byte[] buf = new byte[8192];
+            int r, total = 0;
+            while ((r = is.read(buf)) > 0 && total < 524288) { sb.append(new String(buf, 0, r, "UTF-8")); total += r; }
+            is.close();
+            boolean done = p.waitFor(15000, java.util.concurrent.TimeUnit.MILLISECONDS);
+            if (!done) { p.destroyForcibly(); return fileError("文档解析超时"); }
+            if (p.exitValue() != 0) return fileError("文档解析失败（可能是加密或损坏的文件）");
+            return sb.toString();
+        } catch (Throwable t) {
+            return fileError("文档解析失败：" + t.getMessage());
+        } finally {
+            try { if (p != null) p.destroy(); } catch (Throwable ignored) { }
+        }
+    }
+
+    /** PDF 合并：把多个 PDF 按页渲染后写入新 PDF（保真但转图片，避免引入 PDF 写库）。 */
+    @JavascriptInterface
+    public String pdfMerge(final String pathsJson, final String outRel) {
+        try {
+            org.json.JSONArray arr = new org.json.JSONArray(pathsJson == null ? "[]" : pathsJson);
+            if (arr.length() < 2 || arr.length() > 20) return fileError("请选择 2–20 个 PDF");
+            File out = safeWorkspaceFile(outRel);
+            if (out == null || !out.getName().toLowerCase(java.util.Locale.US).endsWith(".pdf")) {
+                return fileError("输出必须是工作区里的 .pdf 文件");
+            }
+            File parent = out.getParentFile();
+            if (parent != null && !parent.isDirectory() && !parent.mkdirs()) return fileError("无法创建输出目录");
+            android.graphics.pdf.PdfDocument doc = new android.graphics.pdf.PdfDocument();
+            int pages = 0;
+            for (int k = 0; k < arr.length(); k++) {
+                File src = safeWorkspaceFile(arr.optString(k, ""));
+                if (src == null || !src.isFile()) return fileError("第 " + (k + 1) + " 个文件不存在");
+                android.os.ParcelFileDescriptor pfd = android.os.ParcelFileDescriptor.open(src,
+                        android.os.ParcelFileDescriptor.MODE_READ_ONLY);
+                android.graphics.pdf.PdfRenderer renderer = new android.graphics.pdf.PdfRenderer(pfd);
+                try {
+                    int n = renderer.getPageCount();
+                    for (int i = 0; i < n; i++) {
+                        android.graphics.pdf.PdfRenderer.Page page = renderer.openPage(i);
+                        int w = 1240, h = (int) (w * (double) page.getHeight() / Math.max(1, page.getWidth()));
+                        android.graphics.Bitmap bm = android.graphics.Bitmap.createBitmap(w, h,
+                                android.graphics.Bitmap.Config.ARGB_8888);
+                        bm.eraseColor(android.graphics.Color.WHITE);
+                        page.render(bm, null, null, android.graphics.pdf.PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY);
+                        android.graphics.pdf.PdfDocument.PageInfo pi =
+                                new android.graphics.pdf.PdfDocument.PageInfo.Builder(w, h, 1).create();
+                        android.graphics.pdf.PdfDocument.Page dst = doc.startPage(pi);
+                        dst.getCanvas().drawBitmap(bm, 0, 0, null);
+                        doc.finishPage(dst);
+                        bm.recycle();
+                        page.close();
+                        pages++;
+                    }
+                } finally { renderer.close(); pfd.close(); }
+            }
+            FileOutputStream os = new FileOutputStream(out);
+            try { doc.writeTo(os); } finally { os.close(); doc.close(); }
+            return "{\"ok\":true,\"path\":\"" + out.getAbsolutePath() + "\",\"pages\":" + pages + "}";
+        } catch (Throwable t) {
+            return fileError("PDF 合并失败：" + t.getMessage());
+        }
+    }
+
+    /** PDF 拆分：按 1-based 页范围导出新 PDF。 */
+    @JavascriptInterface
+    public String pdfSplit(final String rel, final int from, final int to, final String outRel) {
+        try {
+            File src = safeWorkspaceFile(rel);
+            if (src == null || !src.isFile()) return fileError("PDF 不存在");
+            File out = safeWorkspaceFile(outRel);
+            if (out == null || !out.getName().toLowerCase(java.util.Locale.US).endsWith(".pdf")) {
+                return fileError("输出必须是工作区里的 .pdf 文件");
+            }
+            File parent = out.getParentFile();
+            if (parent != null && !parent.isDirectory() && !parent.mkdirs()) return fileError("无法创建输出目录");
+            android.os.ParcelFileDescriptor pfd = android.os.ParcelFileDescriptor.open(src,
+                    android.os.ParcelFileDescriptor.MODE_READ_ONLY);
+            android.graphics.pdf.PdfRenderer renderer = new android.graphics.pdf.PdfRenderer(pfd);
+            android.graphics.pdf.PdfDocument doc = new android.graphics.pdf.PdfDocument();
+            int pages = 0;
+            try {
+                int n = renderer.getPageCount();
+                int a = Math.max(1, from <= 0 ? 1 : from), b = Math.min(n, to <= 0 ? n : to);
+                if (a > b) return fileError("页范围不合法");
+                for (int i = a - 1; i < b; i++) {
+                    android.graphics.pdf.PdfRenderer.Page page = renderer.openPage(i);
+                    int w = 1240, h = (int) (w * (double) page.getHeight() / Math.max(1, page.getWidth()));
+                    android.graphics.Bitmap bm = android.graphics.Bitmap.createBitmap(w, h,
+                            android.graphics.Bitmap.Config.ARGB_8888);
+                    bm.eraseColor(android.graphics.Color.WHITE);
+                    page.render(bm, null, null, android.graphics.pdf.PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY);
+                    android.graphics.pdf.PdfDocument.PageInfo pi =
+                            new android.graphics.pdf.PdfDocument.PageInfo.Builder(w, h, 1).create();
+                    android.graphics.pdf.PdfDocument.Page dst = doc.startPage(pi);
+                    dst.getCanvas().drawBitmap(bm, 0, 0, null);
+                    doc.finishPage(dst);
+                    bm.recycle(); page.close(); pages++;
+                }
+            } finally { renderer.close(); pfd.close(); }
+            FileOutputStream os = new FileOutputStream(out);
+            try { doc.writeTo(os); } finally { os.close(); doc.close(); }
+            return "{\"ok\":true,\"path\":\"" + out.getAbsolutePath() + "\",\"pages\":" + pages + "}";
+        } catch (Throwable t) {
+            return fileError("PDF 拆分失败：" + t.getMessage());
+        }
+    }
+
     @JavascriptInterface
     public String pdfInfo(final String rel) {
         try {
@@ -1079,37 +1279,53 @@ final class WebBridge {
             String prefix = outDir.getCanonicalPath() + File.separator;
             long total = 0; int files = 0;
             boolean aborted = false;
+            boolean bomb = false;
             final long limit = 300L * 1024 * 1024;
+            final int maxEntries = 2000;
+            final long perEntry = 64L * 1024 * 1024;
+            final long ratioLimit = 100L;
             java.util.zip.ZipFile z = new java.util.zip.ZipFile(src);
             try {
                 java.util.Enumeration<? extends java.util.zip.ZipEntry> en = z.entries();
                 int guard = 0;
-                while (!aborted && en.hasMoreElements() && guard++ < 5000) {
+                while (!aborted && en.hasMoreElements() && guard++ < maxEntries) {
                     java.util.zip.ZipEntry e = en.nextElement();
                     String name = e.getName();
                     if (zipNameUnsafe(name)) continue;
                     File out = new File(outDir, name);
                     if (!out.getCanonicalPath().startsWith(prefix)) continue;
+                    // 字面路径逐段核对：拒绝符号链接（含先校验后替换的 TOCTOU）。
+                    if (!literalWithinRoot(outDir, out)) continue;
                     if (e.isDirectory()) { out.mkdirs(); continue; }
                     File parent = out.getParentFile();
                     if (parent != null && !parent.isDirectory() && !parent.mkdirs()) continue;
+                    // 压缩炸弹防线：单条目解压上限、压缩比上限。
+                    long declared = e.getSize();
+                    long packed = e.getCompressedSize();
+                    if (declared > perEntry) { bomb = true; continue; }
+                    if (declared > 1024 * 1024 && packed > 0 && declared / packed > ratioLimit) {
+                        bomb = true; continue;
+                    }
                     // Check the budget BEFORE writing: the old code wrote first
                     // and only then broke the inner loop, so the outer loop kept
                     // creating entries and blew past the 300 MB cap.
                     if (total >= limit) { aborted = true; break; }
                     java.io.InputStream in = z.getInputStream(e);
                     java.io.FileOutputStream os = new java.io.FileOutputStream(out);
+                    long written = 0;
                     try {
                         byte[] buf = new byte[65536]; int r;
                         while ((r = in.read(buf)) > 0) {
-                            if (total + r > limit) { aborted = true; break; }
+                            if (total + r > limit || written + r > perEntry) { aborted = true; break; }
                             total += r;
+                            written += r;
                             os.write(buf, 0, r);
                         }
                     } finally { try { in.close(); } catch (Throwable ignored) { } try { os.close(); } catch (Throwable ignored) { } }
                     if (aborted) { try { out.delete(); } catch (Throwable ignored) { } break; }
                     files++;
                 }
+                if (en.hasMoreElements()) aborted = true;
             } finally { z.close(); }
             StringWriter sw = new StringWriter();
             JsonWriter w = new JsonWriter(sw);
@@ -1271,6 +1487,39 @@ final class WebBridge {
             return "{\"ok\":true}";
         } catch (Throwable t) {
             return fileError("无法打开安装器：" + t.getMessage());
+        }
+    }
+
+    /**
+     * 会话导出：内容由前端 session-export.js 渲染（纯函数、可测），这里只负责
+     * 落到工作区 exports/ 下并做路径/大小校验。name 只允许安全字符。
+     */
+    @JavascriptInterface
+    public String exportSession(final String name, final String content) {
+        try {
+            if (content == null || content.length() == 0) return fileError("没有可导出的内容");
+            if (content.length() > 4 * 1024 * 1024) return fileError("导出内容超过 4 MB");
+            String safe = name == null ? "session" : name.replaceAll("[^A-Za-z0-9._-]", "_");
+            if (safe.length() == 0 || safe.length() > 80) safe = "session";
+            String lower = safe.toLowerCase(java.util.Locale.US);
+            if (!lower.endsWith(".md") && !lower.endsWith(".html")) return fileError("只支持 .md 或 .html");
+            File dir = safeWorkspaceFile("exports");
+            if (dir == null) return fileError("无法访问工作区 exports 目录");
+            if (!dir.isDirectory() && !dir.mkdirs()) return fileError("无法创建 exports 目录");
+            File out = new File(dir, safe);
+            if (safeWorkspaceFile("exports/" + safe) == null) return fileError("目标路径不合法");
+            FileOutputStream os = new FileOutputStream(out);
+            try { os.write(content.getBytes("UTF-8")); } finally { os.close(); }
+            StringWriter sw = new StringWriter();
+            JsonWriter w = new JsonWriter(sw);
+            w.beginObject();
+            w.name("ok").value(true);
+            w.name("path").value("exports/" + safe);
+            w.name("bytes").value(out.length());
+            w.endObject(); w.close();
+            return sw.toString();
+        } catch (Throwable t) {
+            return fileError("导出失败：" + t.getMessage());
         }
     }
 
@@ -1886,6 +2135,21 @@ final class WebBridge {
         return host.getSharedPreferences("pi_settings", Context.MODE_PRIVATE).getBoolean("approve_deny", false);
     }
 
+    /** 手动「立即运行」：只发一次，不碰闹钟计划；后台也可执行。 */
+    @JavascriptInterface
+    public void runScheduleNow(final String prompt) {
+        try {
+            if (prompt == null || prompt.trim().isEmpty()) return;
+            android.content.Intent svc = new android.content.Intent(host, PiService.class)
+                    .setAction(ScheduleReceiver.ACTION_RUN);
+            svc.putExtra("prompt", prompt);
+            if (android.os.Build.VERSION.SDK_INT >= 26) host.startForegroundService(svc);
+            else host.startService(svc);
+        } catch (Throwable t) {
+            Log.e("PiDesktop", "runScheduleNow failed", t);
+        }
+    }
+
     @JavascriptInterface
     public void setSchedules(final String json) {
         try {
@@ -1985,6 +2249,65 @@ final class WebBridge {
         host.pendingSlotMask = 0;
         PiService s = host.service;
         if (s != null) s.stopRpc();
+    }
+
+    // ---------------- Git 面板 ----------------
+    // 原生执行层在 GitPanel（运行时自带 git，参数数组传递不经 shell）。
+    // 这里只做路径校验与委托；解析在前端 git-core.js（有 Node 契约测试）。
+
+    private GitPanel gitPanel;
+
+    private synchronized GitPanel git() {
+        if (gitPanel == null) gitPanel = new GitPanel(host);
+        return gitPanel;
+    }
+
+    private File gitRepo(String rel) {
+        File f = safeWorkspaceFile(rel == null || rel.trim().isEmpty() ? "." : rel);
+        if (f == null || !f.isDirectory()) return null;
+        return f;
+    }
+
+    @JavascriptInterface
+    public String gitStatus(final String rel) {
+        File repo = gitRepo(rel);
+        if (repo == null) return fileError("目录不在工作区里");
+        return git().status(repo);
+    }
+
+    @JavascriptInterface
+    public String gitDiff(final String rel, final String path, final boolean staged) {
+        File repo = gitRepo(rel);
+        if (repo == null) return fileError("目录不在工作区里");
+        return git().diff(repo, path, staged);
+    }
+
+    @JavascriptInterface
+    public String gitLog(final String rel, final int n) {
+        File repo = gitRepo(rel);
+        if (repo == null) return fileError("目录不在工作区里");
+        return git().log(repo, n);
+    }
+
+    @JavascriptInterface
+    public String gitBranches(final String rel) {
+        File repo = gitRepo(rel);
+        if (repo == null) return fileError("目录不在工作区里");
+        return git().branches(repo);
+    }
+
+    @JavascriptInterface
+    public String gitCheckout(final String rel, final String name) {
+        File repo = gitRepo(rel);
+        if (repo == null) return fileError("目录不在工作区里");
+        return git().checkout(repo, name);
+    }
+
+    @JavascriptInterface
+    public String gitCommit(final String rel, final String message, final String pathsJson) {
+        File repo = gitRepo(rel);
+        if (repo == null) return fileError("目录不在工作区里");
+        return git().commit(repo, message, pathsJson);
     }
 
     @JavascriptInterface
@@ -2267,18 +2590,38 @@ final class WebBridge {
 
     @JavascriptInterface
     public String exportBackup() {
+        return exportBackupImpl(false, null, false);
+    }
+
+    /**
+     * 加密完整备份（PIBK1 容器，见 BackupVault）。includeKeys=1 时连
+     * auth.json / models.json / models-store.json 一起打包 —— 所以必须先加密。
+     * 口令只进内存，不落盘、不进日志。
+     */
+    @JavascriptInterface
+    public String exportBackupEncrypted(final String password, final boolean includeKeys) {
+        String problem = BackupVault.passwordProblem(password);
+        if (problem != null) return fileError(problem);
+        return exportBackupImpl(true, password, includeKeys);
+    }
+
+    private String exportBackupImpl(boolean encrypted, String password, boolean includeKeys) {
         File out = null;
+        File plain = null;
         try {
             File files = host.getFilesDir();
             File dir = new File("/sdcard/cccodroid");
             if (!dir.isDirectory() && !dir.mkdirs()) return fileError("无法写入 /sdcard/cccodroid");
             String stamp = new java.text.SimpleDateFormat("yyyyMMdd-HHmmss", java.util.Locale.US)
                     .format(new java.util.Date());
-            out = new File(dir, "pi-backup-" + stamp + ".zip");
+            out = new File(dir, "pi-backup-" + stamp + (encrypted ? ".pibk" : ".zip"));
+            File zipTarget = encrypted ? File.createTempFile("pi-bk-", ".zip", host.getCacheDir()) : out;
+            plain = encrypted ? zipTarget : null;
+            boolean keys = encrypted && includeKeys;
             long[] total = new long[]{0};
             int[] count = new int[]{0};
             java.util.zip.ZipOutputStream zos =
-                    new java.util.zip.ZipOutputStream(new java.io.BufferedOutputStream(new FileOutputStream(out), 65536));
+                    new java.util.zip.ZipOutputStream(new java.io.BufferedOutputStream(new FileOutputStream(zipTarget), 65536));
             try {
                 addZipTree(new File(files, "home/workspace"), "workspace", zos, total, count, 0);
                 addZipTree(new File(files, "home/.pi/chat-sessions"), "sessions", zos, total, count, 0);
@@ -2289,25 +2632,191 @@ final class WebBridge {
                 addZipTree(new File(agent, "skills"), "agent/skills", zos, total, count, 0);
                 addZipTree(new File(agent, "prompts"), "agent/prompts", zos, total, count, 0);
                 addZipTree(new File(agent, "extensions"), "agent/extensions", zos, total, count, 0);
+                if (keys) {
+                    for (String n : new String[]{"auth.json", "models.json", "models-store.json", "settings.json"}) {
+                        addZipTree(new File(agent, n), "keys/" + n, zos, total, count, 0);
+                    }
+                }
                 java.util.zip.ZipEntry m = new java.util.zip.ZipEntry("MANIFEST.txt");
                 zos.putNextEntry(m);
-                zos.write(("Pi Desktop backup\ncreated=" + stamp + "\nnote=API keys and auth.json are excluded\n")
+                zos.write(("Pi Desktop backup\ncreated=" + stamp + "\nformat=pibk1\nincludeKeys=" + (keys ? "1" : "0")
+                        + "\nnote=" + (keys ? "contains API keys, encrypted" : "API keys and auth.json are excluded") + "\n")
                         .getBytes("UTF-8"));
                 zos.closeEntry();
             } finally { zos.close(); }
+            if (encrypted) {
+                try {
+                    BackupVault.sealFile(zipTarget, out, password);
+                } catch (Throwable t) {
+                    try { out.delete(); } catch (Throwable ignored) { }
+                    return fileError("加密失败：" + t.getMessage());
+                } finally {
+                    try { zipTarget.delete(); } catch (Throwable ignored) { }
+                    plain = null;
+                }
+            }
             StringWriter sw = new StringWriter();
             JsonWriter w = new JsonWriter(sw);
             w.beginObject();
             w.name("ok").value(true);
             w.name("path").value(out.getAbsolutePath());
-            w.name("bytes").value(total[0]);
+            w.name("bytes").value(out.length());
             w.name("files").value(count[0]);
+            w.name("encrypted").value(encrypted);
+            w.name("includeKeys").value(keys);
             w.endObject(); w.close();
             return sw.toString();
         } catch (Throwable t) {
             try { if (out != null) out.delete(); } catch (Throwable ignored) { }
             return fileError(t.getMessage());
+        } finally {
+            try { if (plain != null) plain.delete(); } catch (Throwable ignored) { }
         }
+    }
+
+    /**
+     * 恢复加密备份：解密到临时目录 → 校验 MANIFEST 与 zip 完整性 → 旧目录整体
+     * rename 成 .pre-restore → 解压新数据 → 成功后删旧目录；任何一步失败都把
+     * 旧目录 rename 回来。口令错误在解密阶段就失败，现有数据一个字节都不动。
+     */
+    @JavascriptInterface
+    public String restoreBackup(final String path, final String password) {
+        File stage = null;
+        File zip = null;
+        try {
+            File src = new File(path == null ? "" : path.trim());
+            // 只接受共享目录里的备份文件，且必须是普通文件（不跟符号链接）。
+            File shared = new File("/sdcard/cccodroid");
+            String sp = shared.getCanonicalPath();
+            String fp = src.getCanonicalPath();
+            if (!fp.startsWith(sp + File.separator) || isLink(src) || !src.isFile()) {
+                return fileError("备份文件必须在 /sdcard/cccodroid 里");
+            }
+            if (src.length() > 600L * 1024 * 1024) return fileError("备份文件过大");
+            if (BackupVault.passwordProblem(password) != null) return fileError("请输入备份口令");
+            File cache = host.getCacheDir();
+            zip = File.createTempFile("pi-restore-", ".zip", cache);
+            try {
+                BackupVault.openFile(src, zip, password);
+            } catch (javax.crypto.AEADBadTagException bad) {
+                return fileError("口令错误，或备份文件已损坏");
+            } catch (Throwable t) {
+                return fileError("无法解密备份：" + t.getMessage());
+            }
+            stage = new File(cache, "pi-restore-stage-" + System.currentTimeMillis());
+            if (!stage.mkdirs()) return fileError("无法创建恢复暂存目录");
+            // 先完整解压到暂存目录并校验：路径边界、总量帽、MANIFEST 必须在。
+            long total = 0;
+            int files = 0;
+            boolean hasManifest = false;
+            String prefix = stage.getCanonicalPath() + File.separator;
+            java.util.zip.ZipFile z = new java.util.zip.ZipFile(zip);
+            try {
+                java.util.Enumeration<? extends java.util.zip.ZipEntry> en = z.entries();
+                int guard = 0;
+                while (en.hasMoreElements() && guard++ < 20000) {
+                    java.util.zip.ZipEntry e = en.nextElement();
+                    if (zipNameUnsafe(e.getName())) continue;
+                    File out = new File(stage, e.getName());
+                    if (!out.getCanonicalPath().startsWith(prefix)) continue;
+                    if (e.isDirectory()) { out.mkdirs(); continue; }
+                    if (e.getName().equals("MANIFEST.txt")) hasManifest = true;
+                    File parent = out.getParentFile();
+                    if (parent != null && !parent.isDirectory() && !parent.mkdirs()) continue;
+                    if (total >= 400L * 1024 * 1024) return fileError("备份内容超过恢复上限");
+                    java.io.InputStream in = z.getInputStream(e);
+                    java.io.FileOutputStream os = new java.io.FileOutputStream(out);
+                    try {
+                        byte[] buf = new byte[65536];
+                        int r;
+                        while ((r = in.read(buf)) > 0) {
+                            total += r;
+                            if (total > 400L * 1024 * 1024) return fileError("备份内容超过恢复上限");
+                            os.write(buf, 0, r);
+                        }
+                    } finally {
+                        try { in.close(); } catch (Throwable ignored) { }
+                        try { os.close(); } catch (Throwable ignored) { }
+                    }
+                    files++;
+                }
+            } finally { z.close(); }
+            if (!hasManifest) return fileError("备份缺少 MANIFEST，拒绝恢复");
+            if (files == 0) return fileError("备份是空的，拒绝恢复");
+            // 原子替换：逐棵目录 rename 旧→.pre-restore，再 rename 新→正式。
+            File home = new File(host.getFilesDir(), "home");
+            String[][] moves = {
+                    {"workspace", "home/workspace"},
+                    {"sessions", "home/.pi/chat-sessions"},
+                    {"agent", "home/.pi/agent"},
+            };
+            java.util.List<File[]> done = new ArrayList<File[]>();
+            try {
+                for (String[] mv : moves) {
+                    File from = new File(stage, mv[0]);
+                    if (!from.isDirectory()) continue;
+                    File to = new File(host.getFilesDir(), mv[1]);
+                    File old = new File(to.getParentFile(), to.getName() + ".pre-restore");
+                    deleteNoFollow(old);
+                    if (to.exists() && !to.renameTo(old)) throw new IOException("无法备份现有目录：" + mv[1]);
+                    if (!from.renameTo(to)) {
+                        if (old.exists()) old.renameTo(to);
+                        throw new IOException("无法就位新目录：" + mv[1]);
+                    }
+                    done.add(new File[]{to, old});
+                }
+                // keys/ 只在备份包含时恢复，逐文件覆盖（不整目录替换，避免丢掉别的配置）。
+                File keys = new File(stage, "keys");
+                if (keys.isDirectory()) {
+                    File agent = new File(host.getFilesDir(), "home/.pi/agent");
+                    File[] ks = keys.listFiles();
+                    if (ks != null) for (File k : ks) {
+                        if (!k.isFile()) continue;
+                        String n = k.getName();
+                        if (!n.equals("auth.json") && !n.equals("models.json")
+                                && !n.equals("models-store.json") && !n.equals("settings.json")) continue;
+                        File dst = new File(agent, n);
+                        copyFile(k, dst);
+                    }
+                }
+            } catch (Throwable t) {
+                // 回滚：把已经就位的删掉，把 .pre-restore rename 回去。
+                for (int i = done.size() - 1; i >= 0; i--) {
+                    File to = done.get(i)[0], old = done.get(i)[1];
+                    deleteNoFollow(to);
+                    if (old.exists()) old.renameTo(to);
+                }
+                return fileError("恢复失败，已回滚：" + t.getMessage());
+            }
+            for (File[] pair : done) deleteNoFollow(pair[1]);
+            StringWriter sw = new StringWriter();
+            JsonWriter w = new JsonWriter(sw);
+            w.beginObject();
+            w.name("ok").value(true);
+            w.name("files").value(files);
+            w.name("bytes").value(total);
+            w.endObject(); w.close();
+            return sw.toString();
+        } catch (Throwable t) {
+            return fileError("恢复失败：" + t.getMessage());
+        } finally {
+            try { if (zip != null) zip.delete(); } catch (Throwable ignored) { }
+            try { if (stage != null) deleteNoFollow(stage); } catch (Throwable ignored) { }
+        }
+    }
+
+    private static void copyFile(File from, File to) throws IOException {
+        File parent = to.getParentFile();
+        if (parent != null && !parent.isDirectory()) parent.mkdirs();
+        FileInputStream in = new FileInputStream(from);
+        try {
+            FileOutputStream os = new FileOutputStream(to);
+            try {
+                byte[] buf = new byte[65536];
+                int n;
+                while ((n = in.read(buf)) > 0) os.write(buf, 0, n);
+            } finally { os.close(); }
+        } finally { in.close(); }
     }
 
     @JavascriptInterface
@@ -3772,6 +4281,79 @@ final class WebBridge {
      * 自动拉取接口的模型清单：GET /models，把 id 和能猜到的上下文窗口返回给页面。
      * 返回 {"ok":true,"status":200,"models":[{"id":"x","contextWindow":128000}],"detail":""}
      */
+    /**
+     * 查询厂商套餐余额。只接受内置的公开余额端点（白名单在 quota-core.js），
+     * Key 从本机已保存配置读或从参数临时传入；HTTP 请求只带 Authorization /
+     * api_key，不拼任何本机路径。查询失败如实返回，不编数字。
+     */
+    @JavascriptInterface
+    public String queryProviderQuota(final String json) {
+        String provider = "", key = "", url = "";
+        boolean bearer = true;
+        try {
+            JsonReader r = new JsonReader(new java.io.StringReader(json == null ? "" : json));
+            Object o;
+            try { o = MainActivity.readJson(r); } finally { r.close(); }
+            if (o instanceof Map) {
+                Map<String, Object> m = MainActivity.castMap(o);
+                provider = strOf(m.get("provider"), "").trim();
+                key = strOf(m.get("key"), "").trim();
+                url = strOf(m.get("url"), "").trim();
+                Object b = m.get("bearer");
+                bearer = !(b instanceof Boolean) || Boolean.TRUE.equals(b);
+            }
+        } catch (Throwable t) {
+            return "{\"ok\":false,\"error\":\"参数格式错误\"}";
+        }
+        // 端点白名单：只允许 quota-core.js 里三个已知 URL，防 SSRF / 本地接口探测。
+        boolean known = url.equals("https://api.moonshot.cn/v1/users/me/balance")
+                || url.startsWith("https://api.minimaxi.com/v1/payin/get_balance")
+                || url.equals("https://openrouter.ai/api/v1/credits");
+        if (!known) return "{\"ok\":false,\"error\":\"不支持的额度查询端点\"}";
+        if (key.isEmpty() && !provider.isEmpty()) {
+            try {
+                Map<String, Object> root = readMapFileStrict(agentConfigFile("models.json"));
+                Object pobj = root.get("providers");
+                if (pobj instanceof Map) {
+                    Object po = MainActivity.castMap(pobj).get(provider);
+                    if (po instanceof Map) key = strOf(MainActivity.castMap(po).get("apiKey"), "");
+                }
+            } catch (Throwable t) { /* 读不到就当没 Key，下面如实报错 */ }
+        }
+        if (key.isEmpty() || "local".equals(key)) {
+            return "{\"ok\":false,\"error\":\"这个厂商没有配置 API Key，无法查询额度\"}";
+        }
+        java.net.HttpURLConnection conn = null;
+        try {
+            conn = (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
+            conn.setRequestMethod("GET");
+            conn.setConnectTimeout(6000);
+            conn.setReadTimeout(8000);
+            conn.setInstanceFollowRedirects(false);
+            if (bearer) conn.setRequestProperty("Authorization", "Bearer " + key);
+            conn.setRequestProperty("Accept", "application/json");
+            conn.setRequestProperty("User-Agent", "PiDesktop-Android");
+            int code = conn.getResponseCode();
+            java.io.InputStream is = code >= 400 ? conn.getErrorStream() : conn.getInputStream();
+            StringBuilder sb = new StringBuilder();
+            if (is != null) {
+                java.io.BufferedReader br = new java.io.BufferedReader(new InputStreamReader(is, "UTF-8"));
+                char[] buf = new char[4096];
+                int n, tot = 0;
+                while ((n = br.read(buf)) > 0 && tot < 65536) { sb.append(buf, 0, n); tot += n; }
+                br.close();
+            }
+            if (code < 200 || code >= 300) {
+                return "{\"ok\":false,\"error\":\"额度接口返回 HTTP " + code + "（Key 或套餐不支持）\"}";
+            }
+            return "{\"ok\":true,\"body\":" + MainActivity.quote(sb.toString()) + "}";
+        } catch (Throwable t) {
+            return "{\"ok\":false,\"error\":\"额度查询失败：" + String.valueOf(t.getMessage()) + "\"}";
+        } finally {
+            try { if (conn != null) conn.disconnect(); } catch (Throwable ignored) { }
+        }
+    }
+
     @JavascriptInterface
     public String fetchProviderModels(final String json) {
         String url = "", modelsUrl = "", key = "", api = "openai-completions", id = "";
@@ -4413,6 +4995,232 @@ final class WebBridge {
         host.getSharedPreferences("pi_onboard", Context.MODE_PRIVATE).edit().putBoolean("done", true).apply();
     }
 
+    // ---------------- 系统面板：Shizuku 状态 / 内存 / 耗电 ----------------
+    // 纯逻辑与 assets/system-core.js 对齐；原生实现见 SystemBridge.kt。
+
+    private SystemBridge systemBridge;
+
+    private synchronized SystemBridge system() {
+        if (systemBridge == null) systemBridge = new SystemBridge(host);
+        return systemBridge;
+    }
+
+    @JavascriptInterface
+    public String systemInfo() {
+        try {
+            return system().info();
+        } catch (Throwable t) {
+            return fileError("读取系统信息失败：" + t.getMessage());
+        }
+    }
+
+    @JavascriptInterface
+    public String memoryInfo() {
+        try {
+            return system().memoryInfo();
+        } catch (Throwable t) {
+            return fileError("读取内存失败：" + t.getMessage());
+        }
+    }
+
+    @JavascriptInterface
+    public String batteryInfo() {
+        try {
+            return system().batteryInfo();
+        } catch (Throwable t) {
+            return fileError("读取电量失败：" + t.getMessage());
+        }
+    }
+
+    // ---------------- 可选组件管理器：pandoc / OCR ----------------
+    // 纯逻辑与 assets/components-core.js 对齐；下载、校验、解压见 ComponentInstaller.kt。
+
+    private ComponentInstaller components;
+    private java.util.concurrent.ExecutorService componentPool;
+
+    private synchronized ComponentInstaller components() {
+        if (components == null) components = new ComponentInstaller(host);
+        return components;
+    }
+
+    private synchronized java.util.concurrent.ExecutorService componentPool() {
+        if (componentPool == null) {
+            componentPool = java.util.concurrent.Executors.newFixedThreadPool(2, new java.util.concurrent.ThreadFactory() {
+                @Override public Thread newThread(Runnable r) {
+                    Thread t = new Thread(r, "pi-component");
+                    t.setDaemon(true);
+                    return t;
+                }
+            });
+        }
+        return componentPool;
+    }
+
+    @JavascriptInterface
+    public String componentList() {
+        try {
+            return components().list();
+        } catch (Throwable t) {
+            return fileError("读取组件列表失败：" + t.getMessage());
+        }
+    }
+
+    /** 组件是否已安装（含版本），给文档转换/OCR 入口判断用。 */
+    @JavascriptInterface
+    public String componentStatus(final String id) {
+        try {
+            ComponentInstaller ci = components();
+            org.json.JSONObject reg = ci.installed();
+            org.json.JSONObject o = reg.optJSONObject(id);
+            org.json.JSONObject out = new org.json.JSONObject();
+            out.put("ok", true);
+            out.put("installed", o != null);
+            out.put("busy", ci.isBusy(id));
+            if (o != null) out.put("version", o.optString("version"));
+            out.put("bin", ci.binPath(id));
+            return out.toString();
+        } catch (Throwable t) {
+            return fileError("读取组件状态失败：" + t.getMessage());
+        }
+    }
+
+    @JavascriptInterface
+    public void componentInstall(final String id) {
+        final String cid = id == null ? "" : id;
+        try {
+            componentPool().execute(new Runnable() {
+                @Override public void run() {
+                    components().install(cid, new ComponentInstaller.Listener() {
+                        @Override public void progress(String pid, String phase, long done, long total, String msg) {
+                            componentCallback("piComponentProgress", pid, phase, done, total, msg, null);
+                        }
+                        @Override public void finished(String pid, boolean ok, String msg) {
+                            componentCallback("piComponentResult", pid, "done", 0, 0, msg, ok);
+                        }
+                    });
+                }
+            });
+        } catch (Throwable t) {
+            componentCallback("piComponentResult", cid, "done", 0, 0,
+                    "无法启动安装线程：" + t.getMessage(), false);
+        }
+    }
+
+    @JavascriptInterface
+    public void componentRemove(final String id) {
+        final String cid = id == null ? "" : id;
+        try {
+            componentPool().execute(new Runnable() {
+                @Override public void run() {
+                    String res;
+                    try {
+                        res = components().remove(cid);
+                    } catch (Throwable t) {
+                        res = fileError("卸载失败：" + t.getMessage());
+                    }
+                    componentCallback("piComponentResult", cid, "removed", 0, 0, res, null);
+                }
+            });
+        } catch (Throwable t) {
+            componentCallback("piComponentResult", cid, "removed", 0, 0,
+                    fileError("无法启动卸载线程：" + t.getMessage()), null);
+        }
+    }
+
+    /**
+     * 回调进页面。ok 为 null 时是进度事件，否则是结果事件。
+     * 走 host 的 UI 线程，且只发 JSON 字面量——不做字符串拼接执行。
+     */
+    private void componentCallback(final String fn, final String id, final String phase,
+                                   final long done, final long total, final String msg, final Boolean ok) {
+        host.runOnUiThread(new Runnable() {
+            @Override public void run() {
+                if (host.isFinishing() || host.isDestroyed() || host.web == null) return;
+                try {
+                    StringWriter sw = new StringWriter();
+                    JsonWriter w = new JsonWriter(sw);
+                    w.beginObject();
+                    w.name("id").value(id == null ? "" : id);
+                    w.name("phase").value(phase == null ? "" : phase);
+                    w.name("done").value(done);
+                    w.name("total").value(total);
+                    w.name("message").value(msg == null ? "" : msg);
+                    if (ok != null) w.name("ok").value(ok.booleanValue());
+                    w.endObject();
+                    w.close();
+                    String js = "window." + fn + " && window." + fn + "(" + sw.toString() + ")";
+                    host.web.evaluateJavascript(js, null);
+                } catch (Throwable ignored) {
+                }
+            }
+        });
+    }
+
+    // ---------------- 文档转换 / OCR：pandoc 与 tesseract ----------------
+    // 执行层见 OfficeRunner.kt：只跑固定命令 + 白名单参数，输入输出限定在工作区内。
+
+    private OfficeRunner officeRunner;
+
+    private synchronized OfficeRunner office() {
+        if (officeRunner == null) officeRunner = new OfficeRunner(host);
+        return officeRunner;
+    }
+
+    /** src、dst 都是工作区相对路径。 */
+    @JavascriptInterface
+    public void pandocConvertAsync(final String src, final String dst) {
+        runOfficeJob("pandoc", new java.util.concurrent.Callable<String>() {
+            @Override public String call() { return office().pandoc(src, dst); }
+        });
+    }
+
+    @JavascriptInterface
+    public void ocrImageAsync(final String src, final String dst, final String lang) {
+        runOfficeJob("ocr", new java.util.concurrent.Callable<String>() {
+            @Override public String call() { return office().ocr(src, dst, lang); }
+        });
+    }
+
+    private void runOfficeJob(final String kind, final java.util.concurrent.Callable<String> job) {
+        try {
+            componentPool().execute(new Runnable() {
+                @Override public void run() {
+                    String res;
+                    try {
+                        res = job.call();
+                    } catch (Throwable t) {
+                        res = fileError("执行失败：" + t.getMessage());
+                    }
+                    // 装/卸语言包之后缓存会过期；每次跑完都清一遍，代价可以忽略。
+                    try { office().invalidateLangs(); } catch (Throwable ignored) { }
+                    officeCallback(kind, res);
+                }
+            });
+        } catch (Throwable t) {
+            officeCallback(kind, fileError("无法启动任务：" + t.getMessage()));
+        }
+    }
+
+    private void officeCallback(final String kind, final String json) {
+        host.runOnUiThread(new Runnable() {
+            @Override public void run() {
+                if (host.isFinishing() || host.isDestroyed() || host.web == null) return;
+                try {
+                    StringWriter sw = new StringWriter();
+                    JsonWriter w = new JsonWriter(sw);
+                    w.beginObject();
+                    w.name("kind").value(kind);
+                    w.name("result").value(json == null ? "{}" : json);
+                    w.endObject();
+                    w.close();
+                    host.web.evaluateJavascript(
+                            "window.piOfficeResult && window.piOfficeResult(" + sw.toString() + ")", null);
+                } catch (Throwable ignored) {
+                }
+            }
+        });
+    }
+
     @JavascriptInterface
     public boolean isIgnoringBatteryOptimizations() {
         try {
@@ -4465,6 +5273,12 @@ final class WebBridge {
         } catch (Throwable ignored) {
         }
         return base.getAbsolutePath();
+    }
+
+    /** 工作区根（不含当前项目子目录），给「转换/OCR」算相对路径用。 */
+    @JavascriptInterface
+    public String workspaceRootPath() {
+        return new java.io.File(host.getFilesDir(), "home/workspace").getAbsolutePath();
     }
 
     @JavascriptInterface
@@ -4563,6 +5377,72 @@ final class WebBridge {
         } catch (Throwable t) {
             Log.w("PiDesktop", "copyText failed", t);
         }
+    }
+
+    // ---------------- 应用内浏览器 ----------------
+    // 只接受 http/https；元素选取结果交给前端 window.piBrowserPicked。
+
+    private BrowserPanel browserPanel;
+
+    private synchronized BrowserPanel browser() {
+        if (browserPanel == null) {
+            ViewGroup parent = (ViewGroup) host.findViewById(android.R.id.content);
+            browserPanel = new BrowserPanel(host, parent);
+            browserPanel.setListener(new BrowserPanel.Listener() {
+                @Override public void onBrowserUrl(String u) {
+                    try {
+                        if (u != null && !u.isEmpty()) {
+                            host.js("window.piBrowserUrl && window.piBrowserUrl(" + MainActivity.quote(u) + ")");
+                        }
+                    } catch (Throwable ignored) { }
+                }
+
+                @Override public void onBrowserPick(String html) {
+                    try {
+                        host.js("window.piBrowserPicked && window.piBrowserPicked(" + MainActivity.quote(html) + ")");
+                    } catch (Throwable ignored) { }
+                }
+            });
+        }
+        return browserPanel;
+    }
+
+    @JavascriptInterface
+    public void browserOpen(final String url) {
+        if (url == null) return;
+        String u = url.trim();
+        if (!(u.startsWith("http://") || u.startsWith("https://"))) return;
+        host.runOnUiThread(new Runnable() {
+            @Override public void run() { try { browser().show(u); } catch (Throwable ignored) { } }
+        });
+    }
+
+    @JavascriptInterface
+    public void browserClose() {
+        host.runOnUiThread(new Runnable() {
+            @Override public void run() { try { if (browserPanel != null) browserPanel.close(); } catch (Throwable ignored) { } }
+        });
+    }
+
+    @JavascriptInterface
+    public void browserBack() {
+        host.runOnUiThread(new Runnable() {
+            @Override public void run() { try { if (browserPanel != null) browserPanel.goBack(); } catch (Throwable ignored) { } }
+        });
+    }
+
+    @JavascriptInterface
+    public void browserReload() {
+        host.runOnUiThread(new Runnable() {
+            @Override public void run() { try { if (browserPanel != null) browserPanel.reload(); } catch (Throwable ignored) { } }
+        });
+    }
+
+    @JavascriptInterface
+    public void browserPick(final boolean on) {
+        host.runOnUiThread(new Runnable() {
+            @Override public void run() { try { browser().setPicking(on); } catch (Throwable ignored) { } }
+        });
     }
 
     @JavascriptInterface

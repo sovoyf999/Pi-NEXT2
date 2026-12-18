@@ -3686,6 +3686,13 @@
             var q = fsl.queuedPrompts;
             if (!q || !q.length) return;
             var item = q.shift();
+            // 先标 inFlight 落盘再发送：进程若在这中间被杀，重启后这条会
+            // 变成「可能已发送」，不会盲目补投造成重复。
+            try {
+              var sc = window.PiSchedCore;
+              if (sc) localStorage.setItem(queueStoreKey(slot),
+                sc.serializeQueue([{ text: item.text, images: item.images, state: 'inFlight' }].concat(q)));
+            } catch (e) {}
             try { renderQueuedPrompts(); } catch (e) {}
             // The bubble appearing at the bottom is the feedback; a "已发送"
             // tag here would be wiped by the agent_start that follows anyway.
@@ -3698,6 +3705,8 @@
             sendCmdTo(slot, 'prompt', { message: item.text, images: item.images }, function (r) {
               if (r && !r.success) {
                 addNotice('排队消息发送失败：' + (r.error || '未连接'));
+                q.unshift(item);
+                try { renderQueuedPrompts(); } catch (e) {}
                 if (q.length) setTimeout(function () { /* next settle retries */ }, 0);
               }
             });
@@ -4937,9 +4946,7 @@
     });
     sheet.querySelector('[data-a="export"]').addEventListener('click', function () {
       close();
-      var r = {};
-      try { r = JSON.parse(bridge.shareSession(it.path) || '{}'); } catch (e) {}
-      if (!r.ok) toast(r.error || '导出失败');
+      window.exportSessionFile(it.path);
     });
     sheet.querySelector('[data-a="delete"]').addEventListener('click', function () {
       close();
@@ -5988,17 +5995,44 @@
     }
     arr.forEach(function (s) {
       var row = document.createElement('div');
-      row.className = 'sched-row';
+      row.className = 'sched-row' + (s.enabled === false ? ' sched-off' : '');
       var time = document.createElement('span'); time.className = 'sched-row-time'; time.textContent = s.time || '--:--';
       var text = document.createElement('span'); text.className = 'sched-row-text'; text.textContent = s.prompt || '';
+      var toggle = document.createElement('button'); toggle.className = 'set-btn';
+      toggle.textContent = s.enabled === false ? '启用' : '停用';
+      toggle.addEventListener('click', function () {
+        var next = getSchedules().map(function (x) {
+          if (x.id !== s.id) return x;
+          x.enabled = x.enabled === false;
+          return x;
+        });
+        saveSchedules(next);
+        renderSchedules();
+      });
+      var run = document.createElement('button'); run.className = 'set-btn'; run.textContent = '运行';
+      run.addEventListener('click', function () { runScheduleNow(s); });
       var del = document.createElement('button'); del.className = 'set-btn'; del.textContent = '删除';
       del.addEventListener('click', function () {
         saveSchedules(getSchedules().filter(function (x) { return x.id !== s.id; }));
         renderSchedules();
       });
-      row.appendChild(time); row.appendChild(text); row.appendChild(del);
+      row.appendChild(time); row.appendChild(text); row.appendChild(toggle); row.appendChild(run); row.appendChild(del);
       box.appendChild(row);
     });
+  }
+  // 手动「立即运行」：不改闹钟计划，只发一次。Android 走桥（后台也能跑），
+  // 浏览器降级直接发 prompt。
+  function runScheduleNow(s) {
+    if (!s || !s.prompt) return;
+    if (bridge && bridge.runScheduleNow) {
+      try { bridge.runScheduleNow(s.prompt); toast('已触发一次运行（不影响定时计划）'); return; } catch (e) {}
+    }
+    if (S.rpcRunning && !S.streaming) {
+      sendCmd('prompt', { message: s.prompt });
+      addNotice('手动运行定时任务：' + s.prompt);
+    } else {
+      toast('Pi 正忙或未连接，稍后再试');
+    }
   }
   function openSchedules() {
     closeDrawer();
@@ -6014,7 +6048,7 @@
     if (!/^\d{2}:\d{2}$/.test(time)) { toast('先选时间'); return; }
     if (!prompt) { toast('写一句到点要发的话'); return; }
     var arr = getSchedules();
-    arr.push({ id: String(Date.now()), time: time, prompt: prompt, last: '' });
+    arr.push({ id: String(Date.now()), time: time, prompt: prompt, last: '', enabled: true });
     saveSchedules(arr);
     $('schedPrompt').value = '';
     renderSchedules();
@@ -6029,6 +6063,7 @@
     var key = now.getFullYear() + '-' + (now.getMonth() + 1) + '-' + now.getDate() + ' ' + hh + ':' + mm;
     var changed = false;
     arr.forEach(function (s) {
+      if (s.enabled === false) return;
       if (s.time !== (hh + ':' + mm) || s.last === key) return;
       s.last = key; changed = true;
       if (S.rpcRunning && !S.streaming) {
@@ -7446,6 +7481,7 @@
       loadUsage();
       loadUsageHistory();
     }
+    try { if (window.piRefreshQuota) window.piRefreshQuota(); } catch (e) {}
   }
 
   function jumpToBookmark(text) {
@@ -7821,10 +7857,50 @@ var slashCache = { at: 0, prompts: [], skills: [] };
     });
     box.classList.remove('hidden');
   }
+  // ---- 队列持久化：崩溃/重启不丢排队消息，也不重复补投 ----
+  // 每槽位一份 localStorage；发送前标 inFlight，重启后 inFlight → maybe，
+  // 由用户决定重发还是丢弃（可能上一进程已经发出去了）。
+  function queueStoreKey(slot) { return 'pi.queue.' + slot; }
+  function persistQueue(slot) {
+    try {
+      var sc = window.PiSchedCore;
+      var q = (slots[slot] && slots[slot].queuedPrompts) || [];
+      if (!sc) return;
+      if (!q.length) localStorage.removeItem(queueStoreKey(slot));
+      else localStorage.setItem(queueStoreKey(slot), sc.serializeQueue(q));
+    } catch (e) {}
+  }
+  function restoreQueues() {
+    var sc = window.PiSchedCore;
+    if (!sc) return;
+    for (var i = 0; i < slots.length; i++) {
+      try {
+        var raw = localStorage.getItem(queueStoreKey(i));
+        if (!raw) continue;
+        var items = sc.deserializeQueue(raw);
+        if (!items.length) { localStorage.removeItem(queueStoreKey(i)); continue; }
+        var maybe = items.filter(function (x) { return x.state === 'maybe'; });
+        var queued = items.filter(function (x) { return x.state !== 'maybe'; });
+        slots[i].queuedPrompts = queued.length ? queued : null;
+        if (maybe.length) {
+          // 不自动补投：给用户一条可操作的通知，重发与否由人定。
+          addNotice('上次退出时有 ' + maybe.length + ' 条排队消息可能已发送。为避免重复，没有自动补投；需要的话请重新输入。');
+        }
+        if (queued.length) {
+          addNotice('已恢复 ' + queued.length + ' 条未发送的排队消息（会话 ' + (i + 1) + '），本轮结束后依次发送。');
+        }
+        persistQueue(i);
+      } catch (e) {}
+    }
+    try { renderQueuedPrompts(); } catch (e) {}
+    try { updateQueueHint(); } catch (e) {}
+  }
+
   function renderQueuedPrompts() {
     var box = $('queuePanel');
     if (!box) return;
     var q = (slots[activeSlot] && slots[activeSlot].queuedPrompts) || [];
+    try { persistQueue(activeSlot); } catch (e) {}
     if (!q.length) {
       box.classList.add('hidden');
       box.innerHTML = '';
@@ -8408,6 +8484,10 @@ var slashCache = { at: 0, prompts: [], skills: [] };
   window.piSystemThemeChanged = function () {
     // Re-resolve the saved mode; explicit light/dark keep their choice.
     try { applyTheme(currentThemeMode()); } catch (e) {}
+  };
+  // 转换/识别完成后，把结果直接打开给用户看。
+  window.piOpenPreviewPath = function (path, origin) {
+    try { openPreview(path, origin || 'files'); } catch (e) {}
   };
   window.piTakeShare = function () {
     try {
@@ -10160,6 +10240,53 @@ var slashCache = { at: 0, prompts: [], skills: [] };
     body.scrollTop = 0;
   }
 
+  function openOfficePreview(path, origin) {
+    if (!bridge || !bridge.officePreview) { toast('文档解析接口未连接'); return; }
+    S.previewOrigin = origin || (S.mode === 'chat' ? 'chat' : 'files');
+    S.previewPath = path;
+    S.previewData = null;
+    $('previewTitle').textContent = String(path).split('/').pop();
+    $('previewEdit').classList.add('hidden');
+    var body = $('previewBody');
+    body.innerHTML = '';
+    var hint = document.createElement('div');
+    hint.className = 'preview-note';
+    hint.textContent = '正在解析文档…';
+    body.appendChild(hint);
+    setTimeout(function () {
+      var d = {};
+      try { d = JSON.parse(bridge.officePreview(path) || '{}'); } catch (e) { d = { ok: false, error: e.message }; }
+      body.innerHTML = '';
+      if (!d.ok) {
+        hint.textContent = d.error || '无法解析文档';
+        body.appendChild(hint); return;
+      }
+      // 渲染全部走 textContent：即使 python 端漏出标签也不会执行。
+      var sections = d.kind === 'docx' ? [{ title: '段落', lines: d.lines || [] }]
+        : d.kind === 'xlsx' ? (d.sheets || []).map(function (s) {
+            return { title: s.sheet, lines: (s.rows || []).map(function (r) { return r.join('\t'); }) };
+          })
+        : (d.slides || []).map(function (s) {
+            return { title: '第 ' + s.slide + ' 页', lines: s.lines || [] };
+          });
+      if (!sections.length) {
+        hint.textContent = '文档里没有可提取的文字';
+        body.appendChild(hint); return;
+      }
+      sections.forEach(function (sec) {
+        var h = document.createElement('div'); h.className = 'office-sec'; h.textContent = sec.title;
+        body.appendChild(h);
+        sec.lines.forEach(function (line) {
+          var p = document.createElement('div'); p.className = 'office-line';
+          p.textContent = String(line || '');
+          body.appendChild(p);
+        });
+      });
+    }, 30);
+    $('filePreview').classList.remove('hidden');
+    body.scrollTop = 0;
+  }
+
   function openPdfPreview(path, origin) {
     if (!bridge || !bridge.pdfInfo || !bridge.pdfPage) { toast('PDF 接口未连接'); return; }
     var info = {};
@@ -10174,6 +10301,22 @@ var slashCache = { at: 0, prompts: [], skills: [] };
     body.innerHTML = '';
     var bar = document.createElement('div');
     bar.className = 'preview-toolbar pdf-toolbar';
+    var ops = document.createElement('div');
+    ops.className = 'pdf-ops';
+    var splitBtn = document.createElement('button'); splitBtn.type = 'button'; splitBtn.className = 'chip';
+    splitBtn.textContent = '拆分';
+    splitBtn.addEventListener('click', function () {
+      var from = prompt('从第几页开始（1 起）？', '1'); if (from == null) return;
+      var to = prompt('到第几页结束？', String(pages)); if (to == null) return;
+      var outRel = String(path).replace(/\.pdf$/i, '') + '-split-' + from + '-' + to + '.pdf';
+      if (!bridge || !bridge.pdfSplit) { toast('PDF 工具未连接'); return; }
+      var r = {};
+      try { r = JSON.parse(bridge.pdfSplit(path, parseInt(from,10), parseInt(to,10), outRel) || '{}'); }
+      catch (e) { r = { ok: false, error: e.message }; }
+      toast(r.ok ? ('已拆分到 ' + r.path) : (r.error || '拆分失败'));
+    });
+    ops.appendChild(splitBtn);
+    body.appendChild(ops);
     var prev = document.createElement('button'); prev.type = 'button'; prev.className = 'chip'; prev.textContent = '‹';
     var lab = document.createElement('span'); lab.className = 'pdf-page-label';
     var next = document.createElement('button'); next.type = 'button'; next.className = 'chip'; next.textContent = '›';
@@ -10293,11 +10436,14 @@ var slashCache = { at: 0, prompts: [], skills: [] };
   function openPreview(path, origin) {
     if (!bridge || !bridge.readFile) { toast('文件接口未连接'); return; }
     path = resolveFilePath(path);
+    // 转换/识别入口按文件类型显隐；钩子必须在下面各分支 return 之前跑。
+    try { if (window.piPreviewOps) window.piPreviewOps(path); } catch (e) {}
     var lower = String(path).toLowerCase();
     if (isVideoPath(path) || isAudioPath(path)) { openMediaPreview(path, origin); return; }
     // SVG 也是图片：浏览器能直接渲染，先按图显示。想看源码可以用「编辑」切过去。
     if (isImagePath(path)) { openImagePreview(path, origin); return; }
     if (/\.pdf$/.test(lower)) { openPdfPreview(path, origin); return; }
+    if (/\.(docx|xlsx|pptx)$/.test(lower)) { openOfficePreview(path, origin); return; }
     if (/\.zip$/.test(lower)) { openArchivePreview(path, origin); return; }
     if (/\.apk$/.test(lower)) { openApkPreview(path, origin); return; }
     var d;
@@ -12683,6 +12829,22 @@ var slashCache = { at: 0, prompts: [], skills: [] };
   window.piRpcLog = function (line) { window.piSlotLog(0, line); };
 
   window.piOpenLogin = openLogin;
+  // 给套餐预设填表单：打开「新建自定义接口」，按预设填端点/协议/模型。
+  window.piOpenProviderEditor = function (prefill) {
+    openLogin('custom');
+    pvState.sel = 'new';
+    pvRenderEditor();
+    var f = prefill || {};
+    try {
+      if ($('pvId')) $('pvId').value = String(f.id || '').toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 40);
+      if ($('pvName')) $('pvName').value = String(f.name || '');
+      if ($('pvUrl')) $('pvUrl').value = String(f.url || '');
+      if ($('pvApi') && f.api) $('pvApi').value = String(f.api);
+      if ($('pvAuthMode')) $('pvAuthMode').value = f.authHeader === false ? '0' : '1';
+      if ($('pvModels')) $('pvModels').value = String(f.models || '');
+      pvUpdateModelCount();
+    } catch (e) {}
+  };
   window.piAuthLine = piAuthLine;
   window.piAuthState = piAuthState;
 
@@ -12704,6 +12866,7 @@ var slashCache = { at: 0, prompts: [], skills: [] };
       $('dlgMsg').classList.toggle('hidden', !opts.message);
       var inp = $('dlgInput');
       inp.classList.toggle('hidden', !opts.input);
+      inp.type = opts.password ? 'password' : 'text';
       inp.value = opts.value || '';
       $('dlgOk').textContent = opts.ok || '确定';
       $('dlgOk').classList.toggle('danger', !!opts.danger);
@@ -12718,11 +12881,24 @@ var slashCache = { at: 0, prompts: [], skills: [] };
   function piPrompt(message, value, okText) {
     return piAsk({ message: message, input: true, value: value || '', ok: okText || '确定' }).then(function (v) { return v == null ? null : v; });
   }
+  // 口令输入：masked input，值只进内存。给加密备份/恢复等模块用。
+  window.piPromptPassword = function (message, okText) {
+    return piAsk({ message: message, input: true, password: true, value: '', ok: okText || '确定' })
+      .then(function (v) { return v == null ? null : String(v); });
+  };
+  window.piConfirmDialog = piConfirm;
+  window.piPromptDialog = piPrompt;
+  window.piToast = toast;
+  // 给后加载模块（git-panel 等）复用的对话框 / 弹层 / 抽屉钩子。
+  window.piShowSheet = showSheetLayer;
+  window.piHideSheet = hideSheetLayer;
+  window.piCloseDrawer = closeDrawer;
 
   window.piBack = function () {
     function open(id) { var el = $(id); return el && !el.classList.contains('hidden'); }
     try { if (window.piCloseGlassEditor && window.piCloseGlassEditor()) return true; } catch (e) {}
     try { if (window.piCloseAccentWheel && window.piCloseAccentWheel()) return true; } catch (e) {}
+    try { if (window.piCloseGit && window.piCloseGit()) return true; } catch (e) {}
     if (open('dlgBox')) { closeDlg(null); return true; }
     // 弹层从上到下，一层一层退，最后才离开应用
     if (open('extuiSheet')) { respondExt({ cancelled: true }); return true; }
@@ -12810,6 +12986,7 @@ var slashCache = { at: 0, prompts: [], skills: [] };
 
   // ---------------- boot ----------------
   wire();
+  try { restoreQueues(); } catch (e) {}
   try { renderUpdateInfo(); } catch (e) {}
   try { scheduleAutoUpdateCheck(); } catch (e) {}
   installNativeDockWatch();

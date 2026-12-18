@@ -576,6 +576,8 @@ body.light #ctxBar { background: var(--bg); }
 .sched-row { display: flex; align-items: center; gap: 10px; padding: 10px 4px; border-top: 1px solid var(--line); }
 .sched-row-time { font-family: var(--mono); color: var(--accent); font-size: 13px; width: 46px; }
 .sched-row-text { flex: 1; min-width: 0; color: var(--fg2); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sched-row.sched-off { opacity: .5; }
+.sched-row .set-btn { flex: none; padding: 4px 8px; font-size: 11px; }
 .sched-empty { color: var(--fg3); font-size: 12.5px; padding: 14px 6px; }
 
 #lineageScrim { position: fixed; inset: 0; z-index: 65; background: rgba(0,0,0,.35); }
@@ -598,6 +600,23 @@ body.light #ctxBar { background: var(--bg); }
 .ext-item { color: var(--fg2); font-size: 12.5px; padding: 7px 8px; border-bottom: 1px solid var(--line); }
 .ext-empty { color: var(--fg3); font-size: 11.5px; padding: 5px 8px; }
 .ext-acts { display: flex; gap: 8px; padding: 8px 14px 12px; }
+
+#convertScrim { position: fixed; inset: 0; z-index: 65; background: rgba(0,0,0,.35); }
+#convertSheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 66; background: var(--bg2); border-radius: 18px 18px 0 0; border-top: 1px solid var(--line); max-height: 82vh; overflow: auto; padding-bottom: calc(8px + var(--safe-b)); display: flex; flex-direction: column; }
+#convertBody .set-btn { margin: 4px 0; }
+#compScrim { position: fixed; inset: 0; z-index: 65; background: rgba(0,0,0,.35); }
+#compSheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 66; background: var(--bg2); border-radius: 18px 18px 0 0; border-top: 1px solid var(--line); max-height: 82vh; overflow: auto; padding-bottom: calc(8px + var(--safe-b)); }
+.comp-row { padding: 10px 8px 8px; }
+.comp-head { display: flex; align-items: baseline; gap: 8px; }
+.comp-head b { color: var(--fg1); font-size: 13px; font-weight: 600; }
+.comp-state { margin-left: auto; color: var(--fg3); font-size: 11.5px; }
+.comp-desc { display: block; color: var(--fg3); font-size: 11.5px; padding-top: 3px; }
+.comp-warn { color: var(--warn); }
+.comp-bar { position: relative; height: 4px; margin: 7px 0 3px; border-radius: 2px; background: var(--line); overflow: hidden; }
+.comp-bar i { display: block; height: 100%; width: 0; background: var(--accent); border-radius: 2px; transition: width .2s ease; }
+.comp-bar i.indet { width: 40% !important; animation: compIndet 1.1s ease-in-out infinite; }
+@keyframes compIndet { 0% { transform: translateX(-100%); } 100% { transform: translateX(250%); } }
+.comp-actions { display: flex; gap: 8px; padding-top: 8px; align-items: center; }
 
 #voiceBtn.rec { color: #fff; background: var(--err); border-color: var(--err); animation: voicePulse 1.2s ease infinite; }
 @keyframes voicePulse { 0%,100% { transform: scale(1); } 50% { transform: scale(1.08); } }
@@ -710,6 +729,8 @@ body.dark .search-chip { background: rgba(255,255,255,.07); border-color: rgba(2
 }
 
 #libraryScrim { position: fixed; inset: 0; z-index: 65; background: rgba(0,0,0,.35); }
+#gitScrim { position: fixed; inset: 0; z-index: 65; background: rgba(0,0,0,.35); }
+#gitSheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 66; background: var(--bg2); border-radius: 18px 18px 0 0; border-top: 1px solid var(--line); max-height: 82vh; overflow: auto; padding-bottom: calc(8px + var(--safe-b)); }
 #librarySheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 66; background: var(--bg2); border-radius: 18px 18px 0 0; border-top: 1px solid var(--line); max-height: 82vh; overflow: auto; padding-bottom: calc(8px + var(--safe-b)); }
 .library-list { padding: 4px 10px; }
 .library-item { display: flex; align-items: center; gap: 10px; width: 100%; border: 0; border-bottom: 1px solid var(--line); background: transparent; color: var(--fg2); padding: 10px 6px; text-align: left; }
@@ -772,7 +793,7 @@ body.light #topbar, body.light #ctxBar { background: #fff; }
 .msg.bot .who { color: var(--fg3); }
 .big-logo { border-radius: 26px; background: var(--bg2); border: 1px solid var(--line); box-shadow: 0 10px 30px rgba(0,0,0,.06); }
 .sheet-handle { background: var(--line); }
-#modelSheet, #plusSheet, #settingsSheet, #loginSheet, #sessionSheet, #configSheet, #projectSheet, #usageSheet, #bookmarkSheet, #schedSheet, #lineageSheet, #extSheet, #searchSheet, #librarySheet, #extuiSheet {
+#modelSheet, #plusSheet, #settingsSheet, #loginSheet, #sessionSheet, #configSheet, #projectSheet, #usageSheet, #bookmarkSheet, #schedSheet, #lineageSheet, #extSheet, #searchSheet, #librarySheet, #gitSheet, #extuiSheet {
   border-radius: 24px 24px 0 0;
   box-shadow: 0 -8px 40px rgba(0,0,0,.16);
 }
@@ -993,7 +1014,7 @@ body.dark .drawer-acct { background: rgba(255,255,255,.06) !important; }
 /* Sheets: frosted Miuix panels */
 #modelSheet, #sessionSheet, #plusSheet, #configSheet, #loginSheet, #settingsSheet,
 #projectSheet, #usageSheet, #bookmarkSheet, #schedSheet, #lineageSheet, #extSheet,
-#searchSheet, #librarySheet, #extuiSheet {
+#searchSheet, #librarySheet, #gitSheet, #extuiSheet {
   background: linear-gradient(160deg, rgba(255,255,255,.76), rgba(255,255,255,.52)) !important;
   -webkit-backdrop-filter: blur(34px) saturate(190%);
   backdrop-filter: blur(34px) saturate(190%);
@@ -1004,7 +1025,7 @@ body.dark .drawer-acct { background: rgba(255,255,255,.06) !important; }
 body.dark #modelSheet, body.dark #sessionSheet, body.dark #plusSheet, body.dark #configSheet,
 body.dark #loginSheet, body.dark #settingsSheet, body.dark #projectSheet, body.dark #usageSheet,
 body.dark #bookmarkSheet, body.dark #schedSheet, body.dark #lineageSheet, body.dark #extSheet,
-body.dark #searchSheet, body.dark #librarySheet, body.dark #extuiSheet {
+body.dark #searchSheet, body.dark #librarySheet, body.dark #gitSheet, body.dark #extuiSheet {
   background: linear-gradient(160deg, rgba(46,48,55,.74), rgba(22,23,28,.56)) !important;
   border-top-color: rgba(255,255,255,.14) !important;
   box-shadow: 0 -14px 50px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.12) !important;
@@ -1342,7 +1363,7 @@ body.light #searchSheet, body.light #librarySheet, body.light #extuiSheet {
 body.dark #modelSheet, body.dark #sessionSheet, body.dark #plusSheet, body.dark #configSheet,
 body.dark #loginSheet, body.dark #settingsSheet, body.dark #projectSheet, body.dark #usageSheet,
 body.dark #bookmarkSheet, body.dark #schedSheet, body.dark #lineageSheet, body.dark #extSheet,
-body.dark #searchSheet, body.dark #librarySheet, body.dark #extuiSheet {
+body.dark #searchSheet, body.dark #librarySheet, body.dark #gitSheet, body.dark #extuiSheet {
   background: rgba(24,25,28,.96) !important;
   border-top-color: rgba(255,255,255,.08) !important;
 }
@@ -1668,7 +1689,7 @@ body.dark .fork-item { background: rgba(36,37,42,.68); border-color: rgba(255,25
 #scrim:not(.hidden), #modelScrim:not(.hidden), #sessionScrim:not(.hidden), #plusScrim:not(.hidden),
 #configScrim:not(.hidden), #loginScrim:not(.hidden), #projectScrim:not(.hidden), #usageScrim:not(.hidden),
 #bookmarkScrim:not(.hidden), #schedScrim:not(.hidden), #lineageScrim:not(.hidden), #extScrim:not(.hidden),
-#searchScrim:not(.hidden), #libraryScrim:not(.hidden), #extuiScrim:not(.hidden), #forkScrim:not(.hidden) {
+#searchScrim:not(.hidden), #libraryScrim:not(.hidden), #gitScrim:not(.hidden), #extuiScrim:not(.hidden), #forkScrim:not(.hidden) {
   animation: fadeIn .22s ease both;
 }
 .set-btn, .chip, .icon-btn, .plus-tile, .plus-row, .drawer-item, .lineage-item, .project-item, .fork-item, .session-item {
@@ -1685,7 +1706,7 @@ body.dark .fork-item { background: rgba(36,37,42,.68); border-color: rgba(255,25
   #scrim:not(.hidden), #modelScrim:not(.hidden), #sessionScrim:not(.hidden), #plusScrim:not(.hidden),
   #configScrim:not(.hidden), #loginScrim:not(.hidden), #projectScrim:not(.hidden), #usageScrim:not(.hidden),
   #bookmarkScrim:not(.hidden), #schedScrim:not(.hidden), #lineageScrim:not(.hidden), #extScrim:not(.hidden),
-  #searchScrim:not(.hidden), #libraryScrim:not(.hidden), #extuiScrim:not(.hidden), #forkScrim:not(.hidden) {
+  #searchScrim:not(.hidden), #libraryScrim:not(.hidden), #gitScrim:not(.hidden), #extuiScrim:not(.hidden), #forkScrim:not(.hidden) {
     animation: none !important;
   }
   .set-btn, .chip, .icon-btn, .plus-tile, .plus-row, .drawer-item, .lineage-item, .project-item, .fork-item, .session-item, .send {
@@ -6289,3 +6310,54 @@ html body #updateSheet .sheet-title { font-size: 21px; font-weight: 700; letter-
 .upd-notes pre { background: var(--bg3); border-radius: 10px; padding: 10px; overflow-x: auto; }
 .upd-notes a { color: var(--accent); text-decoration: none; }
 .upd-notes:empty { display: none; }
+
+/* ---- Git 面板 ---- */
+.git-bar { display: flex; align-items: center; gap: 8px; padding: 8px 14px; border-bottom: 1px solid var(--line); }
+.git-branch { font-weight: 600; font-size: 13px; color: var(--fg); white-space: nowrap; }
+.git-branch-sel { flex: 1 1 auto; min-width: 0; max-width: 46%; background: var(--bg); color: var(--fg); border: 1px solid var(--line); border-radius: 9px; padding: 6px 8px; font-size: 12.5px; }
+.git-list { padding: 4px 10px; max-height: 38vh; overflow-y: auto; }
+.git-row { display: flex; align-items: center; gap: 8px; padding: 8px 4px; border-top: 1px solid var(--line); font-size: 13px; }
+.git-row input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--accent); flex: none; }
+.git-badge { flex: none; width: 22px; height: 22px; border-radius: 6px; display: inline-flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700; font-family: var(--mono, monospace); }
+.git-m { background: rgba(240,170,50,.18); color: #b07818; }
+.git-s { background: rgba(60,170,90,.18); color: #2c8a4a; }
+.git-u { background: rgba(120,124,132,.18); color: var(--fg3); }
+.git-c { background: rgba(220,70,70,.18); color: #c0392b; }
+body.dark .git-m { color: #e0aa4e; }
+body.dark .git-s { color: #6fcf8f; }
+body.dark .git-c { color: #ef8a80; }
+.git-path { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fg); font-family: var(--mono, monospace); font-size: 12px; }
+.git-view { flex: none; }
+.git-commit { display: flex; gap: 8px; padding: 10px 14px; border-top: 1px solid var(--line); }
+.git-commit-msg { flex: 1 1 auto; min-width: 0; background: var(--bg); color: var(--fg); border: 1px solid var(--line); border-radius: 10px; padding: 9px 11px; font-size: 13px; }
+.git-diff { margin: 0; padding: 10px 14px; max-height: 40vh; overflow: auto; font-family: var(--mono, monospace); font-size: 11.5px; line-height: 1.5; white-space: pre; color: var(--fg2); border-top: 1px solid var(--line); background: var(--bg); }
+.git-log { padding: 4px 14px 10px; max-height: 40vh; overflow-y: auto; border-top: 1px solid var(--line); }
+.git-log-row { display: flex; align-items: baseline; gap: 8px; padding: 7px 0; border-bottom: 1px solid var(--line); font-size: 12.5px; }
+.git-log-hash { flex: none; font-family: var(--mono, monospace); color: var(--accent); font-size: 11.5px; }
+.git-log-subject { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fg); }
+.git-log-meta { flex: none; color: var(--fg3); font-size: 11px; }
+/* ---- 套餐预设与厂商额度卡片 ---- */
+.pv-plan-presets { display: flex; flex-wrap: wrap; gap: 8px; padding: 10px 16px 0; }
+.plan-preset { flex: 1 1 45%; min-height: 40px; border: .5px solid rgba(120,124,132,.24); border-radius: 12px; background: var(--bg2); color: var(--fg); font-size: 12px; font-family: var(--sans); cursor: pointer; padding: 8px 10px; text-align: left; }
+.plan-preset:active { transform: scale(.98); }
+.quota-cards { padding: 0 14px 10px; }
+.quota-card-title { font-size: 12px; color: var(--fg3); padding: 8px 2px 6px; font-weight: 600; }
+.quota-balance-row { background: var(--bg2); border-radius: 12px; padding: 10px 12px; font-size: 12.5px; color: var(--fg2); margin-bottom: 6px; }
+.quota-spend { display: flex; flex-wrap: wrap; gap: 8px; }
+.quota-spend-card { flex: 1 1 44%; min-width: 0; background: var(--bg2); border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; gap: 3px; }
+.quota-spend-card b { font-size: 13px; color: var(--fg); }
+.quota-spend-card span { font-size: 11.5px; color: var(--fg3); }
+/* ---- Office 预览与 PDF 工具 ---- */
+.office-sec { font-size: 12.5px; font-weight: 600; color: var(--fg3); padding: 12px 2px 6px; border-bottom: 1px solid var(--line); }
+.office-line { font-size: 13px; line-height: 1.6; color: var(--fg); padding: 5px 2px; white-space: pre-wrap; word-break: break-word; }
+.office-line + .office-line { border-top: .5px solid var(--line); }
+.pdf-ops { display: flex; gap: 8px; }
+/* ---- 应用内浏览器入口 ---- */
+.pi-browser-entry { display: flex; gap: 8px; padding: 10px 16px 4px; }
+.pi-browser-entry .login-input { flex: 1 1 auto; min-width: 0; }
+/* ---- 系统面板 ---- */
+.sys-body { padding: 4px 14px 16px; }
+.sys-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; padding: 9px 2px; border-top: 1px solid var(--line); font-size: 13px; }
+.sys-label { color: var(--fg3); flex: 0 0 46%; }
+.sys-value { color: var(--fg); font-weight: 600; }
+.sys-note { flex: 0 0 100%; color: var(--fg3); font-size: 11.5px; }

@@ -188,6 +188,8 @@ var us=localStorage.getItem('pi.uiStyle')==='material'?'material':'miuix';docume
         <button id="previewEdit" class="chip">编辑</button>
         <button id="previewShare" class="chip">分享</button>
         <button id="previewCopy" class="chip">复制路径</button>
+        <button id="previewConvert" class="chip hidden">转换</button>
+        <button id="previewOcr" class="chip hidden">识别文字</button>
       </header>
       <div id="previewBody"></div>
     </div>
@@ -233,10 +235,13 @@ var us=localStorage.getItem('pi.uiStyle')==='material'?'material':'miuix';docume
       <button class="dw-tool" id="drawerLineage"><svg class="icon"><use href="#i-timeline"></use></svg><span>时间线</span></button>
       <button class="dw-tool" id="drawerFiles"><svg class="icon"><use href="#i-folder"></use></svg><span>文件</span></button>
       <button class="dw-tool" id="drawerLibrary"><svg class="icon"><use href="#i-book"></use></svg><span>库</span></button>
+      <button class="dw-tool" id="drawerGit"><svg class="icon"><use href="#i-projects"></use></svg><span>Git</span></button>
       <button class="dw-tool" id="drawerTerm"><svg class="icon"><use href="#i-terminal"></use></svg><span>终端</span></button>
       <button class="dw-tool" id="drawerModel"><svg class="icon"><use href="#i-sliders"></use></svg><span>模型</span></button>
       <button class="dw-tool" id="drawerCaps"><svg class="icon"><use href="#i-toggle"></use></svg><span>能力</span></button>
       <button class="dw-tool" id="drawerExt"><svg class="icon"><use href="#i-apps"></use></svg><span>扩展</span></button>
+      <button class="dw-tool" id="drawerSys"><svg class="icon"><use href="#i-sliders"></use></svg><span>系统</span></button>
+      <button class="dw-tool" id="drawerComp"><svg class="icon"><use href="#i-cpu"></use></svg><span>组件</span></button>
       <button class="dw-tool" id="drawerSched"><svg class="icon"><use href="#i-clock"></use></svg><span>定时</span></button>
       <button class="dw-tool" id="drawerUsage"><svg class="icon"><use href="#i-chart"></use></svg><span>用量</span></button>
       <button class="dw-tool" id="drawerBookmarks"><svg class="icon"><use href="#i-bookmark"></use></svg><span>收藏</span></button>
@@ -299,6 +304,7 @@ var us=localStorage.getItem('pi.uiStyle')==='material'?'material':'miuix';docume
       <div class="pv-sum-item pv-sum-default"><span class="pv-sum-lbl">默认接口</span><span class="pv-sum-val" id="pvDefault">—</span></div>
       <label class="field-label">选择接口</label>
       <select id="pvSelect" class="login-input"></select>
+      <div id="pvPlanPresets" class="pv-plan-presets"></div>
       <div id="pvEditor" class="pv-editor"></div>
       <div id="oauthFlow" class="hidden">
         <div id="oauthStatus" class="auth-status"></div>
@@ -327,6 +333,28 @@ var us=localStorage.getItem('pi.uiStyle')==='material'?'material':'miuix';docume
     <div id="sessionList"></div>
   </div>
 
+  <div id="gitScrim" class="hidden"></div>
+  <div id="gitSheet" class="hidden" role="dialog" aria-label="Git">
+    <div class="sheet-handle"></div>
+    <div class="sheet-head">
+      <div class="sheet-title">Git</div>
+      <button id="gitRefresh" class="icon-btn" title="刷新"><svg class="icon"><use href="#i-refresh"></use></svg></button>
+      <button id="gitClose" class="icon-btn"><svg class="icon"><use href="#i-x"></use></svg></button>
+    </div>
+    <div class="git-bar">
+      <span id="gitBranch" class="git-branch">—</span>
+      <select id="gitBranchSel" class="git-branch-sel" aria-label="切换分支"></select>
+      <button id="gitLogBtn" class="set-btn">历史</button>
+    </div>
+    <div id="gitStatusList" class="git-list"></div>
+    <div class="git-commit">
+      <input id="gitCommitMsg" class="git-commit-msg" placeholder="提交说明（只提交勾选的文件，不推送）" autocomplete="off">
+      <button id="gitCommitBtn" class="set-btn primary">提交</button>
+    </div>
+    <pre id="gitDiffView" class="git-diff hidden"></pre>
+    <div id="gitLogView" class="git-log hidden"></div>
+  </div>
+
   <div id="libraryScrim" class="hidden"></div>
   <div id="librarySheet" class="hidden">
     <div class="sheet-handle"></div>
@@ -351,12 +379,48 @@ var us=localStorage.getItem('pi.uiStyle')==='material'?'material':'miuix';docume
     <div id="searchResults" class="search-results"></div>
   </div>
 
+  <div id="convertScrim" class="hidden"></div>
+  <div id="convertSheet" class="hidden" role="dialog" aria-label="转换格式">
+    <div class="sheet-handle"></div>
+    <div class="sheet-head">
+      <div class="sheet-title">转换格式</div>
+      <button id="convertClose" class="icon-btn"><svg class="icon"><use href="#i-x"></use></svg></button>
+    </div>
+    <div id="convertBody" class="ext-body"></div>
+  </div>
+
+  <div id="compScrim" class="hidden"></div>
+  <div id="compSheet" class="hidden" role="dialog" aria-label="组件">
+    <div class="sheet-handle"></div>
+    <div class="sheet-head">
+      <div class="sheet-title">组件</div>
+      <button id="compRefresh" class="icon-btn" title="刷新"><svg class="icon"><use href="#i-refresh"></use></svg></button>
+      <button id="compClose" class="icon-btn"><svg class="icon"><use href="#i-x"></use></svg></button>
+    </div>
+    <div id="compBody" class="ext-body"></div>
+  </div>
+
   <div id="extScrim" class="hidden"></div>
+  <div id="sysScrim" class="hidden"></div>
+  <div id="sysSheet" class="hidden" role="dialog" aria-label="系统">
+    <div class="sheet-handle"></div>
+    <div class="sheet-head">
+      <div class="sheet-title">系统</div>
+      <button id="sysRefresh" class="icon-btn" title="刷新"><svg class="icon"><use href="#i-refresh"></use></svg></button>
+      <button id="sysClose" class="icon-btn"><svg class="icon"><use href="#i-x"></use></svg></button>
+    </div>
+    <div id="sysBody" class="sys-body"></div>
+  </div>
+
   <div id="extSheet" class="hidden">
     <div class="sheet-handle"></div>
     <div class="sheet-head">
       <div class="sheet-title">扩展</div>
       <button id="extClose" class="icon-btn"><svg class="icon"><use href="#i-x"></use></svg></button>
+    </div>
+    <div id="piBrowserBar" class="pi-browser-entry">
+      <input id="piBrowserInput" class="login-input" type="url" placeholder="https://…" autocapitalize="off" spellcheck="false" autocomplete="off">
+      <button id="piBrowserOpen" class="set-btn primary" type="button">打开</button>
     </div>
     <div id="extBody" class="ext-body"></div>
     <div class="ext-acts">
@@ -451,6 +515,7 @@ var us=localStorage.getItem('pi.uiStyle')==='material'?'material':'miuix';docume
       <button id="usageRefresh" class="chip">刷新</button>
       <button id="usageClosePage" class="icon-btn" aria-label="关闭"><svg class="icon"><use href="#i-x"></use></svg></button>
     </header>
+    <div id="quotaCards" class="quota-cards"></div>
     <div id="usageBody" class="usage-body"></div>
   </section>
 
@@ -886,6 +951,8 @@ var us=localStorage.getItem('pi.uiStyle')==='material'?'material':'miuix';docume
         <button class="mi-row" id="applyPiSettings"><span class="mi-ico">⟳</span><span class="mi-row-main"><b>应用设置并重启 Pi</b><small>能力、权限和提示词改动需要重启</small></span><span class="mi-chev">›</span></button>
         <button class="mi-row" id="openStorageRow"><span class="mi-ico"><svg class="icon"><use href="#i-folder"></use></svg></span><span class="mi-row-main"><b>存储与清理</b><small id="storageSummary">工作区 · 会话 · 缓存 · 日志</small></span><span class="mi-chev">›</span></button>
         <button class="mi-row" id="exportBackupRow"><span class="mi-ico">⇩</span><span class="mi-row-main"><b>导出备份</b><small>工作区、会话、技能与提示词；不含 API Key</small></span><span class="mi-chev">›</span></button>
+        <button class="mi-row" id="exportBackupEncRow"><span class="mi-ico">🔒</span><span class="mi-row-main"><b>加密备份</b><small>口令加密（AES-256-GCM），可选包含接口密钥</small></span><span class="mi-chev">›</span></button>
+        <button class="mi-row" id="restoreBackupRow"><span class="mi-ico">⇧</span><span class="mi-row-main"><b>恢复备份</b><small>从 /sdcard/cccodroid 的 .pibk 文件恢复，失败自动回滚</small></span><span class="mi-chev">›</span></button>
         <button class="mi-row" id="openUpdateRow">
           <span class="mi-ico"><svg class="icon"><use href="#i-refresh"></use></svg></span>
           <span class="mi-row-main"><b>检查更新</b><small id="setUpdateHint">版本与运行时、更新日志、下载安装</small></span>
@@ -997,7 +1064,21 @@ var us=localStorage.getItem('pi.uiStyle')==='material'?'material':'miuix';docume
 <script src="purify.js"></script>
 <script src="pi-protocol.js"></script>
 <script src="app.js"></script>
+<script src="git-core.js"></script>
+<script src="git-panel.js"></script>
+<script src="sched-core.js"></script>
+<script src="quota-core.js"></script>
+<script src="quota-panel.js"></script>
+<script src="office-core.js"></script>
+<script src="path-core.js"></script>
+<script src="session-export.js"></script>
+<script src="export-browser.js"></script>
+<script src="system-core.js"></script>
+<script src="system-panel.js"></script>
 <script src="extras.js"></script>
+<script src="components-core.js"></script>
+<script src="components-panel.js"></script>
+<script src="components-convert.js"></script>
 <script src="ui-style.js"></script>
 <script>
 (function(){

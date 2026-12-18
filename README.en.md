@@ -256,7 +256,7 @@ and the bundled Node / Pi runtime must execute as the app UID from `files/usr`. 
 pi-app/src/main
 ├─ java/dev/pidesktop/
 │  ├─ MainActivity.java      full-screen WebView + AndroidBridge
-│  ├─ WebBridge.java         bridge contract (146 @JavascriptInterface methods), delegating to MainActivity
+│  ├─ WebBridge.java         bridge contract (176 @JavascriptInterface methods), delegating to MainActivity
 │  ├─ PiService.java         foreground service, up to 5 RPC session slots + PTY
 │  ├─ MediaServer.kt       loopback HTTP serving workspace media over Range
 │  ├─ RuntimeInstaller.kt  assets/usr.zip → files/usr (STAMP-gated)
@@ -270,7 +270,7 @@ pi-app/src/main
 │  └─ Pty.java               JNI declarations
 ├─ jni/pty.c                 forkpty + execve + TIOCSWINSZ + SIGWINCH
 └─ assets/
-   ├─ index.html app.js app.css      chat UI (~12.9k lines JS / 6.3k lines CSS)
+   ├─ index.html app.js app.css      chat UI (~13.1k lines JS / 6.4k lines CSS)
    ├─ miuix-settings.js/.css         settings page
    ├─ extras.js glass-editor.js accent-wheel.js
    ├─ pi-permission.js               tool-confirmation extension (Pi side)
@@ -350,9 +350,18 @@ done
 node --check permission-extension.js
 
 # Gates
-node tools/verify-permission-unit.mjs     # 12 cases
+node tools/verify-permission-unit.mjs     # 23 cases
 node tools/verify-subagent-unit.mjs       # 8 cases
 node tools/verify-webfetch-unit.mjs       # 8 cases (webfetch tool)
+node tools/verify-backup-unit.mjs         # 9 cases (PIBK1 encrypted backup: roundtrip/tamper/cross-check)
+node tools/verify-git-unit.mjs            # 8 cases (Git panel: porcelain parsing / real-repo loop / native checks)
+node tools/verify-quota-unit.mjs            # 6 cases (plan presets / quota endpoint allowlist / parsing)
+node tools/verify-schedule-unit.mjs         # 8 cases (scheduler: multi-day / dedupe / busy skip / crash catch-up)
+node tools/verify-office-unit.mjs           # 7 cases (OOXML / XXE / PDF tools / runtime script)
+node tools/verify-path-unit.mjs            # 7 cases (literal path / zip bomb / local origin)
+node tools/verify-browser-unit.mjs          # 7 cases (export escaping / browser scheme allowlist / picker wiring)
+node tools/verify-system-unit.mjs           # 7 cases (command allowlist / memory reading / battery estimate flag)
+node tools/verify-component-unit.mjs      # 10 cases (optional components and doc conversion)
 node tools/verify-governance-unit.mjs     # 6 cases (local governance + hard guards)
 node tools/verify-ask-unit.mjs            # 9 cases (ask_user tool)
 node tools/verify-pi-runtime.mjs          # Pi runtime self-update: page/JS/bridge/native chain
@@ -388,6 +397,15 @@ node tools/verify-lint.test.mjs
 node tools/verify-ui-style.test.mjs
 node tools/verify-governance-unit.test.mjs
 node tools/verify-webfetch-unit.test.mjs
+node tools/verify-backup-unit.test.mjs
+node tools/verify-git-unit.test.mjs
+node tools/verify-quota-unit.test.mjs
+node tools/verify-office-unit.test.mjs
+node tools/verify-path-unit.test.mjs
+node tools/verify-browser-unit.test.mjs
+node tools/verify-system-unit.test.mjs
+node tools/verify-component-unit.test.mjs
+node tools/verify-schedule-unit.test.mjs
 ```
 
 ### What `tools/verify-governance.mjs` checks (7 groups)

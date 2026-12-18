@@ -13,13 +13,15 @@ const modUrl = pathToFileURL(path.join(root, "permission-extension.js")).href;
 const {
   default: register, parsePermissionRules, loadPermissionRules,
   matchPermissionPattern, evaluatePermissionRules, permissionSubject,
+  normalizeCommand,
 } = await import(modUrl);
 
 let passed = 0;
 
 function stripEnv() {
   for (const k of Object.keys(process.env)) {
-    if (k.startsWith("PI_APPROVE_") || k.startsWith("PI_DENY_") || k === "PI_AGENT_DIR") delete process.env[k];
+    if (k.startsWith("PI_APPROVE_") || k.startsWith("PI_DENY_")
+      || k === "PI_AGENT_DIR" || k === "PI_SUBAGENT_CHILD") delete process.env[k];
   }
 }
 
@@ -250,6 +252,59 @@ async function invoke(envOverrides, event, answer = true) {
   passed++;
   passed++;
   passed++;
+  passed++;
+}
+
+// 20. normalizeCommand: quotes / $IFS / variable indirection are folded
+{
+  assert.equal(normalizeCommand('"r"m -rf /'), "rm -rf /");
+  assert.equal(normalizeCommand("r\\'m -rf /"), "rm -rf /");
+  assert.equal(normalizeCommand("rm$IFS -rf$IFS /"), "rm -rf /");
+  assert.equal(normalizeCommand("rm${IFS} -rf${IFS} /"), "rm -rf /");
+  assert.equal(normalizeCommand("X=rm; $X -rf /"), "rm -rf /");
+  assert.equal(normalizeCommand("X=git; $X push --force"), "git push --force");
+  passed++;
+}
+
+// 21. hard guard blocks the quoted / $IFS / indirection bypass forms
+{
+  const bad = [
+    '"r"m -rf /', "r\\'m -rf /", "rm$IFS -rf$IFS /",
+    "git$IFS push --force", "X=rm; $X -rf /", "X=git; $X push --force",
+    '"g"it reset --hard', "g$IFS'it' reset --hard",
+  ];
+  for (const command of bad) {
+    const r = await invoke({ PI_APPROVE_TOOLS: "1" }, { toolName: "bash", input: { command } }, true);
+    assert.equal(r.res?.block, true, `must block: ${command}`);
+    assert.equal(r.prompts.length, 0, `must block before prompting: ${command}`);
+  }
+  passed++;
+}
+
+// 22. no false positives: echoing the dangerous text as an argument is fine
+{
+  const safe = [
+    'echo "rm -rf /"', "echo 'git push --force'", "printf '%s' 'rm -rf /'",
+    "echo rm$IFS-rf$IFS/", "grep -n 'git push --force' README.md",
+  ];
+  for (const command of safe) {
+    // 这些命令包含引号里的 "rm"，凭据拦截不会命中，硬护栏只应看命令位。
+    const r = await invoke({ PI_APPROVE_TOOLS: "1" }, { toolName: "bash", input: { command } }, true);
+    assert.ok(!r.res || r.res.block !== true, `must not block: ${command}`);
+  }
+  passed++;
+}
+
+// 23. credential interception also sees quoted / normalized paths
+{
+  const quoted = 'cat "/home/u/.ssh/id_ed25519"';
+  const r1 = await invoke({ PI_APPROVE_TOOLS: "1" }, { toolName: "bash", input: { command: quoted } }, true);
+  assert.equal(r1.res?.block, true);
+  assert.match(r1.res?.reason || "", /凭据/);
+  const r2 = await invoke({ PI_APPROVE_TOOLS: "1" },
+    { toolName: "read", input: { path: "/home/u/.pi/agent/auth.json" } }, true);
+  assert.equal(r2.res?.block, true);
+  assert.match(r2.res?.reason || "", /凭据/);
   passed++;
 }
 

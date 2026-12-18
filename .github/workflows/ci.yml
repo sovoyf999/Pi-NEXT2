@@ -48,6 +48,20 @@ jobs:
           node --check pi-app/src/main/assets/pi-governance.js
           node --check pi-app/src/main/assets/pi-protocol.js
           node --check pi-app/src/main/assets/pi-webfetch.js
+          node --check pi-app/src/main/assets/git-core.js
+          node --check pi-app/src/main/assets/git-panel.js
+          node --check pi-app/src/main/assets/sched-core.js
+          node --check pi-app/src/main/assets/quota-core.js
+          node --check pi-app/src/main/assets/quota-panel.js
+          node --check pi-app/src/main/assets/office-core.js
+          node --check pi-app/src/main/assets/path-core.js
+          node --check pi-app/src/main/assets/session-export.js
+          node --check pi-app/src/main/assets/export-browser.js
+          node --check pi-app/src/main/assets/system-core.js
+          node --check pi-app/src/main/assets/system-panel.js
+          node --check pi-app/src/main/assets/components-core.js
+          node --check pi-app/src/main/assets/components-panel.js
+          node --check pi-app/src/main/assets/components-convert.js
           node --check permission-extension.js
 
       - name: Unit gates (pure Node)
@@ -55,12 +69,21 @@ jobs:
           node tools/verify-permission-unit.mjs
           node tools/verify-subagent-unit.mjs
           node tools/verify-webfetch-unit.mjs
+          node tools/verify-office-unit.mjs
+          node tools/verify-path-unit.mjs
+          node tools/verify-browser-unit.mjs
+          node tools/verify-system-unit.mjs
+          node tools/verify-component-unit.mjs
           node tools/verify-governance-unit.mjs
           node tools/governance-engine.test.mjs
           node tools/governance-labels.test.mjs
           node tools/sync-issue-checklist.test.mjs
           node tools/verify-ask-unit.mjs
           node tools/verify-workflow-unit.mjs
+          node tools/verify-backup-unit.mjs
+          node tools/verify-git-unit.mjs
+          node tools/verify-schedule-unit.mjs
+          node tools/verify-quota-unit.mjs
 
       - name: Python agent-lane controller tests
         run: python3 -m unittest discover -s tests -v
@@ -131,6 +154,15 @@ jobs:
           node tools/verify-permission-unit.test.mjs
           node tools/verify-subagent-unit.test.mjs
           node tools/verify-webfetch-unit.test.mjs
+          node tools/verify-backup-unit.test.mjs
+          node tools/verify-git-unit.test.mjs
+          node tools/verify-quota-unit.test.mjs
+          node tools/verify-office-unit.test.mjs
+          node tools/verify-path-unit.test.mjs
+          node tools/verify-browser-unit.test.mjs
+          node tools/verify-schedule-unit.test.mjs
+          node tools/verify-system-unit.test.mjs
+          node tools/verify-component-unit.test.mjs
           node tools/verify-ask-unit.test.mjs
           node tools/verify-pi-runtime.test.mjs
           node tools/verify-keyboard-pos.test.mjs

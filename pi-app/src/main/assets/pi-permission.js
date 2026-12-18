@@ -64,10 +64,13 @@ function credentialBlocked(name, input) {
   for (const p of pathsOf(name, input)) {
     if (secretHit(p)) return true;
   }
-  // bash can still cat a secret through a variable; catch the obvious forms.
+  // bash can still cat a secret through a variable or quoted path; check both
+  // the raw text and the normalized form (quotes stripped, $IFS folded).
   if (name === "bash") {
     const cmd = String((input && input.command) || "");
-    if (/\.pi\/agent\/auth|\.ssh\/id_|\.aws\/credentials|\.git-credentials|\.netrc/.test(cmd)) return true;
+    const norm = normalizeCommand(cmd);
+    const pattern = /(\.pi\/agent\/auth|\.ssh\/id_|\.aws\/credentials|\.git-credentials|\.netrc)(?:\/|\s|$|["'`])/i;
+    if (pattern.test(cmd) || pattern.test(norm)) return true;
   }
   return false;
 }
@@ -180,6 +183,40 @@ export function evaluatePermissionRules(rules, toolName, input) {
   return { action: best.action, pattern: best.pattern, subject };
 }
 
+/**
+ * 去掉成对引号与 shell 转义，让 `"r"m -rf /` / `r\\m` 这类写法现出原形。
+ * 只删引号/反斜杠字符，不解释转义语义（例如 `\\n` 不会被当成换行），
+ * 因此不会把 echo "rm -rf /" 这种字符串参数误判成命令——规则只看命令位。
+ */
+function stripQuotes(text) {
+  return String(text || '').replace(/["'`\\]/g, '');
+}
+
+/**
+ * 规范化一行 shell 命令，供 hardGuard 的正则匹配：
+ *  1. $IFS / ${IFS} / "$IFS" 视作空白（shell 用它替代空格）
+ *  2. 去成对引号和反斜杠
+ *  3. 展开同一行里 X=rm 形式的简单变量赋值（最多 8 个）
+ * 只用于检测，不用于执行；任何读不懂的形态都保留原样，交给下面的规则。
+ */
+export function normalizeCommand(text) {
+  let s = String(text || '').replace(/\$\{?IFS\}?|["'`]\$IFS["'`]/g, '');
+  s = stripQuotes(s);
+  // 同一行里的 X=value 赋值：rm=git 这类写法不能骗过后面的命令位匹配。
+  const vars = new Map();
+  const assign = /(?:^|[;\s])([A-Za-z_][A-Za-z0-9_]*)=([^\s;]+)/g;
+  let m;
+  while ((m = assign.exec(s)) !== null && vars.size < 8) vars.set(m[1], m[2]);
+  for (const [k, v] of vars) {
+    const re = new RegExp('\\$' + k + '\\b', 'g');
+    s = s.replace(re, v);
+  }
+  // 赋值本身不是命令，去掉以减少干扰；保留 ; 让后续分段仍能匹配。
+  s = s.replace(/(?:^|[;\s])[A-Za-z_][A-Za-z0-9_]*=[^\s;]+/g, ' ');
+  s = s.replace(/\s+/g, ' ').trim();
+  return s.replace(/^;\s*/, '').trim();
+}
+
 /** Hard guard aligned with PreToolUse. Kept separate from the confirmation
  *  policy below so credential interception and fail-closed semantics stay
  *  untouched. Can be disabled only with explicit PI_GOVERNANCE_HARD_GUARD=0. */
@@ -188,9 +225,14 @@ function hardGuard(name, input) {
   const tool = String(name || "").toLowerCase();
   const obj = input && typeof input === "object" ? input : {};
   if (tool !== "bash" && tool !== "shell") return "";
+  if (process.env.PI_SUBAGENT_CHILD === "1") return ""; // 子代理只读白名单另行拒绝，无需硬护栏
   const text = [obj.command, obj.cmd, obj.script].filter((x) => typeof x === "string").join("\n");
-  for (const raw of text.split(/\r?\n|&&|\|\||;/)) {
-    const c = raw.trim().replace(/^sudo\s+/, "");
+  // 先整体规范化（变量赋值与 $VAR 展开可能跨 ; 分段），再按命令分隔符切开。
+  for (const raw of normalizeCommand(text).split(/\r?\n|&&|\|\||;/)) {
+    const c = normalizeCommand(raw).replace(/^sudo\s+/, "");
+    // echo/printf/grep 这类把危险文本当参数（或当模式）的命令，命令位不是
+    // 危险动词，不拦。credentialBlocked 仍会独立拦截真正的凭据路径。
+    if (/^(echo|printf|grep|rg|sed|awk)\s/i.test(c)) continue;
     if (/^rm\s+(-[a-z]*[rf][a-z]*\s+)+(\/|~\/?|\$HOME(?:\/|\s|$))/i.test(c)) return "禁止 rm -rf 根目录或主目录";
     if (/^git\s+reset\s+--hard(\s|$)/i.test(c)) return "禁止 git reset --hard";
     if (/^git\s+push(\s+[^\s]+)*\s+--force(-with-lease)?(\s|$)/i.test(c)

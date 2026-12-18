@@ -59,7 +59,6 @@ public class PiService extends Service implements RuntimeInstaller.Progress {
 
     /** Set by MainActivity; background replies still need a notification. */
     public static volatile boolean appForeground = false;
-
     /** Parallel chat slots: each one is an independent Pi RPC process. */
     public static final int MAX_SLOTS = 5;
 
@@ -82,6 +81,16 @@ public class PiService extends Service implements RuntimeInstaller.Progress {
     private int scheduledAwaiting;
     private volatile int scheduledGen;
     public static volatile PiService CURRENT;
+
+    /** 定时任务是否还有一轮在跑（含排队未发）。ScheduleReceiver 到点时据此跳过，不叠加。 */
+    public static boolean isScheduledBusy() {
+        PiService s = CURRENT;
+        if (s == null) return false;
+        synchronized (s.pendingScheduled) {
+            return s.backgroundRun || s.scheduledAwaiting > 0
+                    || !s.pendingScheduled.isEmpty() || s.scheduledFlushRunning;
+        }
+    }
 
     @Override
     public void onCreate() {
