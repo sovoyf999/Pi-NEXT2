@@ -6330,3 +6330,8 @@ body.dark .git-c { color: #ef8a80; }
 .quota-spend-card { flex: 1 1 44%; min-width: 0; background: var(--bg2); border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; gap: 3px; }
 .quota-spend-card b { font-size: 13px; color: var(--fg); }
 .quota-spend-card span { font-size: 11.5px; color: var(--fg3); }
+/* ---- Office 预览与 PDF 工具 ---- */
+.office-sec { font-size: 12.5px; font-weight: 600; color: var(--fg3); padding: 12px 2px 6px; border-bottom: 1px solid var(--line); }
+.office-line { font-size: 13px; line-height: 1.6; color: var(--fg); padding: 5px 2px; white-space: pre-wrap; word-break: break-word; }
+.office-line + .office-line { border-top: .5px solid var(--line); }
+.pdf-ops { display: flex; gap: 8px; }

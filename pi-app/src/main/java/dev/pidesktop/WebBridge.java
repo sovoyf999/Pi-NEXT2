@@ -982,6 +982,146 @@ final class WebBridge {
         return false;
     }
 
+    /**
+     * Office 文档预览：用运行时自带 python3 + zipfile/xml 提取纯文本/行列，
+     * 不引入第三方解析器。文件名与支持的扩展名由调用方（前端）判断；
+     * 这里再做一次扩展名白名单与大小上限，输出 512KB 封顶。
+     */
+    @JavascriptInterface
+    public String officePreview(final String rel) {
+        File f = safeWorkspaceFile(rel);
+        if (f == null || !f.isFile()) return fileError("文件不存在");
+        String n = f.getName().toLowerCase(java.util.Locale.US);
+        if (!n.endsWith(".docx") && !n.endsWith(".xlsx") && !n.endsWith(".pptx")) {
+            return fileError("只支持 docx / xlsx / pptx");
+        }
+        if (f.length() > 120L * 1024 * 1024) return fileError("文档超过 120 MB");
+        File usr = new File(host.getFilesDir(), "usr");
+        File py = new File(usr, "bin/python3");
+        File script = new File(usr, "share/pi/office_extract.py");
+        if (!py.isFile() || !script.isFile()) return fileError("运行时缺少文档解析脚本");
+        ProcessBuilder pb = new ProcessBuilder(py.getAbsolutePath(), script.getAbsolutePath(), f.getAbsolutePath());
+        pb.directory(host.getFilesDir());
+        pb.environment().clear();
+        pb.environment().put("PATH", new File(usr, "bin").getAbsolutePath() + ":/system/bin");
+        pb.environment().put("HOME", new File(host.getFilesDir(), "home").getAbsolutePath());
+        pb.environment().put("LD_LIBRARY_PATH", new File(usr, "lib").getAbsolutePath());
+        pb.environment().put("LANG", "en_US.UTF-8");
+        pb.environment().put("PYTHONHOME", usr.getAbsolutePath());
+        pb.environment().put("PYTHONDONTWRITEBYTECODE", "1");
+        Process p = null;
+        try {
+            p = pb.start();
+            p.getOutputStream().close();
+            StringBuilder sb = new StringBuilder();
+            java.io.InputStream is = p.getInputStream();
+            byte[] buf = new byte[8192];
+            int r, total = 0;
+            while ((r = is.read(buf)) > 0 && total < 524288) { sb.append(new String(buf, 0, r, "UTF-8")); total += r; }
+            is.close();
+            boolean done = p.waitFor(15000, java.util.concurrent.TimeUnit.MILLISECONDS);
+            if (!done) { p.destroyForcibly(); return fileError("文档解析超时"); }
+            if (p.exitValue() != 0) return fileError("文档解析失败（可能是加密或损坏的文件）");
+            return sb.toString();
+        } catch (Throwable t) {
+            return fileError("文档解析失败：" + t.getMessage());
+        } finally {
+            try { if (p != null) p.destroy(); } catch (Throwable ignored) { }
+        }
+    }
+
+    /** PDF 合并：把多个 PDF 按页渲染后写入新 PDF（保真但转图片，避免引入 PDF 写库）。 */
+    @JavascriptInterface
+    public String pdfMerge(final String pathsJson, final String outRel) {
+        try {
+            org.json.JSONArray arr = new org.json.JSONArray(pathsJson == null ? "[]" : pathsJson);
+            if (arr.length() < 2 || arr.length() > 20) return fileError("请选择 2–20 个 PDF");
+            File out = safeWorkspaceFile(outRel);
+            if (out == null || !out.getName().toLowerCase(java.util.Locale.US).endsWith(".pdf")) {
+                return fileError("输出必须是工作区里的 .pdf 文件");
+            }
+            File parent = out.getParentFile();
+            if (parent != null && !parent.isDirectory() && !parent.mkdirs()) return fileError("无法创建输出目录");
+            android.graphics.pdf.PdfDocument doc = new android.graphics.pdf.PdfDocument();
+            int pages = 0;
+            for (int k = 0; k < arr.length(); k++) {
+                File src = safeWorkspaceFile(arr.optString(k, ""));
+                if (src == null || !src.isFile()) return fileError("第 " + (k + 1) + " 个文件不存在");
+                android.os.ParcelFileDescriptor pfd = android.os.ParcelFileDescriptor.open(src,
+                        android.os.ParcelFileDescriptor.MODE_READ_ONLY);
+                android.graphics.pdf.PdfRenderer renderer = new android.graphics.pdf.PdfRenderer(pfd);
+                try {
+                    int n = renderer.getPageCount();
+                    for (int i = 0; i < n; i++) {
+                        android.graphics.pdf.PdfRenderer.Page page = renderer.openPage(i);
+                        int w = 1240, h = (int) (w * (double) page.getHeight() / Math.max(1, page.getWidth()));
+                        android.graphics.Bitmap bm = android.graphics.Bitmap.createBitmap(w, h,
+                                android.graphics.Bitmap.Config.ARGB_8888);
+                        bm.eraseColor(android.graphics.Color.WHITE);
+                        page.render(bm, null, null, android.graphics.pdf.PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY);
+                        android.graphics.pdf.PdfDocument.PageInfo pi =
+                                new android.graphics.pdf.PdfDocument.PageInfo.Builder(w, h, 1).create();
+                        android.graphics.pdf.PdfDocument.Page dst = doc.startPage(pi);
+                        dst.getCanvas().drawBitmap(bm, 0, 0, null);
+                        doc.finishPage(dst);
+                        bm.recycle();
+                        page.close();
+                        pages++;
+                    }
+                } finally { renderer.close(); pfd.close(); }
+            }
+            FileOutputStream os = new FileOutputStream(out);
+            try { doc.writeTo(os); } finally { os.close(); doc.close(); }
+            return "{\"ok\":true,\"path\":\"" + out.getAbsolutePath() + "\",\"pages\":" + pages + "}";
+        } catch (Throwable t) {
+            return fileError("PDF 合并失败：" + t.getMessage());
+        }
+    }
+
+    /** PDF 拆分：按 1-based 页范围导出新 PDF。 */
+    @JavascriptInterface
+    public String pdfSplit(final String rel, final int from, final int to, final String outRel) {
+        try {
+            File src = safeWorkspaceFile(rel);
+            if (src == null || !src.isFile()) return fileError("PDF 不存在");
+            File out = safeWorkspaceFile(outRel);
+            if (out == null || !out.getName().toLowerCase(java.util.Locale.US).endsWith(".pdf")) {
+                return fileError("输出必须是工作区里的 .pdf 文件");
+            }
+            File parent = out.getParentFile();
+            if (parent != null && !parent.isDirectory() && !parent.mkdirs()) return fileError("无法创建输出目录");
+            android.os.ParcelFileDescriptor pfd = android.os.ParcelFileDescriptor.open(src,
+                    android.os.ParcelFileDescriptor.MODE_READ_ONLY);
+            android.graphics.pdf.PdfRenderer renderer = new android.graphics.pdf.PdfRenderer(pfd);
+            android.graphics.pdf.PdfDocument doc = new android.graphics.pdf.PdfDocument();
+            int pages = 0;
+            try {
+                int n = renderer.getPageCount();
+                int a = Math.max(1, from <= 0 ? 1 : from), b = Math.min(n, to <= 0 ? n : to);
+                if (a > b) return fileError("页范围不合法");
+                for (int i = a - 1; i < b; i++) {
+                    android.graphics.pdf.PdfRenderer.Page page = renderer.openPage(i);
+                    int w = 1240, h = (int) (w * (double) page.getHeight() / Math.max(1, page.getWidth()));
+                    android.graphics.Bitmap bm = android.graphics.Bitmap.createBitmap(w, h,
+                            android.graphics.Bitmap.Config.ARGB_8888);
+                    bm.eraseColor(android.graphics.Color.WHITE);
+                    page.render(bm, null, null, android.graphics.pdf.PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY);
+                    android.graphics.pdf.PdfDocument.PageInfo pi =
+                            new android.graphics.pdf.PdfDocument.PageInfo.Builder(w, h, 1).create();
+                    android.graphics.pdf.PdfDocument.Page dst = doc.startPage(pi);
+                    dst.getCanvas().drawBitmap(bm, 0, 0, null);
+                    doc.finishPage(dst);
+                    bm.recycle(); page.close(); pages++;
+                }
+            } finally { renderer.close(); pfd.close(); }
+            FileOutputStream os = new FileOutputStream(out);
+            try { doc.writeTo(os); } finally { os.close(); doc.close(); }
+            return "{\"ok\":true,\"path\":\"" + out.getAbsolutePath() + "\",\"pages\":" + pages + "}";
+        } catch (Throwable t) {
+            return fileError("PDF 拆分失败：" + t.getMessage());
+        }
+    }
+
     @JavascriptInterface
     public String pdfInfo(final String rel) {
         try {

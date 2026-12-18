@@ -53,6 +53,7 @@ jobs:
           node --check pi-app/src/main/assets/sched-core.js
           node --check pi-app/src/main/assets/quota-core.js
           node --check pi-app/src/main/assets/quota-panel.js
+          node --check pi-app/src/main/assets/office-core.js
           node --check permission-extension.js
 
       - name: Unit gates (pure Node)
@@ -60,6 +61,7 @@ jobs:
           node tools/verify-permission-unit.mjs
           node tools/verify-subagent-unit.mjs
           node tools/verify-webfetch-unit.mjs
+          node tools/verify-office-unit.mjs
           node tools/verify-governance-unit.mjs
           node tools/governance-engine.test.mjs
           node tools/governance-labels.test.mjs
@@ -143,6 +145,7 @@ jobs:
           node tools/verify-backup-unit.test.mjs
           node tools/verify-git-unit.test.mjs
           node tools/verify-quota-unit.test.mjs
+          node tools/verify-office-unit.test.mjs
           node tools/verify-ask-unit.test.mjs
           node tools/verify-pi-runtime.test.mjs
           node tools/verify-keyboard-pos.test.mjs

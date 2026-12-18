@@ -43,6 +43,9 @@ export interface AndroidBridge {
   imageThumb(rel: string, maxPx: number): string;
   resolveFile(raw: string): string;
   cancelSubagent(runId: string, index: number): boolean;
+  officePreview(rel: string): string;
+  pdfMerge(pathsJson: string, outRel: string): string;
+  pdfSplit(rel: string, from: number, to: number, outRel: string): string;
   pdfInfo(rel: string): string;
   pdfPage(rel: string, index: number, maxPx: number): string;
   listArchive(rel: string): string;
