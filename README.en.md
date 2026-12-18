@@ -256,7 +256,7 @@ and the bundled Node / Pi runtime must execute as the app UID from `files/usr`. 
 pi-app/src/main
 ├─ java/dev/pidesktop/
 │  ├─ MainActivity.java      full-screen WebView + AndroidBridge
-│  ├─ WebBridge.java         bridge contract (150 @JavascriptInterface methods), delegating to MainActivity
+│  ├─ WebBridge.java         bridge contract (149 @JavascriptInterface methods), delegating to MainActivity
 │  ├─ PiService.java         foreground service, up to 5 RPC session slots + PTY
 │  ├─ MediaServer.kt       loopback HTTP serving workspace media over Range
 │  ├─ RuntimeInstaller.kt  assets/usr.zip → files/usr (STAMP-gated)
