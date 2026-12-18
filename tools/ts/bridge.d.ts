@@ -80,6 +80,7 @@ export interface AndroidBridge {
   setPiPref(key: string, value: string): boolean;
   getApproveTools(): boolean;
   getPermissionDeny(): boolean;
+  runScheduleNow(prompt: string): void;
   setSchedules(json: string): void;
   setApproveTools(on: boolean): void;
   setThemeChrome(light: boolean): void;

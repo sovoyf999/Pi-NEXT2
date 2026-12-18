@@ -576,6 +576,8 @@ body.light #ctxBar { background: var(--bg); }
 .sched-row { display: flex; align-items: center; gap: 10px; padding: 10px 4px; border-top: 1px solid var(--line); }
 .sched-row-time { font-family: var(--mono); color: var(--accent); font-size: 13px; width: 46px; }
 .sched-row-text { flex: 1; min-width: 0; color: var(--fg2); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sched-row.sched-off { opacity: .5; }
+.sched-row .set-btn { flex: none; padding: 4px 8px; font-size: 11px; }
 .sched-empty { color: var(--fg3); font-size: 12.5px; padding: 14px 6px; }
 
 #lineageScrim { position: fixed; inset: 0; z-index: 65; background: rgba(0,0,0,.35); }

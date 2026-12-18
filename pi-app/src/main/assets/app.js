@@ -3686,6 +3686,13 @@
             var q = fsl.queuedPrompts;
             if (!q || !q.length) return;
             var item = q.shift();
+            // 先标 inFlight 落盘再发送：进程若在这中间被杀，重启后这条会
+            // 变成「可能已发送」，不会盲目补投造成重复。
+            try {
+              var sc = window.PiSchedCore;
+              if (sc) localStorage.setItem(queueStoreKey(slot),
+                sc.serializeQueue([{ text: item.text, images: item.images, state: 'inFlight' }].concat(q)));
+            } catch (e) {}
             try { renderQueuedPrompts(); } catch (e) {}
             // The bubble appearing at the bottom is the feedback; a "已发送"
             // tag here would be wiped by the agent_start that follows anyway.
@@ -3698,6 +3705,8 @@
             sendCmdTo(slot, 'prompt', { message: item.text, images: item.images }, function (r) {
               if (r && !r.success) {
                 addNotice('排队消息发送失败：' + (r.error || '未连接'));
+                q.unshift(item);
+                try { renderQueuedPrompts(); } catch (e) {}
                 if (q.length) setTimeout(function () { /* next settle retries */ }, 0);
               }
             });
@@ -5988,17 +5997,44 @@
     }
     arr.forEach(function (s) {
       var row = document.createElement('div');
-      row.className = 'sched-row';
+      row.className = 'sched-row' + (s.enabled === false ? ' sched-off' : '');
       var time = document.createElement('span'); time.className = 'sched-row-time'; time.textContent = s.time || '--:--';
       var text = document.createElement('span'); text.className = 'sched-row-text'; text.textContent = s.prompt || '';
+      var toggle = document.createElement('button'); toggle.className = 'set-btn';
+      toggle.textContent = s.enabled === false ? '启用' : '停用';
+      toggle.addEventListener('click', function () {
+        var next = getSchedules().map(function (x) {
+          if (x.id !== s.id) return x;
+          x.enabled = x.enabled === false;
+          return x;
+        });
+        saveSchedules(next);
+        renderSchedules();
+      });
+      var run = document.createElement('button'); run.className = 'set-btn'; run.textContent = '运行';
+      run.addEventListener('click', function () { runScheduleNow(s); });
       var del = document.createElement('button'); del.className = 'set-btn'; del.textContent = '删除';
       del.addEventListener('click', function () {
         saveSchedules(getSchedules().filter(function (x) { return x.id !== s.id; }));
         renderSchedules();
       });
-      row.appendChild(time); row.appendChild(text); row.appendChild(del);
+      row.appendChild(time); row.appendChild(text); row.appendChild(toggle); row.appendChild(run); row.appendChild(del);
       box.appendChild(row);
     });
+  }
+  // 手动「立即运行」：不改闹钟计划，只发一次。Android 走桥（后台也能跑），
+  // 浏览器降级直接发 prompt。
+  function runScheduleNow(s) {
+    if (!s || !s.prompt) return;
+    if (bridge && bridge.runScheduleNow) {
+      try { bridge.runScheduleNow(s.prompt); toast('已触发一次运行（不影响定时计划）'); return; } catch (e) {}
+    }
+    if (S.rpcRunning && !S.streaming) {
+      sendCmd('prompt', { message: s.prompt });
+      addNotice('手动运行定时任务：' + s.prompt);
+    } else {
+      toast('Pi 正忙或未连接，稍后再试');
+    }
   }
   function openSchedules() {
     closeDrawer();
@@ -6014,7 +6050,7 @@
     if (!/^\d{2}:\d{2}$/.test(time)) { toast('先选时间'); return; }
     if (!prompt) { toast('写一句到点要发的话'); return; }
     var arr = getSchedules();
-    arr.push({ id: String(Date.now()), time: time, prompt: prompt, last: '' });
+    arr.push({ id: String(Date.now()), time: time, prompt: prompt, last: '', enabled: true });
     saveSchedules(arr);
     $('schedPrompt').value = '';
     renderSchedules();
@@ -6029,6 +6065,7 @@
     var key = now.getFullYear() + '-' + (now.getMonth() + 1) + '-' + now.getDate() + ' ' + hh + ':' + mm;
     var changed = false;
     arr.forEach(function (s) {
+      if (s.enabled === false) return;
       if (s.time !== (hh + ':' + mm) || s.last === key) return;
       s.last = key; changed = true;
       if (S.rpcRunning && !S.streaming) {
@@ -7821,10 +7858,50 @@ var slashCache = { at: 0, prompts: [], skills: [] };
     });
     box.classList.remove('hidden');
   }
+  // ---- 队列持久化：崩溃/重启不丢排队消息，也不重复补投 ----
+  // 每槽位一份 localStorage；发送前标 inFlight，重启后 inFlight → maybe，
+  // 由用户决定重发还是丢弃（可能上一进程已经发出去了）。
+  function queueStoreKey(slot) { return 'pi.queue.' + slot; }
+  function persistQueue(slot) {
+    try {
+      var sc = window.PiSchedCore;
+      var q = (slots[slot] && slots[slot].queuedPrompts) || [];
+      if (!sc) return;
+      if (!q.length) localStorage.removeItem(queueStoreKey(slot));
+      else localStorage.setItem(queueStoreKey(slot), sc.serializeQueue(q));
+    } catch (e) {}
+  }
+  function restoreQueues() {
+    var sc = window.PiSchedCore;
+    if (!sc) return;
+    for (var i = 0; i < slots.length; i++) {
+      try {
+        var raw = localStorage.getItem(queueStoreKey(i));
+        if (!raw) continue;
+        var items = sc.deserializeQueue(raw);
+        if (!items.length) { localStorage.removeItem(queueStoreKey(i)); continue; }
+        var maybe = items.filter(function (x) { return x.state === 'maybe'; });
+        var queued = items.filter(function (x) { return x.state !== 'maybe'; });
+        slots[i].queuedPrompts = queued.length ? queued : null;
+        if (maybe.length) {
+          // 不自动补投：给用户一条可操作的通知，重发与否由人定。
+          addNotice('上次退出时有 ' + maybe.length + ' 条排队消息可能已发送。为避免重复，没有自动补投；需要的话请重新输入。');
+        }
+        if (queued.length) {
+          addNotice('已恢复 ' + queued.length + ' 条未发送的排队消息（会话 ' + (i + 1) + '），本轮结束后依次发送。');
+        }
+        persistQueue(i);
+      } catch (e) {}
+    }
+    try { renderQueuedPrompts(); } catch (e) {}
+    try { updateQueueHint(); } catch (e) {}
+  }
+
   function renderQueuedPrompts() {
     var box = $('queuePanel');
     if (!box) return;
     var q = (slots[activeSlot] && slots[activeSlot].queuedPrompts) || [];
+    try { persistQueue(activeSlot); } catch (e) {}
     if (!q.length) {
       box.classList.add('hidden');
       box.innerHTML = '';
@@ -12824,6 +12901,7 @@ var slashCache = { at: 0, prompts: [], skills: [] };
 
   // ---------------- boot ----------------
   wire();
+  try { restoreQueues(); } catch (e) {}
   try { renderUpdateInfo(); } catch (e) {}
   try { scheduleAutoUpdateCheck(); } catch (e) {}
   installNativeDockWatch();
