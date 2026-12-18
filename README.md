@@ -317,6 +317,7 @@ node tools/verify-quota-unit.mjs            # 6 例（套餐预设/额度接口�
 node tools/verify-office-unit.mjs           # 7 例（OOXML/XXE/PDF 工具/runtime 脚本）
 node tools/verify-path-unit.mjs            # 7 例（字面路径/压缩炸弹/本地接口来源）
 node tools/verify-browser-unit.mjs          # 7 例（会话导出转义/浏览器协议白名单/选取接线）
+node tools/verify-system-unit.mjs           # 7 例（命令白名单/内存判读/耗电估算标注）
 node tools/verify-governance-unit.mjs     # 6 例（本地治理扩展与硬护栏）
 node tools/verify-ask-unit.mjs            # 9 例（ask_user 提问工具）
 node tools/verify-pi-runtime.mjs          # Pi 运行时独立更新：页面/前端/桥/原生四环
@@ -358,6 +359,7 @@ node tools/verify-quota-unit.test.mjs
 node tools/verify-office-unit.test.mjs
 node tools/verify-path-unit.test.mjs
 node tools/verify-browser-unit.test.mjs
+node tools/verify-system-unit.test.mjs
 ```
 
 ### `tools/verify-governance.mjs` 检查的 7 组

@@ -359,6 +359,7 @@ node tools/verify-quota-unit.mjs            # 6 cases (plan presets / quota endp
 node tools/verify-office-unit.mjs           # 7 cases (OOXML / XXE / PDF tools / runtime script)
 node tools/verify-path-unit.mjs            # 7 cases (literal path / zip bomb / local origin)
 node tools/verify-browser-unit.mjs          # 7 cases (export escaping / browser scheme allowlist / picker wiring)
+node tools/verify-system-unit.mjs           # 7 cases (command allowlist / memory reading / battery estimate flag)
 node tools/verify-governance-unit.mjs     # 6 cases (local governance + hard guards)
 node tools/verify-ask-unit.mjs            # 9 cases (ask_user tool)
 node tools/verify-pi-runtime.mjs          # Pi runtime self-update: page/JS/bridge/native chain
@@ -400,6 +401,7 @@ node tools/verify-quota-unit.test.mjs
 node tools/verify-office-unit.test.mjs
 node tools/verify-path-unit.test.mjs
 node tools/verify-browser-unit.test.mjs
+node tools/verify-system-unit.test.mjs
 ```
 
 ### What `tools/verify-governance.mjs` checks (7 groups)

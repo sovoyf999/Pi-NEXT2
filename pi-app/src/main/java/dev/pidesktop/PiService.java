@@ -59,6 +59,13 @@ public class PiService extends Service implements RuntimeInstaller.Progress {
 
     /** Set by MainActivity; background replies still need a notification. */
     public static volatile boolean appForeground = false;
+    /** 有没有 RPC 槽位在跑；系统面板据此显示「Pi 任务运行中」。 */
+    public static boolean hasLiveRpc() {
+        PiService p = CURRENT;
+        if (p == null) return false;
+        for (int i = 0; i < p.rpcSlots.length; i++) if (p.rpcSlots[i] != null) return true;
+        return false;
+    }
 
     /** Parallel chat slots: each one is an independent Pi RPC process. */
     public static final int MAX_SLOTS = 5;

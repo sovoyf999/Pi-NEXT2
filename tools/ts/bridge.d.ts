@@ -151,6 +151,9 @@ export interface AndroidBridge {
   authConfigured(): boolean;
   needsOnboarding(): boolean;
   completeOnboarding(): void;
+  systemInfo(): string;
+  memoryInfo(): string;
+  batteryInfo(): string;
   isIgnoringBatteryOptimizations(): boolean;
   requestIgnoreBatteryOptimizations(): boolean;
   openAppSettings(): boolean;
