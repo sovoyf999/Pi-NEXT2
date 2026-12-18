@@ -5032,6 +5032,195 @@ final class WebBridge {
         }
     }
 
+    // ---------------- 可选组件管理器：pandoc / OCR ----------------
+    // 纯逻辑与 assets/components-core.js 对齐；下载、校验、解压见 ComponentInstaller.kt。
+
+    private ComponentInstaller components;
+    private java.util.concurrent.ExecutorService componentPool;
+
+    private synchronized ComponentInstaller components() {
+        if (components == null) components = new ComponentInstaller(host);
+        return components;
+    }
+
+    private synchronized java.util.concurrent.ExecutorService componentPool() {
+        if (componentPool == null) {
+            componentPool = java.util.concurrent.Executors.newFixedThreadPool(2, new java.util.concurrent.ThreadFactory() {
+                @Override public Thread newThread(Runnable r) {
+                    Thread t = new Thread(r, "pi-component");
+                    t.setDaemon(true);
+                    return t;
+                }
+            });
+        }
+        return componentPool;
+    }
+
+    @JavascriptInterface
+    public String componentList() {
+        try {
+            return components().list();
+        } catch (Throwable t) {
+            return fileError("读取组件列表失败：" + t.getMessage());
+        }
+    }
+
+    /** 组件是否已安装（含版本），给文档转换/OCR 入口判断用。 */
+    @JavascriptInterface
+    public String componentStatus(final String id) {
+        try {
+            ComponentInstaller ci = components();
+            org.json.JSONObject reg = ci.installed();
+            org.json.JSONObject o = reg.optJSONObject(id);
+            org.json.JSONObject out = new org.json.JSONObject();
+            out.put("ok", true);
+            out.put("installed", o != null);
+            out.put("busy", ci.isBusy(id));
+            if (o != null) out.put("version", o.optString("version"));
+            out.put("bin", ci.binPath(id));
+            return out.toString();
+        } catch (Throwable t) {
+            return fileError("读取组件状态失败：" + t.getMessage());
+        }
+    }
+
+    @JavascriptInterface
+    public void componentInstall(final String id) {
+        final String cid = id == null ? "" : id;
+        try {
+            componentPool().execute(new Runnable() {
+                @Override public void run() {
+                    components().install(cid, new ComponentInstaller.Listener() {
+                        @Override public void progress(String pid, String phase, long done, long total, String msg) {
+                            componentCallback("piComponentProgress", pid, phase, done, total, msg, null);
+                        }
+                        @Override public void finished(String pid, boolean ok, String msg) {
+                            componentCallback("piComponentResult", pid, "done", 0, 0, msg, ok);
+                        }
+                    });
+                }
+            });
+        } catch (Throwable t) {
+            componentCallback("piComponentResult", cid, "done", 0, 0,
+                    "无法启动安装线程：" + t.getMessage(), false);
+        }
+    }
+
+    @JavascriptInterface
+    public void componentRemove(final String id) {
+        final String cid = id == null ? "" : id;
+        try {
+            componentPool().execute(new Runnable() {
+                @Override public void run() {
+                    String res;
+                    try {
+                        res = components().remove(cid);
+                    } catch (Throwable t) {
+                        res = fileError("卸载失败：" + t.getMessage());
+                    }
+                    componentCallback("piComponentResult", cid, "removed", 0, 0, res, null);
+                }
+            });
+        } catch (Throwable t) {
+            componentCallback("piComponentResult", cid, "removed", 0, 0,
+                    fileError("无法启动卸载线程：" + t.getMessage()), null);
+        }
+    }
+
+    /**
+     * 回调进页面。ok 为 null 时是进度事件，否则是结果事件。
+     * 走 host 的 UI 线程，且只发 JSON 字面量——不做字符串拼接执行。
+     */
+    private void componentCallback(final String fn, final String id, final String phase,
+                                   final long done, final long total, final String msg, final Boolean ok) {
+        host.runOnUiThread(new Runnable() {
+            @Override public void run() {
+                if (host.isFinishing() || host.isDestroyed() || host.web == null) return;
+                try {
+                    StringWriter sw = new StringWriter();
+                    JsonWriter w = new JsonWriter(sw);
+                    w.beginObject();
+                    w.name("id").value(id == null ? "" : id);
+                    w.name("phase").value(phase == null ? "" : phase);
+                    w.name("done").value(done);
+                    w.name("total").value(total);
+                    w.name("message").value(msg == null ? "" : msg);
+                    if (ok != null) w.name("ok").value(ok.booleanValue());
+                    w.endObject();
+                    w.close();
+                    String js = "window." + fn + " && window." + fn + "(" + sw.toString() + ")";
+                    host.web.evaluateJavascript(js, null);
+                } catch (Throwable ignored) {
+                }
+            }
+        });
+    }
+
+    // ---------------- 文档转换 / OCR：pandoc 与 tesseract ----------------
+    // 执行层见 OfficeRunner.kt：只跑固定命令 + 白名单参数，输入输出限定在工作区内。
+
+    private OfficeRunner officeRunner;
+
+    private synchronized OfficeRunner office() {
+        if (officeRunner == null) officeRunner = new OfficeRunner(host);
+        return officeRunner;
+    }
+
+    /** src、dst 都是工作区相对路径。 */
+    @JavascriptInterface
+    public void pandocConvertAsync(final String src, final String dst) {
+        runOfficeJob("pandoc", new java.util.concurrent.Callable<String>() {
+            @Override public String call() { return office().pandoc(src, dst); }
+        });
+    }
+
+    @JavascriptInterface
+    public void ocrImageAsync(final String src, final String dst, final String lang) {
+        runOfficeJob("ocr", new java.util.concurrent.Callable<String>() {
+            @Override public String call() { return office().ocr(src, dst, lang); }
+        });
+    }
+
+    private void runOfficeJob(final String kind, final java.util.concurrent.Callable<String> job) {
+        try {
+            componentPool().execute(new Runnable() {
+                @Override public void run() {
+                    String res;
+                    try {
+                        res = job.call();
+                    } catch (Throwable t) {
+                        res = fileError("执行失败：" + t.getMessage());
+                    }
+                    // 装/卸语言包之后缓存会过期；每次跑完都清一遍，代价可以忽略。
+                    try { office().invalidateLangs(); } catch (Throwable ignored) { }
+                    officeCallback(kind, res);
+                }
+            });
+        } catch (Throwable t) {
+            officeCallback(kind, fileError("无法启动任务：" + t.getMessage()));
+        }
+    }
+
+    private void officeCallback(final String kind, final String json) {
+        host.runOnUiThread(new Runnable() {
+            @Override public void run() {
+                if (host.isFinishing() || host.isDestroyed() || host.web == null) return;
+                try {
+                    StringWriter sw = new StringWriter();
+                    JsonWriter w = new JsonWriter(sw);
+                    w.beginObject();
+                    w.name("kind").value(kind);
+                    w.name("result").value(json == null ? "{}" : json);
+                    w.endObject();
+                    w.close();
+                    host.web.evaluateJavascript(
+                            "window.piOfficeResult && window.piOfficeResult(" + sw.toString() + ")", null);
+                } catch (Throwable ignored) {
+                }
+            }
+        });
+    }
+
     @JavascriptInterface
     public boolean isIgnoringBatteryOptimizations() {
         try {
@@ -5084,6 +5273,12 @@ final class WebBridge {
         } catch (Throwable ignored) {
         }
         return base.getAbsolutePath();
+    }
+
+    /** 工作区根（不含当前项目子目录），给「转换/OCR」算相对路径用。 */
+    @JavascriptInterface
+    public String workspaceRootPath() {
+        return new java.io.File(host.getFilesDir(), "home/workspace").getAbsolutePath();
     }
 
     @JavascriptInterface

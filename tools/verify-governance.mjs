@@ -201,6 +201,7 @@ const GATES = [
   "verify-doc-tavern",
   "verify-webfetch-unit",
   "verify-system-unit",
+  "verify-component-unit",
 ];
 for (const g of GATES) {
   const script = `tools/${g}.mjs`;

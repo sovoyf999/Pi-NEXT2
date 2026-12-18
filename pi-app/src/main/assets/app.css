@@ -601,6 +601,23 @@ body.light #ctxBar { background: var(--bg); }
 .ext-empty { color: var(--fg3); font-size: 11.5px; padding: 5px 8px; }
 .ext-acts { display: flex; gap: 8px; padding: 8px 14px 12px; }
 
+#convertScrim { position: fixed; inset: 0; z-index: 65; background: rgba(0,0,0,.35); }
+#convertSheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 66; background: var(--bg2); border-radius: 18px 18px 0 0; border-top: 1px solid var(--line); max-height: 82vh; overflow: auto; padding-bottom: calc(8px + var(--safe-b)); display: flex; flex-direction: column; }
+#convertBody .set-btn { margin: 4px 0; }
+#compScrim { position: fixed; inset: 0; z-index: 65; background: rgba(0,0,0,.35); }
+#compSheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 66; background: var(--bg2); border-radius: 18px 18px 0 0; border-top: 1px solid var(--line); max-height: 82vh; overflow: auto; padding-bottom: calc(8px + var(--safe-b)); }
+.comp-row { padding: 10px 8px 8px; }
+.comp-head { display: flex; align-items: baseline; gap: 8px; }
+.comp-head b { color: var(--fg1); font-size: 13px; font-weight: 600; }
+.comp-state { margin-left: auto; color: var(--fg3); font-size: 11.5px; }
+.comp-desc { display: block; color: var(--fg3); font-size: 11.5px; padding-top: 3px; }
+.comp-warn { color: var(--warn); }
+.comp-bar { position: relative; height: 4px; margin: 7px 0 3px; border-radius: 2px; background: var(--line); overflow: hidden; }
+.comp-bar i { display: block; height: 100%; width: 0; background: var(--accent); border-radius: 2px; transition: width .2s ease; }
+.comp-bar i.indet { width: 40% !important; animation: compIndet 1.1s ease-in-out infinite; }
+@keyframes compIndet { 0% { transform: translateX(-100%); } 100% { transform: translateX(250%); } }
+.comp-actions { display: flex; gap: 8px; padding-top: 8px; align-items: center; }
+
 #voiceBtn.rec { color: #fff; background: var(--err); border-color: var(--err); animation: voicePulse 1.2s ease infinite; }
 @keyframes voicePulse { 0%,100% { transform: scale(1); } 50% { transform: scale(1.08); } }
 

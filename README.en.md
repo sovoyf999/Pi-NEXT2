@@ -360,6 +360,7 @@ node tools/verify-office-unit.mjs           # 7 cases (OOXML / XXE / PDF tools /
 node tools/verify-path-unit.mjs            # 7 cases (literal path / zip bomb / local origin)
 node tools/verify-browser-unit.mjs          # 7 cases (export escaping / browser scheme allowlist / picker wiring)
 node tools/verify-system-unit.mjs           # 7 cases (command allowlist / memory reading / battery estimate flag)
+node tools/verify-component-unit.mjs      # 10 cases (optional components and doc conversion)
 node tools/verify-governance-unit.mjs     # 6 cases (local governance + hard guards)
 node tools/verify-ask-unit.mjs            # 9 cases (ask_user tool)
 node tools/verify-pi-runtime.mjs          # Pi runtime self-update: page/JS/bridge/native chain

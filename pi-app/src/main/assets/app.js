@@ -8485,6 +8485,15 @@ var slashCache = { at: 0, prompts: [], skills: [] };
     // Re-resolve the saved mode; explicit light/dark keep their choice.
     try { applyTheme(currentThemeMode()); } catch (e) {}
   };
+  // 给外部面板脚本（系统/组件/浏览器）复用的 sheet 与 toast：
+  // 它们在 app.js 之后加载，拿不到这里的闭包，只能经这几个全局入口。
+  window.piShowSheet = showSheetLayer;
+  window.piHideSheet = hideSheetLayer;
+  window.piToast = toast;
+  // 转换/识别完成后，把结果直接打开给用户看。
+  window.piOpenPreviewPath = function (path, origin) {
+    try { openPreview(path, origin || 'files'); } catch (e) {}
+  };
   window.piTakeShare = function () {
     try {
       var t = bridge && bridge.takeSharedText ? String(bridge.takeSharedText() || '') : '';
@@ -10432,6 +10441,8 @@ var slashCache = { at: 0, prompts: [], skills: [] };
   function openPreview(path, origin) {
     if (!bridge || !bridge.readFile) { toast('文件接口未连接'); return; }
     path = resolveFilePath(path);
+    // 转换/识别入口按文件类型显隐；钩子必须在下面各分支 return 之前跑。
+    try { if (window.piPreviewOps) window.piPreviewOps(path); } catch (e) {}
     var lower = String(path).toLowerCase();
     if (isVideoPath(path) || isAudioPath(path)) { openMediaPreview(path, origin); return; }
     // SVG 也是图片：浏览器能直接渲染，先按图显示。想看源码可以用「编辑」切过去。

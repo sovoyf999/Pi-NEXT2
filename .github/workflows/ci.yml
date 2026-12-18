@@ -59,6 +59,9 @@ jobs:
           node --check pi-app/src/main/assets/export-browser.js
           node --check pi-app/src/main/assets/system-core.js
           node --check pi-app/src/main/assets/system-panel.js
+          node --check pi-app/src/main/assets/components-core.js
+          node --check pi-app/src/main/assets/components-panel.js
+          node --check pi-app/src/main/assets/components-convert.js
           node --check permission-extension.js
 
       - name: Unit gates (pure Node)
@@ -70,6 +73,7 @@ jobs:
           node tools/verify-path-unit.mjs
           node tools/verify-browser-unit.mjs
           node tools/verify-system-unit.mjs
+          node tools/verify-component-unit.mjs
           node tools/verify-governance-unit.mjs
           node tools/governance-engine.test.mjs
           node tools/governance-labels.test.mjs
@@ -157,6 +161,7 @@ jobs:
           node tools/verify-path-unit.test.mjs
           node tools/verify-browser-unit.test.mjs
           node tools/verify-system-unit.test.mjs
+          node tools/verify-component-unit.test.mjs
           node tools/verify-ask-unit.test.mjs
           node tools/verify-pi-runtime.test.mjs
           node tools/verify-keyboard-pos.test.mjs

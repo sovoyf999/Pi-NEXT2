@@ -188,6 +188,8 @@ var us=localStorage.getItem('pi.uiStyle')==='material'?'material':'miuix';docume
         <button id="previewEdit" class="chip">编辑</button>
         <button id="previewShare" class="chip">分享</button>
         <button id="previewCopy" class="chip">复制路径</button>
+        <button id="previewConvert" class="chip hidden">转换</button>
+        <button id="previewOcr" class="chip hidden">识别文字</button>
       </header>
       <div id="previewBody"></div>
     </div>
@@ -239,6 +241,7 @@ var us=localStorage.getItem('pi.uiStyle')==='material'?'material':'miuix';docume
       <button class="dw-tool" id="drawerCaps"><svg class="icon"><use href="#i-toggle"></use></svg><span>能力</span></button>
       <button class="dw-tool" id="drawerExt"><svg class="icon"><use href="#i-apps"></use></svg><span>扩展</span></button>
       <button class="dw-tool" id="drawerSys"><svg class="icon"><use href="#i-sliders"></use></svg><span>系统</span></button>
+      <button class="dw-tool" id="drawerComp"><svg class="icon"><use href="#i-cpu"></use></svg><span>组件</span></button>
       <button class="dw-tool" id="drawerSched"><svg class="icon"><use href="#i-clock"></use></svg><span>定时</span></button>
       <button class="dw-tool" id="drawerUsage"><svg class="icon"><use href="#i-chart"></use></svg><span>用量</span></button>
       <button class="dw-tool" id="drawerBookmarks"><svg class="icon"><use href="#i-bookmark"></use></svg><span>收藏</span></button>
@@ -374,6 +377,27 @@ var us=localStorage.getItem('pi.uiStyle')==='material'?'material':'miuix';docume
       <button id="searchClose" class="search-cancel" type="button">取消</button>
     </div>
     <div id="searchResults" class="search-results"></div>
+  </div>
+
+  <div id="convertScrim" class="hidden"></div>
+  <div id="convertSheet" class="hidden" role="dialog" aria-label="转换格式">
+    <div class="sheet-handle"></div>
+    <div class="sheet-head">
+      <div class="sheet-title">转换格式</div>
+      <button id="convertClose" class="icon-btn"><svg class="icon"><use href="#i-x"></use></svg></button>
+    </div>
+    <div id="convertBody" class="ext-body"></div>
+  </div>
+
+  <div id="compScrim" class="hidden"></div>
+  <div id="compSheet" class="hidden" role="dialog" aria-label="组件">
+    <div class="sheet-handle"></div>
+    <div class="sheet-head">
+      <div class="sheet-title">组件</div>
+      <button id="compRefresh" class="icon-btn" title="刷新"><svg class="icon"><use href="#i-refresh"></use></svg></button>
+      <button id="compClose" class="icon-btn"><svg class="icon"><use href="#i-x"></use></svg></button>
+    </div>
+    <div id="compBody" class="ext-body"></div>
   </div>
 
   <div id="extScrim" class="hidden"></div>
@@ -1052,6 +1076,9 @@ var us=localStorage.getItem('pi.uiStyle')==='material'?'material':'miuix';docume
 <script src="system-core.js"></script>
 <script src="system-panel.js"></script>
 <script src="extras.js"></script>
+<script src="components-core.js"></script>
+<script src="components-panel.js"></script>
+<script src="components-convert.js"></script>
 <script src="ui-style.js"></script>
 <script>
 (function(){
