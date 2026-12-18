@@ -11,6 +11,19 @@ import { fileURLToPath } from "node:url";
 const here = path.dirname(fileURLToPath(import.meta.url));
 const realScript = path.join(here, "verify-governance.mjs");
 
+/**
+ * 门禁清单不再手写：直接读真实 verify-governance.mjs 里的 GATES 数组。
+ * 手写清单意味着每加一个门禁都要记得来改这里，漏一次就是 CI 红——
+ * 自测应该测门禁的判定逻辑，不该替门禁维护它自己的清单。
+ */
+const GATES = (() => {
+  const src = fs.readFileSync(realScript, "utf8");
+  const m = src.match(/const GATES = \[([\s\S]*?)\];/);
+  if (!m) throw new Error("verify-governance.mjs 里找不到 GATES 数组");
+  return [...m[1].matchAll(/"([^"]+)"/g)].map((x) => x[1]);
+})();
+
+
 let pass = 0, fail = 0;
 function chk(name, cond, extra) {
   if (cond) { pass++; console.log("PASS " + name); }
@@ -68,71 +81,20 @@ function makeRepo() {
       + "}\n",
     ".github/CODEOWNERS": "* @o\n",
     ".github/dependabot.yml": "version: 2\n",
-    "tools/verify-permission-unit.mjs": "// p\n",
-    "tools/verify-subagent-unit.mjs": "// s\n",
-    "tools/verify-webview-ui.mjs": "// wu\n",
-    "tools/verify-css-vars.mjs": "// cv\n",
-    "tools/verify-protocol.mjs": "// vp\n",
-    "tools/verify-lint.mjs": "// vl\n",
-    "tools/verify-ui-style.mjs": "// vus\n",
-    "tools/verify-governance-unit.mjs": "// vgu\n",
-    "tools/verify-fermix.mjs": "// fmx\n",
-    "tools/verify-fmx-abi.mjs": "// fmxabi\n",
-    "tools/verify-doc-tavern.mjs": "// dt\n",
-    "tools/verify-webfetch-unit.mjs": "// wf\n",
-    "tools/verify-ask-unit.mjs": "// au\n",
-    "tools/verify-pi-runtime.mjs": "// pr\n",
-    "tools/verify-keyboard-pos.mjs": "// kp\n",
     // 每个治理脚本都要有配套自测，主门禁会机械校验这一点。
     "tools/check-anti-tamper.mjs": "// at\n",
-    "tools/verify-pr-governance.mjs": "// prg\n",
-    "tools/verify-governance.test.mjs": "// gt\n",
     "tools/check-anti-tamper.test.mjs": "// att\n",
-    "tools/verify-pr-governance.test.mjs": "// prgt\n",
-    "tools/verify-permission-unit.test.mjs": "// pt\n",
-    "tools/verify-subagent-unit.test.mjs": "// st\n",
-    "tools/verify-webview-ui.test.mjs": "// wut\n",
-    "tools/verify-css-vars.test.mjs": "// cvt\n",
-    "tools/verify-protocol.test.mjs": "// vpt\n",
-    "tools/verify-lint.test.mjs": "// vlt\n",
-    "tools/verify-ui-style.test.mjs": "// vust\n",
-    "tools/verify-governance-unit.test.mjs": "// vgut\n",
-    "tools/verify-fermix.test.mjs": "// fmxt\n",
-    "tools/verify-fmx-abi.test.mjs": "// fmxabit\n",
-    "tools/verify-doc-tavern.test.mjs": "// dtt\n",
-    "tools/verify-webfetch-unit.test.mjs": "// wft\n",
-    "tools/verify-ask-unit.test.mjs": "// aut\n",
-    "tools/verify-pi-runtime.test.mjs": "// prt\n",
-    "tools/verify-keyboard-pos.test.mjs": "// kpt\n",
+    // CI 与 README 的门禁清单也由 GATES 推导：fixture 不该手抄一份门禁列表，
+    // 否则每加一个门禁都要来这里补，漏补就是 CI 红，而红的原因还不是真问题。
     ".github/workflows/ci.yml":
       "permissions:\n  contents: read\njobs:\n  v:\n    timeout-minutes: 5\n    steps:\n"
       + "      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7\n"
       + "        with:\n          persist-credentials: false\n"
-      + "      - run: node tools/verify-permission-unit.mjs\n"
-      + "      - run: node tools/verify-subagent-unit.mjs\n"
-      + "      - run: node tools/verify-ask-unit.mjs\n"
-      + "      - run: node tools/verify-governance.test.mjs\n"
-      + "      - run: node tools/check-anti-tamper.test.mjs\n"
-      + "      - run: node tools/verify-pr-governance.test.mjs\n"
-      + "      - run: node tools/verify-permission-unit.test.mjs\n"
-      + "      - run: node tools/verify-subagent-unit.test.mjs\n"
-      + "      - run: node tools/verify-webview-ui.test.mjs\n"
-      + "      - run: node tools/verify-css-vars.test.mjs\n"
-      + "      - run: node tools/verify-protocol.test.mjs\n"
-      + "      - run: node tools/verify-lint.test.mjs\n"
-      + "      - run: node tools/verify-ui-style.test.mjs\n"
-      + "      - run: node tools/verify-governance-unit.test.mjs\n"
-      + "      - run: node tools/verify-fermix.mjs\n"
-      + "      - run: node tools/verify-fermix.test.mjs\n"
-      + "      - run: node tools/verify-fmx-abi.mjs\n"
-      + "      - run: node tools/verify-fmx-abi.test.mjs\n"
-      + "      - run: node tools/verify-doc-tavern.mjs\n"
-      + "      - run: node tools/verify-doc-tavern.test.mjs\n"
-      + "      - run: node tools/verify-webfetch-unit.mjs\n"
-      + "      - run: node tools/verify-webfetch-unit.test.mjs\n"
-      + "      - run: node tools/verify-ask-unit.test.mjs\n"
-      + "      - run: node tools/verify-pi-runtime.test.mjs\n"
-      + "      - run: node tools/verify-keyboard-pos.test.mjs\n"
+      + GATES.map((g) => `      - run: node tools/${g}.mjs\n`).join("")
+      + GATES.map((g) => `      - run: node tools/${g}.test.mjs\n`).join("")
+      + "      - run: node tools/governance-engine.test.mjs\n"
+      + "      - run: node tools/governance-labels.test.mjs\n"
+      + "      - run: node tools/sync-issue-checklist.test.mjs\n"
       // 新增脚本必须进语法清单，否则没人检查；主门禁机械比对这两处。
       + "      - run: node --check pi-app/src/main/assets/app.js\n"
       + "      - run: node --check pi-app/src/main/assets/pi-permission.js\n"
@@ -140,16 +102,12 @@ function makeRepo() {
     // 两份 README 都在主门禁的漂移检查范围内：漏一份等于那份没人管。
     // CI 表必须覆盖 workflows 目录下的每一条。
     "README.md": "架构：约 0.0k 行 JS（1 个 @JavascriptInterface 方法）\n"
-      + "门禁：`tools/verify-permission-unit.mjs` `tools/verify-subagent-unit.mjs`\n"
-      + "`tools/check-anti-tamper.mjs` `tools/verify-pr-governance.mjs` `tools/verify-governance.mjs`\n"
-      + "`tools/verify-webview-ui.mjs` `tools/verify-css-vars.mjs` `tools/verify-protocol.mjs` `tools/verify-lint.mjs` `tools/verify-ui-style.mjs` `tools/verify-governance-unit.mjs` `tools/verify-fermix.mjs` `tools/verify-fmx-abi.mjs` `tools/verify-doc-tavern.mjs` `tools/verify-webfetch-unit.mjs`\n"
-      + "`tools/verify-ask-unit.mjs` `tools/verify-pi-runtime.mjs` `tools/verify-keyboard-pos.mjs`\n"
+      + "门禁：`tools/check-anti-tamper.mjs` `tools/verify-pr-governance.mjs` `tools/verify-governance.mjs`\n"
+      + GATES.map((g) => `\`tools/${g}.mjs\``).join(" ") + "\n"
       + "工作流：`ci.yml` `codeql.yml` `scorecard.yml`\n",
     "README.en.md": "Architecture: ~0.0k lines JS (1 @JavascriptInterface methods)\n"
-      + "Gates: `tools/verify-permission-unit.mjs` `tools/verify-subagent-unit.mjs`\n"
-      + "`tools/check-anti-tamper.mjs` `tools/verify-pr-governance.mjs` `tools/verify-governance.mjs`\n"
-      + "`tools/verify-webview-ui.mjs` `tools/verify-css-vars.mjs` `tools/verify-protocol.mjs` `tools/verify-lint.mjs` `tools/verify-ui-style.mjs` `tools/verify-governance-unit.mjs` `tools/verify-fermix.mjs` `tools/verify-fmx-abi.mjs` `tools/verify-doc-tavern.mjs` `tools/verify-webfetch-unit.mjs`\n"
-      + "`tools/verify-ask-unit.mjs` `tools/verify-pi-runtime.mjs` `tools/verify-keyboard-pos.mjs`\n"
+      + "Gates: `tools/check-anti-tamper.mjs` `tools/verify-pr-governance.mjs` `tools/verify-governance.mjs`\n"
+      + GATES.map((g) => `\`tools/${g}.mjs\``).join(" ") + "\n"
       + "Workflows: `ci.yml` `codeql.yml` `scorecard.yml`\n",
     ".github/workflows/codeql.yml": "permissions:\n  contents: read\njobs:\n  a:\n    timeout-minutes: 5\n    steps:\n      - run: echo hi\n",
     ".github/workflows/scorecard.yml": "permissions:\n  contents: read\njobs:\n  a:\n    timeout-minutes: 5\n    steps:\n      - run: echo hi\n",
@@ -162,6 +120,13 @@ function makeRepo() {
     "gradle/wrapper/gradle-wrapper.properties":
       "distributionUrl=https\\://services.gradle.org/distributions/gradle-9.5.0-bin.zip\n",
   };
+  // 门禁脚本与自测按真实 GATES 列表补齐，正文用一行注释占位。
+  for (const g of GATES) {
+    // 不覆盖已显式给出的条目：verify-governance.mjs 是真实脚本（单独 copyFileSync 进去，
+    // 不在 files 里），覆盖成注释会让 fixture 里的门禁变成空壳，整个自测永远"通过"。
+    if (g !== "verify-governance") files[`tools/${g}.mjs`] ||= `// ${g}\n`;
+    files[`tools/${g}.test.mjs`] ||= `// ${g} selftest\n`;
+  }
   for (const [rel, body] of Object.entries(files)) {
     fs.mkdirSync(path.join(dir, path.dirname(rel)), { recursive: true });
     fs.writeFileSync(path.join(dir, rel), body);
