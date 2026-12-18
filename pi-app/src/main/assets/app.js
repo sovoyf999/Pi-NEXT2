@@ -8485,11 +8485,6 @@ var slashCache = { at: 0, prompts: [], skills: [] };
     // Re-resolve the saved mode; explicit light/dark keep their choice.
     try { applyTheme(currentThemeMode()); } catch (e) {}
   };
-  // 给外部面板脚本（系统/组件/浏览器）复用的 sheet 与 toast：
-  // 它们在 app.js 之后加载，拿不到这里的闭包，只能经这几个全局入口。
-  window.piShowSheet = showSheetLayer;
-  window.piHideSheet = hideSheetLayer;
-  window.piToast = toast;
   // 转换/识别完成后，把结果直接打开给用户看。
   window.piOpenPreviewPath = function (path, origin) {
     try { openPreview(path, origin || 'files'); } catch (e) {}
