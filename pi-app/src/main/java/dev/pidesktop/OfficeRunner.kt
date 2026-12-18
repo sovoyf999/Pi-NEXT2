@@ -235,7 +235,7 @@ internal class OfficeRunner(private val context: Context) {
             .put("lang", usable.joinToString("+")).toString()
     }
 
-    /** tesseract --list-langs，缓存一次。 */
+    /** 已安装的语言包，缓存一次；装/卸语言包后由 invalidateLangs() 清掉。 */
     private val langCache = HashMap<String, List<String>>()
 
     private fun langs(tesseract: String): List<String> {
@@ -243,7 +243,7 @@ internal class OfficeRunner(private val context: Context) {
         // 直接看 TESSDATA_PREFIX 目录：--list-langs 的输出要走 stdout，
         // 而这里只需要「装了哪些语言」，读目录更简单也更准。
         val out = ArrayList<String>()
-        val dir = File(File(context.filesDir, "usr/share/tessdata"))
+        val dir = File(context.filesDir, "usr/share/tessdata")
         dir.listFiles()?.forEach { f ->
             if (f.isFile && f.name.endsWith(".traineddata")) out.add(f.name.removeSuffix(".traineddata"))
         }
