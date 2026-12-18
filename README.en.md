@@ -356,6 +356,7 @@ node tools/verify-webfetch-unit.mjs       # 8 cases (webfetch tool)
 node tools/verify-backup-unit.mjs         # 9 cases (PIBK1 encrypted backup: roundtrip/tamper/cross-check)
 node tools/verify-git-unit.mjs            # 8 cases (Git panel: porcelain parsing / real-repo loop / native checks)
 node tools/verify-quota-unit.mjs            # 6 cases (plan presets / quota endpoint allowlist / parsing)
+node tools/verify-schedule-unit.mjs         # 8 cases (scheduler: multi-day / dedupe / busy skip / crash catch-up)
 node tools/verify-office-unit.mjs           # 7 cases (OOXML / XXE / PDF tools / runtime script)
 node tools/verify-path-unit.mjs            # 7 cases (literal path / zip bomb / local origin)
 node tools/verify-browser-unit.mjs          # 7 cases (export escaping / browser scheme allowlist / picker wiring)
@@ -403,6 +404,8 @@ node tools/verify-office-unit.test.mjs
 node tools/verify-path-unit.test.mjs
 node tools/verify-browser-unit.test.mjs
 node tools/verify-system-unit.test.mjs
+node tools/verify-component-unit.test.mjs
+node tools/verify-schedule-unit.test.mjs
 ```
 
 ### What `tools/verify-governance.mjs` checks (7 groups)

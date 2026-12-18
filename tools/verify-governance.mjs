@@ -202,6 +202,13 @@ const GATES = [
   "verify-webfetch-unit",
   "verify-system-unit",
   "verify-component-unit",
+  "verify-backup-unit",
+  "verify-git-unit",
+  "verify-schedule-unit",
+  "verify-quota-unit",
+  "verify-office-unit",
+  "verify-path-unit",
+  "verify-browser-unit",
 ];
 for (const g of GATES) {
   const script = `tools/${g}.mjs`;

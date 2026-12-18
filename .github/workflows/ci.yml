@@ -160,6 +160,7 @@ jobs:
           node tools/verify-office-unit.test.mjs
           node tools/verify-path-unit.test.mjs
           node tools/verify-browser-unit.test.mjs
+          node tools/verify-schedule-unit.test.mjs
           node tools/verify-system-unit.test.mjs
           node tools/verify-component-unit.test.mjs
           node tools/verify-ask-unit.test.mjs

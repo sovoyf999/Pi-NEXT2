@@ -314,6 +314,7 @@ node tools/verify-webfetch-unit.mjs       # 8 例（webfetch 抓取工具）
 node tools/verify-backup-unit.mjs         # 9 例（PIBK1 加密备份：往返/篡改/交叉验证）
 node tools/verify-git-unit.mjs            # 8 例（Git 面板：porcelain 解析/真实仓库闭环/执行层点名）
 node tools/verify-quota-unit.mjs            # 6 例（套餐预设/额度接口白名单/余额解析）
+node tools/verify-schedule-unit.mjs         # 8 例（定时任务：多日/去重/忙碌跳过/崩溃补跑）
 node tools/verify-office-unit.mjs           # 7 例（OOXML/XXE/PDF 工具/runtime 脚本）
 node tools/verify-path-unit.mjs            # 7 例（字面路径/压缩炸弹/本地接口来源）
 node tools/verify-browser-unit.mjs          # 7 例（会话导出转义/浏览器协议白名单/选取接线）
@@ -361,6 +362,8 @@ node tools/verify-office-unit.test.mjs
 node tools/verify-path-unit.test.mjs
 node tools/verify-browser-unit.test.mjs
 node tools/verify-system-unit.test.mjs
+node tools/verify-component-unit.test.mjs
+node tools/verify-schedule-unit.test.mjs
 ```
 
 ### `tools/verify-governance.mjs` 检查的 7 组
