@@ -6,7 +6,7 @@
       "label": "allow-gate-edit",
       "why": "治理门禁、工作流、CODEOWNERS —— 改这些等于改裁判",
       "files": {
-        "tools/verify-governance.mjs": "06d419955dc78bb4cfb14fcdd5160f691ff6248758589d2fb372658d6676a2b9",
+        "tools/verify-governance.mjs": "81edace32f5ca61e29fbf97eb2ef0d60ae70b3c0847d6c3253101c81d24c8c93",
         "tools/verify-permission-unit.mjs": "55272f69db65810ef009a7ba06608c7dc9ba1cf38b58b406eeed9201c215cd40",
         "tools/verify-subagent-unit.mjs": "1c641760581181d3f1bfba864d0a08a22e3f17271db3c7e70645a8656cd0ac94",
         "tools/verify-webview-ui.mjs": "c5151f9ebddbbd13b5259c2a533d1e3eeeddf7c9d3978c2ce11d85b8b4aaf7ad",
@@ -28,7 +28,7 @@
         "tools/sync-issue-checklist.mjs": "761d5b693b9fe6aa1cddd36e8d1bf7f1c91299b734893547eef438f49571c962",
         "tools/sync-issue-checklist.test.mjs": "454b5b762e4a547a68c2601a82aec661ab0fc700688313454ff65d1be13cf50a",
         "tools/check-anti-tamper.mjs": "df3425a02ccf3d3359e0de298d0efabe559689ed86e890eec1317931d1c26b6d",
-        "tools/verify-governance.test.mjs": "d9efaa13a2621d1a463662790280d62b075f3cba8ad5184b8c6f68d3c19cb641",
+        "tools/verify-governance.test.mjs": "fcd17ed4b697de0dc898bc5bd49c4b3b2d503236b6471c565e7b50db263af418",
         "tools/verify-permission-unit.test.mjs": "7746c69365ca4447fa99bc4b0d07b2ca9c367d76c226dd47bd1163bf86185075",
         "tools/verify-subagent-unit.test.mjs": "b1fa801c91aa9de2030cda4a627cc3bb95e83c6184aa08976ca40d238b615369",
         "tools/verify-webview-ui.test.mjs": "97ea178a13998ddef165d3818ef4c0c7c0f1c7d2ce5df5413da1ab2476eeaf66",
