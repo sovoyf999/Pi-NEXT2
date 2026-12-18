@@ -354,6 +354,7 @@ node tools/verify-permission-unit.mjs     # 12 cases
 node tools/verify-subagent-unit.mjs       # 8 cases
 node tools/verify-webfetch-unit.mjs       # 8 cases (webfetch tool)
 node tools/verify-backup-unit.mjs         # 9 cases (PIBK1 encrypted backup: roundtrip/tamper/cross-check)
+node tools/verify-git-unit.mjs            # 8 cases (Git panel: porcelain parsing / real-repo loop / native checks)
 node tools/verify-governance-unit.mjs     # 6 cases (local governance + hard guards)
 node tools/verify-ask-unit.mjs            # 9 cases (ask_user tool)
 node tools/verify-pi-runtime.mjs          # Pi runtime self-update: page/JS/bridge/native chain
@@ -390,6 +391,7 @@ node tools/verify-ui-style.test.mjs
 node tools/verify-governance-unit.test.mjs
 node tools/verify-webfetch-unit.test.mjs
 node tools/verify-backup-unit.test.mjs
+node tools/verify-git-unit.test.mjs
 ```
 
 ### What `tools/verify-governance.mjs` checks (7 groups)

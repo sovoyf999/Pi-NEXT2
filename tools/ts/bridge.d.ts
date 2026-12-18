@@ -87,6 +87,12 @@ export interface AndroidBridge {
   rpcSend(json: string): void;
   rpcSendTo(slot: number, json: string): void;
   stopRpc(): void;
+  gitStatus(rel: string): string;
+  gitDiff(rel: string, path: string, staged: boolean): string;
+  gitLog(rel: string, n: number): string;
+  gitBranches(rel: string): string;
+  gitCheckout(rel: string, name: string): string;
+  gitCommit(rel: string, message: string, pathsJson: string): string;
   listRecentFiles(): string;
   searchSessions(query: string): string;
   writePiSkill(id: string, content: string): string;

@@ -12727,11 +12727,16 @@ var slashCache = { at: 0, prompts: [], skills: [] };
   window.piConfirmDialog = piConfirm;
   window.piPromptDialog = piPrompt;
   window.piToast = toast;
+  // 给后加载模块（git-panel 等）复用的对话框 / 弹层 / 抽屉钩子。
+  window.piShowSheet = showSheetLayer;
+  window.piHideSheet = hideSheetLayer;
+  window.piCloseDrawer = closeDrawer;
 
   window.piBack = function () {
     function open(id) { var el = $(id); return el && !el.classList.contains('hidden'); }
     try { if (window.piCloseGlassEditor && window.piCloseGlassEditor()) return true; } catch (e) {}
     try { if (window.piCloseAccentWheel && window.piCloseAccentWheel()) return true; } catch (e) {}
+    try { if (window.piCloseGit && window.piCloseGit()) return true; } catch (e) {}
     if (open('dlgBox')) { closeDlg(null); return true; }
     // 弹层从上到下，一层一层退，最后才离开应用
     if (open('extuiSheet')) { respondExt({ cancelled: true }); return true; }

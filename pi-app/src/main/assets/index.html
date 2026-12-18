@@ -233,6 +233,7 @@ var us=localStorage.getItem('pi.uiStyle')==='material'?'material':'miuix';docume
       <button class="dw-tool" id="drawerLineage"><svg class="icon"><use href="#i-timeline"></use></svg><span>时间线</span></button>
       <button class="dw-tool" id="drawerFiles"><svg class="icon"><use href="#i-folder"></use></svg><span>文件</span></button>
       <button class="dw-tool" id="drawerLibrary"><svg class="icon"><use href="#i-book"></use></svg><span>库</span></button>
+      <button class="dw-tool" id="drawerGit"><svg class="icon"><use href="#i-projects"></use></svg><span>Git</span></button>
       <button class="dw-tool" id="drawerTerm"><svg class="icon"><use href="#i-terminal"></use></svg><span>终端</span></button>
       <button class="dw-tool" id="drawerModel"><svg class="icon"><use href="#i-sliders"></use></svg><span>模型</span></button>
       <button class="dw-tool" id="drawerCaps"><svg class="icon"><use href="#i-toggle"></use></svg><span>能力</span></button>
@@ -325,6 +326,28 @@ var us=localStorage.getItem('pi.uiStyle')==='material'?'material':'miuix';docume
     </div>
     <input id="sessionSearch" class="session-search" placeholder="搜索会话" autocomplete="off" spellcheck="false">
     <div id="sessionList"></div>
+  </div>
+
+  <div id="gitScrim" class="hidden"></div>
+  <div id="gitSheet" class="hidden" role="dialog" aria-label="Git">
+    <div class="sheet-handle"></div>
+    <div class="sheet-head">
+      <div class="sheet-title">Git</div>
+      <button id="gitRefresh" class="icon-btn" title="刷新"><svg class="icon"><use href="#i-refresh"></use></svg></button>
+      <button id="gitClose" class="icon-btn"><svg class="icon"><use href="#i-x"></use></svg></button>
+    </div>
+    <div class="git-bar">
+      <span id="gitBranch" class="git-branch">—</span>
+      <select id="gitBranchSel" class="git-branch-sel" aria-label="切换分支"></select>
+      <button id="gitLogBtn" class="set-btn">历史</button>
+    </div>
+    <div id="gitStatusList" class="git-list"></div>
+    <div class="git-commit">
+      <input id="gitCommitMsg" class="git-commit-msg" placeholder="提交说明（只提交勾选的文件，不推送）" autocomplete="off">
+      <button id="gitCommitBtn" class="set-btn primary">提交</button>
+    </div>
+    <pre id="gitDiffView" class="git-diff hidden"></pre>
+    <div id="gitLogView" class="git-log hidden"></div>
   </div>
 
   <div id="libraryScrim" class="hidden"></div>
@@ -999,6 +1022,8 @@ var us=localStorage.getItem('pi.uiStyle')==='material'?'material':'miuix';docume
 <script src="purify.js"></script>
 <script src="pi-protocol.js"></script>
 <script src="app.js"></script>
+<script src="git-core.js"></script>
+<script src="git-panel.js"></script>
 <script src="extras.js"></script>
 <script src="ui-style.js"></script>
 <script>
