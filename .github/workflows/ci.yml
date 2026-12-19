@@ -15,8 +15,32 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Docs Fast-Path / fail-closed 路由。scripts/ci_router.py 只把「可证明是纯文档」
+  # 的 PR 放进轻量车道；未知路径、路由自身输入、main push 一律全量。
+  # 路由单测在 tests/test_ci_router.py（CI 的 Python 步骤会跑）。
+  route:
+    name: CI Route
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      mode: ${{ steps.route.outputs.mode }}
+      run_heavy: ${{ steps.route.outputs.run_heavy }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Route changed paths
+        id: route
+        env:
+          GITHUB_BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: python3 scripts/ci_router.py --github-output
+
   verify:
     name: Harness & Static Gates
+    needs: route
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -29,6 +53,18 @@ jobs:
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: "22.22"
+
+      # 缓存命中就跳过下载/安装；key 绑 package-lock.json，内容寻址即不可变。
+      - name: Restore npm cache
+        id: npm-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: node_modules
+          key: npm-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+
+      - name: Install npm dependencies
+        if: steps.npm-cache.outputs.cache-hit != 'true'
+        run: npm ci
 
       - name: JavaScript syntax
         run: |
@@ -50,6 +86,7 @@ jobs:
           node --check pi-app/src/main/assets/pi-webfetch.js
           node --check pi-app/src/main/assets/pi-shizuku.js
           node --check pi-app/src/main/assets/pi-websearch.js
+          node --check pi-app/src/main/assets/i18n-data.js
           node --check pi-app/src/main/assets/git-core.js
           node --check pi-app/src/main/assets/git-panel.js
           node --check pi-app/src/main/assets/sched-core.js
@@ -91,30 +128,42 @@ jobs:
         run: python3 -m unittest discover -s tests -v
 
       - name: WebView UI gate (headless chromium)
+        # 纯文档 PR 走 Fast-Path：这些需要编译/真浏览器/类型推断的步骤跳过。
+        if: needs.route.outputs.run_heavy == 'true'
         # 前五道门禁全是静态文本检查，没有一条会真正执行 app.js。这一道跑真页面：
         # 从 @JavascriptInterface 生成假 bridge，注入探针，断言页面渲染出来且没报错。
         # runner 上有 chromium（ubuntu-latest 预装 google-chrome）；没有时门禁自己 SKIP。
         run: node tools/verify-webview-ui.mjs
 
       - name: CSS computed-style gate
+        # 纯文档 PR 走 Fast-Path：这些需要编译/真浏览器/类型推断的步骤跳过。
+        if: needs.route.outputs.run_heavy == 'true'
         # app.css 里的变量被 body.light / body.dark / #dock 反复覆盖，
         # 结构重排可能改了层叠顺序却通过语法检查。真浏览器算一遍 stylesheet。
         run: node tools/verify-css-vars.mjs
 
       - name: Pi runtime update gate
+        # 纯文档 PR 走 Fast-Path：这些需要编译/真浏览器/类型推断的步骤跳过。
+        if: needs.route.outputs.run_heavy == 'true'
         # 页面按钮 → app.js → WebBridge → PiUpdater.kt 四环的静态契约。
         # 这一环断掉的表现是「点了没反应」，只能靠静态检查发现。
         run: node tools/verify-pi-runtime.mjs
 
       - name: Keyboard position gate (real chromium)
+        # 纯文档 PR 走 Fast-Path：这些需要编译/真浏览器/类型推断的步骤跳过。
+        if: needs.route.outputs.run_heavy == 'true'
         # 这个 bug 修了四轮：每次都是读代码推理，从没把四种布局情形跑一遍。
         run: node tools/verify-keyboard-pos.mjs
 
       - name: Fermix integration gate
+        # 纯文档 PR 走 Fast-Path：这些需要编译/真浏览器/类型推断的步骤跳过。
+        if: needs.route.outputs.run_heavy == 'true'
         # Fermix Stage-1 构建脚本 / API<29 兼容头 / SSOT pin / THIRD-PARTY 合规登记。
         run: node tools/verify-fermix.mjs
 
       - name: Fermix JNI pilot ABI gate (golden header + ASan/UBSan contract test)
+        # 纯文档 PR 走 Fast-Path：这些需要编译/真浏览器/类型推断的步骤跳过。
+        if: needs.route.outputs.run_heavy == 'true'
         # 试点模块 fmx_rules.fmx：黄金 ABI 头快照 + arm64 ELF 符号 + 宿主契约测试。
         run: node tools/verify-fmx-abi.mjs
 
@@ -123,31 +172,37 @@ jobs:
         run: node tools/verify-doc-tavern.mjs
 
       - name: Protocol bundle gate
+        # 纯文档 PR 走 Fast-Path：这些需要编译/真浏览器/类型推断的步骤跳过。
+        if: needs.route.outputs.run_heavy == 'true'
         run: node tools/verify-protocol.mjs
 
       - name: TS protocol layer (typecheck + bundle freshness + unit tests)
+        # 纯文档 PR 走 Fast-Path：这些需要编译/真浏览器/类型推断的步骤跳过。
+        if: needs.route.outputs.run_heavy == 'true'
         # 协议层用 TS 写、esbuild 打成单 IIFE。这里做三件事：
         # 1) tsc 严格类型检查；2) 重新打包并与提交的 pi-protocol.js 比对——
         # 改了 TS 忘了重新打包就红；3) 跑 17 项归约/分帧单测。
         run: |
-          npm ci
           node_modules/.bin/tsc -p tools/ts/tsconfig.json
           node tools/build-protocol.mjs
           git diff --exit-code -- pi-app/src/main/assets/pi-protocol.js
           node tools/verify-protocol.test.mjs
 
       - name: UI style gate (Miuix / Material 两套风格实测)
+        # 纯文档 PR 走 Fast-Path：这些需要编译/真浏览器/类型推断的步骤跳过。
+        if: needs.route.outputs.run_heavy == 'true'
         # 换风格最容易做成「变量写了但被后段 !important 盖掉」，静态检查看不出来。
         # 这条用 headless chromium 在「两套风格 × 浅色/深色」四组下读计算样式。
         run: |
           node tools/verify-ui-style.mjs
 
       - name: Lint gate (ESLint 四条基础规则 + tsc --checkJs)
+        # 纯文档 PR 走 Fast-Path：这些需要编译/真浏览器/类型推断的步骤跳过。
+        if: needs.route.outputs.run_heavy == 'true'
         # app.js 一万多行没有 lint 历史，一次开全量会刷出几千条告警。
         # 这里只开 no-undef / no-unused-vars / eqeqeq 三条阻断规则（no-var 记
         # warning），外加 tsc --checkJs 对浏览器侧 JS 做类型推断。
         run: |
-          npm ci
           node tools/verify-lint.mjs
 
       - name: Gate self-tests (门禁自测)
@@ -182,6 +237,8 @@ jobs:
           node tools/verify-doc-tavern.test.mjs
 
       - name: JNI C syntax check
+        # 纯文档 PR 走 Fast-Path：这些需要编译/真浏览器/类型推断的步骤跳过。
+        if: needs.route.outputs.run_heavy == 'true'
         run: |
           set -eu
           for c in "${JAVA_HOME:-}" "${JAVA_HOME_21_X64:-}" "${JAVA_HOME_17_X64:-}"; do
@@ -224,6 +281,8 @@ jobs:
   # 只是打出来的 APK 不含运行时，仅用于证明「源码能编译、资源能链接」。
   android-build:
     name: Android Build (compile + assemble)
+    needs: route
+    if: needs.route.outputs.run_heavy == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -305,3 +364,40 @@ jobs:
           path: pi-app/build/outputs/apk/release/output-metadata.json
           retention-days: 7
           if-no-files-found: warn
+
+  # Aggregator-Only 门禁：分支保护只锁这一个 job 名，不锁 verify / android-build /
+  # 未来任何分片名。skipped 仅在路由判定为纯文档车道时视为通过，其余一律 Fail。
+  ci-gate:
+    name: ci-gate
+    needs: [route, verify, android-build]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Aggregate results
+        env:
+          ROUTE_MODE: ${{ needs.route.outputs.mode }}
+          RUN_HEAVY: ${{ needs.route.outputs.run_heavy }}
+          ROUTE_RESULT: ${{ needs.route.result }}
+          VERIFY_RESULT: ${{ needs.verify.result }}
+          ANDROID_RESULT: ${{ needs.android-build.result }}
+        run: |
+          set -eu
+          echo "route=$ROUTE_RESULT mode=$ROUTE_MODE run_heavy=$RUN_HEAVY verify=$VERIFY_RESULT android=$ANDROID_RESULT"
+          if [ "$ROUTE_RESULT" != "success" ]; then
+            echo "::error::CI Route 未成功（$ROUTE_RESULT）：路由不可信即视为失败"
+            exit 1
+          fi
+          if [ "$VERIFY_RESULT" != "success" ]; then
+            echo "::error::Harness & Static Gates 未成功（$VERIFY_RESULT）"
+            exit 1
+          fi
+          if [ "$RUN_HEAVY" = "true" ] && [ "$ANDROID_RESULT" != "success" ]; then
+            echo "::error::Android Build 未成功（$ANDROID_RESULT）"
+            exit 1
+          fi
+          if [ "$RUN_HEAVY" != "true" ] && [ "$ANDROID_RESULT" != "skipped" ]; then
+            echo "::error::文档车道下 Android Build 应为 skipped，实际 $ANDROID_RESULT"
+            exit 1
+          fi
+          echo "ci-gate OK"

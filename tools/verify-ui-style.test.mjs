@@ -156,9 +156,14 @@ try {
     const d = makeRepo(); dirs.push(d);
     const p = path.join(d, "pi-app/src/main/assets/ui-style.css");
     const c = fs.readFileSync(p, "utf8");
-    const next = c.replace(/body\.ui-miuix #settingsSheet \.mi-title \{[\s\S]*?\n\}/,
-      "body.ui-miuix #settingsSheet .mi-title { font-size: 20px !important; }");
-    assert.ok(next !== c, "负例准备失败：找不到 Miuix 的大标题规则");
+    // 真实生效值由 :not(.subpage) 规则决定；文件里可能有多条（基础版 + miuix 参数移植版），
+    // 必须全部改掉，否则后一条会把字号顶回去，负例就假绿了。
+    const re = /body\.ui-miuix #settingsSheet:not\(\.subpage\) \.mi-title \{[\s\S]*?\n\}/g;
+    const hits = c.match(re) || [];
+    const next = c.replace(re,
+      "body.ui-miuix #settingsSheet:not(.subpage) .mi-title { font-size: 20px !important; }\n"
+    );
+    assert.ok(next !== c && hits.length >= 1, "负例准备失败：找不到 Miuix 的大标题规则");
     fs.writeFileSync(p, next);
     const r = run(d);
     ok(r.code !== 0, "设置页标题字号差异太小时门禁必须变红");

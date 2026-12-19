@@ -77,7 +77,9 @@ unzip -p PiDesktop-*.apk assets/usr.zip > pi-app/src/main/assets/usr.zip
    本节只是文字约定，**必须在仓库设置里落地才真正生效**。`Settings → Branches → Add branch protection rule`（或 `Rulesets`）需要同时开启：
    - `Restrict direct pushes` → 禁止 force push、禁止删除 `main`；
    - `Require a pull request before merging` → `Require review before merging` = 1，并勾选 `.github/CODEOWNERS`；
-   - `Require status checks to succeed` → 加入 **`Harness & Static Gates`**、**`Analyze (javascript-typescript)`**、**`Analyze (java-kotlin)`**、**`Analyze (actions)`**；
+   - `Require status checks to succeed` → 只锁两个聚合 job：**`ci-gate`** 与 **`codeql-gate`**。
+     不要直接锁 `Harness & Static Gates` / `Analyze (<language>)` 等分片名——分片数量或语言矩阵一变，
+     保护就会漏检或死锁。`ci-gate` 汇总 `route` / `verify` / `android-build`，`codeql-gate` 汇总 CodeQL 矩阵。
    - `Block merges by new contributors`（本仓已接受过外部 bot fork 的 PR，建议开启）。
 
    > **防篡改门禁**：`tools/verify-governance.mjs` 与被测代码同树，光靠分支保护挡不住
@@ -89,15 +91,22 @@ unzip -p PiDesktop-*.apk assets/usr.zip > pi-app/src/main/assets/usr.zip
    > 冻结基线在 `tools/frozen-manifest.json`，用 `node tools/check-anti-tamper.mjs --write` 更新
    > （该命令在 PR 上下文里要求已带标签）。
 
-2. **PR 生命周期门禁**：`.github/workflows/pr-governance.yml` 由 `tools/verify-pr-governance.mjs`
-   驱动，检查 Conventional 标题、正文是否写成实内容（剔除模板占位符后 ≥60 字符）、
-   爆炸半径（>120 文件或 >12000 行要求拆分）、分支是否落后 base 过多、正文里有没有真凭据
-   或指向外部粘贴站、以及改 `versionCode` 时三处文档与 CHANGELOG 是否同步。
+2. **PR 生命周期门禁**：`.github/workflows/pr-governance.yml` 由 `scripts/pr_governance.py` 与
+   `tools/verify-pr-governance.mjs` 驱动。元数据要求：英文 Conventional 标题、正文顶部
+   `<details><summary>简体中文</summary>…</details>` 折叠中文摘要 + 英文 `## Summary` +
+   `## Tracking`（`Closes #N` / `Refs: #N` / `Tracking: none`）+ `## Verification` 勾选清单；
+   旧式 `## 简体中文` 标题会被拒绝。`verify-pr-governance.mjs` 另外检查正文是否写成实内容
+   （剔除模板占位符后 ≥60 字符）、爆炸半径（>120 文件或 >12000 行要求拆分）、分支是否落后 base 过多、
+   正文里有没有真凭据或指向外部粘贴站、以及改 `versionCode` 时三处文档与 CHANGELOG 是否同步。
    豁免标签：`large-pr-approved`（半径）、`stale-base-ok`（新鲜度）；标题/正文/凭据不可豁免。
+2b. **CI 路径路由**：`scripts/ci_router.py` 把「可证明是纯文档」的 PR 放进轻量车道（跳过 Android 构建、
+   真浏览器门禁与 TS/lint 步骤），任何未分类路径、路由自身输入（`scripts/`、`tools/`、`tests/`、
+   `.github/workflows/`、构建脚本）与 `main` push / `merge_group` 一律 fail-closed 走全量。
+   路由契约测试在 `tests/test_ci_router.py`。
 3. **门禁自己必须有测试**：每个 `tools/*.mjs` 治理脚本都配一份 `.test.mjs`，
    在临时目录里真的制造违规、真的跑脚本、确认它会红。`verify-governance.mjs` 会机械校验
    这五对文件存在且 `ci.yml` 真的调用了它们——门禁静默失效比没有门禁更危险。
-4. **源码与 Release 二进制严格一致**：发布任何 GitHub Release APK 前，必须先将对应版本源码（含 `versionCode` / `versionName` 与构建脚本）合入仓库，并在 Release 说明中附带每个 APK 的 **SHA-256 校验值**。当前基线：`versionCode 105 / versionName 1.6.0`。
+4. **源码与 Release 二进制严格一致**：发布任何 GitHub Release APK 前，必须先将对应版本源码（含 `versionCode` / `versionName` 与构建脚本）合入仓库，并在 Release 说明中附带每个 APK 的 **SHA-256 校验值**。当前基线：`versionCode 106 / versionName 1.7.0`。
 5. **禁止向 Git 提交构建产物与敏感文件**：严禁提交 `.apk`、`.aab`、`.dex`、`.keystore`、`.jks`、`usr.zip` 或任何 API Key / Token。
    仅有三个带源码的例外：`gradle/wrapper/gradle-wrapper.jar`（Gradle 官方 wrapper）、
    `pi-app/src/main/jniLibs/arm64-v8a/libpty.so`（由同目录 `jni/pty.c` 编译，8 KB）与

@@ -159,18 +159,13 @@
     // 只盯 usageBody 自己的子树。#quotaCards 是 usageBody 的兄弟节点，
     // 而 renderQuotaCards() 会重写 #quotaCards —— 如果这里观察 body 的 subtree，
     // 每次重绘都会再触发一次渲染，变成永远不结束的自激循环（页面不再空闲）。
+    // 只补绑定预设按钮。不要盯 usageBody 反复重画 quotaCards：用量页每次刷新都会
+    // 重写 usageBody，额度卡再整块重建会明显闪烁（从设置页切到用量时的鬼畜）。
+    // 需要刷新额度卡的时机只有两处：打开用量页、用量历史回调完成（app.js 显式调用）。
     var usageBody = $('usageBody');
     if (usageBody) {
-      var refreshTimer = 0;
-      var observer = new MutationObserver(function () {
-        wirePlanPresets();
-        if (usageBody.classList.contains('hidden')) return;
-        clearTimeout(refreshTimer);
-        refreshTimer = setTimeout(function () {
-          if (!usageBody.classList.contains('hidden')) renderQuotaCards();
-        }, 120);
-      });
-      observer.observe(usageBody, { childList: true, subtree: true });
+      new MutationObserver(function () { wirePlanPresets(); })
+        .observe(usageBody, { childList: true, subtree: true });
     }
   }
 

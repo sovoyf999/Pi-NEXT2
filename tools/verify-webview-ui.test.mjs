@@ -155,9 +155,18 @@ try {
     const p = path.join(d, "pi-app/src/main/assets/app.css");
     const c = fs.readFileSync(p, "utf8");
     const next = c.replace(/(#statusText\s*\{[^}]*?)white-space: nowrap;/,
-      "$1white-space: normal;");
+      "$1white-space: normal;\n  display: -webkit-box;\n  -webkit-line-clamp: 2;");
     assert.ok(next !== c, "负例准备失败：app.css 里找不到 #statusText 的 nowrap");
     fs.writeFileSync(p, next);
+
+    const sc = path.join(d, "pi-app/src/main/assets/ui-style.css");
+    const scOrig = fs.readFileSync(sc, "utf8");
+    // 状态行已并入输入卡（#composer > #statusLine）；旧选择器 #composerWrap > … 也兼容。
+    const scNext = scOrig.replace(/(#(?:composer|composerWrap)\s*>\s*#statusLine\s*#statusText\s*\{[^}]*?)white-space: nowrap !important;/g,
+      "$1white-space: normal !important;\n  display: -webkit-box !important;\n  -webkit-line-clamp: 2 !important;");
+    assert.ok(scNext !== scOrig, "负例准备失败：ui-style.css 里找不到状态行 #statusText 的 nowrap");
+    fs.writeFileSync(sc, scNext);
+
     const r = run(d);
     ok(r.code !== 0, "状态行允许折行时门禁必须变红");
     // 两条判据任一命中即可：计算样式（与字体无关，CI 上稳定）或真排版高度。

@@ -592,107 +592,7 @@ body.ui-miuix .ms-ui-style-chips button { border-radius: 12px; }
    四张图逐项还原的部分。全部只靠 body.ui-* 覆盖，不改 app.js。
    ═══════════════════════════════════════════════════════════════════ */
 
-/* ── Miuix：整页大字标题 + 独立白色卡片 + 彩色图标块 ─────────── */
-body.ui-miuix #settingsSheet.settings-page {
-  background: var(--bg) !important;
-}
-body.ui-miuix #settingsSheet .mi-top {
-  padding: calc(var(--safe-t) + 30px) 24px 14px !important;
-  background: var(--bg) !important;
-}
-body.ui-miuix #settingsSheet .mi-back { display: none !important; }
-body.ui-miuix #settingsSheet .mi-title {
-  font-size: 36px !important;
-  font-weight: 650 !important;
-  letter-spacing: -.8px !important;
-  color: var(--fg) !important;
-}
-body.ui-miuix #settingsSheet .mi-sub { display: none !important; }
-body.ui-miuix #settingsSheet .mi-scroll {
-  /* 底部要留够原生悬浮底栏的高度（app.css 里 body.native-shell .mi-scroll
-     原本是 128px，这里别覆盖小了，否则最后一行被底栏盖住）。 */
-  padding: 0 18px calc(128px + var(--safe-b)) !important;
-}
-/* 卡片：每张独立、圆角 22px、纯白/深色面 */
-body.ui-miuix #settingsSheet .mi-card {
-  background: var(--ui-surface) !important;
-  border-radius: 22px !important;
-  margin: 0 0 16px !important;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, .04) !important;
-  border: 1px solid var(--ui-border) !important;
-}
-body.ui-miuix #settingsSheet .mi-sec {
-  font-size: 13px !important;
-  font-weight: 500 !important;
-  color: var(--fg3) !important;
-  padding: 6px 6px 10px !important;
-}
-/* 行：图标可见 + 标题说明两行，和截图的 20px 圆角卡片一致 */
-body.ui-miuix #settingsSheet .mi-ico {
-  display: flex !important;
-  width: 38px !important;
-  height: 38px !important;
-  border-radius: 10px !important;
-  background: var(--ui-accent-soft) !important;
-  color: var(--accent) !important;
-  font-size: 18px !important;
-}
-body.ui-miuix #settingsSheet .mi-row {
-  min-height: 76px !important;
-  padding: 10px 18px !important;
-  gap: 14px !important;
-  border-bottom: 1px solid var(--ui-divider) !important;
-}
-body.ui-miuix #settingsSheet .mi-row-main b {
-  font-size: 16px !important;
-  font-weight: 550 !important;
-}
-body.ui-miuix #settingsSheet .mi-row-main small {
-  font-size: 12.5px !important;
-  color: var(--fg3) !important;
-}
-/* 强调色行：app.css 里 .mi-row.accent-row .mi-row-main { flex: 1 1 100% }
-   是图标隐藏时代的写法 —— 现在图标显示出来了，main 再占 100% 会把图标挤成
-   单独一行。把 main 的基准改回「图标之后剩下的宽度」。 */
-body.ui-miuix #settingsSheet .mi-row.accent-row .mi-row-main {
-  flex: 1 1 0;
-  min-width: 0;
-}
-body.ui-miuix #settingsSheet .mi-row.accent-row .mi-acts {
-  flex: 1 1 100%;
-  margin-top: 10px;
-}
-
-/* 「界面风格」行右侧：两个风格各一颗，**都必须可见可点**。
-   上一版把未选中的那颗设成 display:none，宽度 0，用户根本点不到 ——
-   那就是「切换不了」的直接原因。现在做成小分段控件：
-   选中的有底色，未选中的是淡色描边，一眼看得出两个都能点。 */
-body.ui-miuix #settingsSheet #uiStyleRow .mi-acts {
-  display: flex !important;
-  align-items: center !important;
-  gap: 6px !important;
-}
-body.ui-miuix #settingsSheet #uiStyleRow .mi-pill {
-  display: inline-flex !important;
-  align-items: center !important;
-  justify-content: center !important;
-  min-width: 62px !important;
-  padding: 7px 12px !important;
-  border: 1px solid var(--ui-border) !important;
-  border-radius: 12px !important;
-  background: transparent !important;
-  color: var(--fg2) !important;
-  font-size: 12.5px !important;
-  transition: background var(--ui-dur) var(--ui-ease),
-              color var(--ui-dur) var(--ui-ease),
-              border-color var(--ui-dur) var(--ui-ease);
-}
-body.ui-miuix #settingsSheet #uiStyleRow .mi-pill.on {
-  background: var(--ui-accent-soft-strong) !important;
-  border-color: var(--ui-border-strong) !important;
-  color: var(--accent) !important;
-  font-weight: 600 !important;
-}
+/* Miuix 设置样式统一收敛到文件末尾「Miuix / HyperOS 设置（v3）」。 */
 
 /* ── Material：浅灰分组底 + 白色整块列表 + 小标题 + 回退箭头 ─── */
 body.ui-material #settingsSheet.settings-page {
@@ -845,7 +745,10 @@ body.light {
   --fg: #1c1c1a;
   --fg2: #5c5c57;
   --fg3: #8e8e88;
-  --accent: #c25f3f;
+  /* 默认强调色与 app.js 的 currentAccent() 默认值（#0071e3）一致：
+     没保存过强调色时，首帧就按默认蓝画，不会再从暖橙闪成蓝。 */
+  --accent: #0071e3;
+  --accent-text: #0071e3;
   --tool: #3e6fa8;
   --code-bg: #f6f6f4;
   --think-bg: transparent;
@@ -1014,7 +917,8 @@ body.light {
 .tool-group .tg-now { color: var(--fg3); font-family: var(--sans); }
 .tool-group .tool-group-body { padding: 8px; gap: 8px; }
 
-/* 输入区：干净的圆角白卡，状态行移到卡片下方 */
+/* 输入区：一张卡 = 输入行 + 状态行。状态行不再单独浮一条玻璃，
+   它是同一张卡的下半截，中间只有一条极淡的分隔线。 */
 #composerWrap { padding: 6px 12px calc(8px + var(--safe-b)); }
 #composer {
   background: var(--bg2) !important;
@@ -1023,7 +927,7 @@ body.light {
   box-shadow: 0 2px 10px rgba(0,0,0,.03) !important;
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
-  padding: 8px 10px 8px 12px !important;
+  padding: 8px 10px 4px 12px !important;
   max-width: 780px;
 }
 .composer-row { align-items: flex-end; gap: 8px; }
@@ -1031,17 +935,21 @@ body.light {
 #voiceBtn { display: none !important; }
 #input { font-family: var(--sans); font-size: 15px; line-height: 1.55; padding: 7px 0; min-height: 34px; }
 #sendKeys .send-key { width: 36px; height: 36px; }
-#composerWrap > #statusLine, body.native-shell #statusLine {
+#composer > #statusLine, body.native-shell #composer > #statusLine {
   display: flex !important;
   align-items: center;
   gap: 8px;
-  max-width: 780px;
-  margin: 6px auto 0;
-  padding: 0 6px !important;
-  min-height: 18px;
+  width: 100%;
+  margin: 2px 0 0 !important;
+  padding: 4px 2px 2px !important;
+  min-height: 20px;
   background: transparent !important;
   border: 0 !important;
+  border-top: .5px solid color-mix(in srgb, var(--fg) 7%, transparent) !important;
+  border-radius: 0 !important;
   box-shadow: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
   color: var(--fg3) !important;
   font-family: var(--sans) !important;
   font-size: 11px !important;
@@ -1049,10 +957,10 @@ body.light {
   overflow-y: hidden;
   scrollbar-width: none;
 }
-#composerWrap > #statusLine::-webkit-scrollbar { display: none; }
+#composer > #statusLine::-webkit-scrollbar { display: none; }
 #statusLine .status-spacer { flex: 1 1 auto; }
 #statusLine .think-chip, #statusLine .access-chip,
-#composerWrap #statusLine .think-chip, #composerWrap #statusLine .access-chip {
+#composer #statusLine .think-chip, #composer #statusLine .access-chip {
   border: 0 !important;
   background: transparent !important;
   padding: 0 2px !important;
@@ -1195,3 +1103,723 @@ body.ui-material.dark .msg.bot .body {
   padding: 0 !important;
   box-shadow: none !important;
 }
+
+/* ================= v1.7.0：品牌细节、权限面板、中断恢复、页面标题 ================= */
+/* 顶栏 Pi 标识 + 用户气泡暖色强调，保留简洁但不再像通用壳 */
+.tb-mark {
+  width: 30px; height: 30px; flex: 0 0 auto; border-radius: 9px;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+.tb-mark .icon { width: 20px; height: 20px; }
+body.light #sendKeys .send-main:not(:disabled) {
+  background: linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 72%, #f1be58));
+}
+body .msg.user .bubble,
+body.light .msg.user .bubble,
+body.ui-miuix .msg.user .bubble,
+body.ui-material .msg.user .bubble {
+  background: color-mix(in srgb, var(--accent) 8%, var(--bg2)) !important;
+  border: 1px solid color-mix(in srgb, var(--accent) 16%, transparent) !important;
+}
+.tool[open] { border-color: color-mix(in srgb, var(--accent) 26%, var(--line)) !important; }
+
+/* 状态行：状态文字负责省略，权限/思考 chip 永远固定可见，不再被挤出去 */
+#composer > #statusLine,
+body.native-shell #composer > #statusLine {
+  overflow: hidden !important;
+  flex-wrap: nowrap !important;
+  gap: 8px !important;
+}
+#composer > #statusLine #statusText {
+  flex: 1 1 0% !important;
+  min-width: 0 !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  white-space: nowrap !important;
+}
+#composer > #statusLine .status-spacer { display: none !important; }
+#composer > #statusLine #thinkChip,
+#composer > #statusLine #accessChip,
+#composer > #statusLine #queueMode { flex: 0 0 auto !important; }
+
+/* 用量页：大标题 + 清爽工具行 */
+#usagePage { background: var(--bg) !important; }
+#usagePage .page-head {
+  flex: 0 0 auto; display: flex; align-items: center; gap: 8px;
+  padding: calc(var(--safe-t) + 14px) 16px 10px;
+  background: var(--bg);
+}
+#usagePage .page-title-wrap { flex: 1 1 auto; min-width: 0; }
+#usagePage .page-title { font-family: var(--sans); font-size: 28px; font-weight: 700; letter-spacing: -.5px; line-height: 1.1; color: var(--fg); }
+#usagePage .page-sub { font-family: var(--sans); font-size: 11.5px; color: var(--fg3); margin-top: 3px; }
+#usagePage #usageBack, #usagePage #usageClosePage { display: none !important; }
+#usagePage .page-head .chip { height: 30px; border-radius: 999px; padding: 0 12px; font-family: var(--sans); }
+#usagePage .page-head .icon-btn { width: 34px; height: 34px; border-radius: 50%; background: var(--bg3); }
+#usagePage .usage-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-bottom: calc(var(--dock-space) + 22px); }
+#usagePage .usage-body { overflow: visible; padding: 4px 14px 10px; }
+.usage-loading { color: var(--fg3); font-size: 12.5px; padding: 18px 4px; text-align: center; }
+
+/* 中断恢复卡片（对齐参考聊天页） */
+.interrupt-card {
+  border: 1px solid color-mix(in srgb, var(--accent) 22%, var(--line));
+  background: color-mix(in srgb, var(--accent) 4%, var(--bg2));
+  border-radius: 16px; padding: 13px 14px 12px;
+  display: flex; flex-direction: column; gap: 8px;
+}
+.ic-head { display: flex; align-items: center; gap: 7px; font-size: 12.5px; color: var(--fg2); }
+.ic-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); flex: none; }
+.ic-body { display: flex; flex-direction: column; gap: 7px; }
+.ic-body p { margin: 0; font-size: 13px; line-height: 1.55; color: var(--fg); }
+.ic-quote {
+  margin: 0; padding: 4px 0 4px 10px;
+  border-left: 3px solid color-mix(in srgb, var(--accent) 55%, var(--line));
+  color: var(--fg2); font-size: 12.5px; line-height: 1.55;
+  white-space: pre-wrap; word-break: break-word; max-height: 96px; overflow: hidden;
+}
+.ic-warn { color: var(--warn); font-size: 12px; line-height: 1.5; }
+.ic-acts { display: flex; gap: 8px; padding-top: 2px; }
+.ic-btn {
+  border: 1px solid var(--line); background: var(--bg3); color: var(--fg2);
+  border-radius: 10px; padding: 7px 14px; font-size: 12.5px;
+}
+.ic-btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+
+/* 权限确认档位 sheet */
+#permSheet { max-height: 86vh; }
+.perm-lead { padding: 0 18px 8px; color: var(--fg3); font-size: 12px; line-height: 1.5; }
+.perm-list { display: flex; flex-direction: column; gap: 8px; padding: 2px 14px 8px; overflow-y: auto; }
+.perm-opt {
+  display: flex; flex-direction: column; gap: 3px; width: 100%; text-align: left;
+  border: 1px solid var(--line); background: var(--bg2); color: var(--fg);
+  border-radius: 14px; padding: 11px 13px; position: relative;
+}
+.perm-opt b { font-size: 14px; font-weight: 600; }
+.perm-opt span { font-size: 12px; color: var(--fg3); line-height: 1.45; }
+.perm-opt.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 7%, var(--bg2)); }
+.perm-opt.on::after {
+  content: "✓"; position: absolute; right: 12px; top: 11px;
+  color: var(--accent); font-weight: 700; font-size: 14px;
+}
+.perm-opt.danger b { color: var(--err); }
+.perm-opt.danger.on { border-color: var(--err); background: color-mix(in srgb, var(--err) 8%, var(--bg2)); }
+.perm-opt.danger.on::after { color: var(--err); }
+.perm-foot { padding: 4px 18px 10px; color: var(--fg3); font-size: 11px; line-height: 1.5; }
+.sheet-title.danger { color: var(--err); }
+.perm-confirm-body { padding: 0 18px 10px; display: flex; flex-direction: column; gap: 9px; }
+.perm-confirm-body p { margin: 0; color: var(--fg2); font-size: 13px; line-height: 1.6; }
+.perm-confirm-body strong { color: var(--err); }
+.perm-confirm-acts { display: flex; justify-content: flex-end; gap: 10px; padding-top: 6px; }
+.perm-confirm-acts .mi-pill { padding: 9px 14px; font-size: 13px; border-radius: 12px; }
+
+/* 设置二级菜单 */
+.settings-home { display: flex; flex-direction: column; }
+.settings-home .mi-sec { padding-top: 14px; }
+.settings-cat-row .mi-ico { display: flex !important; }
+.settings-subpage { display: flex; flex-direction: column; animation: settingsSubIn .18s var(--ease-ios, ease); }
+.settings-subpage.hidden { display: none !important; }
+@keyframes settingsSubIn { from { opacity: 0; transform: translateX(10px); } to { opacity: 1; transform: none; } }
+.lang-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding: 10px 14px 14px; }
+.lang-pill {
+  border: 1px solid var(--line); background: var(--bg3); color: var(--fg);
+  border-radius: 12px; padding: 10px 12px; font-size: 13px; text-align: left;
+  display: flex; flex-direction: column; gap: 2px;
+}
+.lang-pill small { color: var(--fg3); font-size: 11px; }
+.lang-pill.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 9%, var(--bg3)); }
+body.no-motion .settings-subpage { animation: none !important; }
+
+/* ===== 扩展面板重做：统计概览 + 分组卡片（对标能力页的直观布局） ===== */
+.ext-overview { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; padding: 4px 14px 10px; }
+.ext-stat {
+  border: 1px solid var(--line); background: var(--bg2); border-radius: 14px;
+  padding: 11px 6px 9px; display: flex; flex-direction: column; align-items: center; gap: 2px;
+  color: var(--fg); transition: transform .12s ease-out, background-color .15s ease-out;
+}
+.ext-stat:active { transform: scale(.97); background: var(--bg3); }
+.ext-stat b { font-size: 19px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--accent); line-height: 1.15; }
+.ext-stat span { font-size: 11px; color: var(--fg3); }
+#extSheet .ext-body { overflow-y: auto; padding-bottom: 6px; }
+#extSheet .ext-sec { padding: 12px 16px 6px; font-size: 12px; font-weight: 600; color: var(--fg3); }
+.ext-card { margin: 0 14px; border: 1px solid var(--line); border-radius: 16px; background: var(--bg2); overflow: hidden; }
+.ext-row {
+  display: flex; align-items: center; gap: 11px; width: 100%; text-align: left;
+  border: 0; border-bottom: 1px solid var(--line); background: transparent; color: var(--fg);
+  padding: 11px 13px; font-size: 13.5px;
+}
+.ext-card .ext-row:last-child { border-bottom: 0; }
+.ext-row.tappable { transition: background-color .12s ease-out; }
+.ext-row.tappable:active { background: var(--bg3); }
+.ext-row-ico {
+  flex: 0 0 auto; width: 32px; height: 32px; border-radius: 10px;
+  background: color-mix(in srgb, var(--accent) 10%, transparent); color: var(--accent);
+  display: inline-flex; align-items: center; justify-content: center; font-size: 15px;
+}
+.ext-row-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.ext-row-main b { font-size: 13.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ext-row-main small { font-size: 11.5px; color: var(--fg3); line-height: 1.4; }
+.ext-row-meta { flex: 0 0 auto; font-size: 11px; color: var(--fg3); }
+.ext-row-chev { flex: 0 0 auto; color: var(--fg3); font-size: 17px; }
+.ext-row-empty { padding: 13px; color: var(--fg3); font-size: 12px; line-height: 1.5; }
+#extSheet .ext-acts { padding: 10px 14px 12px; gap: 8px; }
+#extSheet .ext-acts .set-btn { flex: 1 1 auto; border-radius: 12px; padding: 9px 8px; font-size: 12.5px; }
+
+/* ===== 「更多」面板（plus）重做：更快的开合 + 分组卡片，去掉逐 chip 模糊 ===== */
+#plusSheet { background: var(--bg2) !important; }
+#plusSheet .plus-tile {
+  border: 1px solid var(--line); background: var(--bg3); border-radius: 16px;
+  padding: 13px 4px 11px; color: var(--fg2); font-size: 11.5px;
+  -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
+  transition: transform .12s ease-out, background-color .15s ease-out;
+}
+#plusSheet .plus-tile:active { transform: scale(.97); background: var(--bg4); }
+#plusSheet .plus-tile .icon, #plusSheet .plus-tile span { color: var(--accent); }
+#plusSheet .think-btn {
+  -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
+  background: var(--bg3); border: 1px solid var(--line); color: var(--fg2);
+  transition: background-color .12s ease-out, color .12s ease-out;
+}
+#plusSheet .think-btn.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+#plusSheet .plus-row { padding: 13px 16px; font-size: 14px; color: var(--fg); }
+#plusSheet .plus-row span { color: var(--fg3); }
+#plusSheet .plus-row b { font-variant-numeric: tabular-nums; }
+#plusSheet .sheet-title { font-family: var(--sans); font-size: 21px; font-weight: 700; }
+/* 高频面板：开合更快、只做 transform/opacity（emilkowalski: 常用面板不该慢） */
+#plusSheet:not(.hidden) { animation-duration: .22s !important; }
+#plusSheet.closing { transition-duration: .16s !important; }
+
+/* ===== 空状态：随机问候 + 提示卡有底、按下有反馈 ===== */
+.empty { padding: 15vh 24px 24px; }
+.hints { max-width: 360px; gap: 9px; margin-top: 16px; }
+.hint {
+  background: #f6f6f4; border: 1px solid #e8e8e4; color: var(--fg2);
+  border-radius: 15px; padding: 12px 15px; font-size: 13.5px; text-align: left;
+  box-shadow: 0 1px 2px rgba(0,0,0,.04);
+  transition: transform .12s ease-out, background-color .15s ease-out, border-color .15s ease-out;
+}
+.hint:active { transform: scale(.98); background: var(--bg3); border-color: color-mix(in srgb, var(--accent) 30%, var(--line)); color: var(--fg); }
+.empty-title { font-size: 22px; letter-spacing: -.02em; }
+
+/* ===== 设置首页对标 HyperOS：彩色圆角图标 + 大标题 + 分组卡片 ===== */
+.settings-home .mi-card { border-radius: 22px; }
+.settings-cat-row { min-height: 66px; padding: 10px 16px !important; }
+.settings-cat-row .mi-ico {
+  display: flex !important; width: 34px; height: 34px; border-radius: 10px;
+  align-items: center; justify-content: center; font-size: 16px; color: #fff;
+}
+.settings-cat-row[data-settings-page="appearance"] .mi-ico { background: #7c5cff; }
+.settings-cat-row[data-settings-page="model"] .mi-ico { background: #3482ff; }
+.settings-cat-row[data-settings-page="capabilities"] .mi-ico { background: #0fa3a3; }
+.settings-cat-row[data-settings-page="permission"] .mi-ico { background: #e0508d; }
+.settings-cat-row[data-settings-page="prompt"] .mi-ico { background: #c25f3f; }
+.settings-cat-row[data-settings-page="usage"] .mi-ico { background: #2e8b57; }
+.settings-cat-row[data-settings-page="language"] .mi-ico { background: #f1a03c; }
+.settings-cat-row[data-settings-page="data"] .mi-ico { background: #6b7280; }
+.settings-cat-row .mi-row-main b { font-size: 16px; font-weight: 550; }
+.settings-cat-row .mi-row-main small { font-size: 11.5px; }
+/* 二级页标题与返回 */
+#settingsSheet .mi-top { padding-top: calc(var(--safe-t) + 12px); }
+#settingsSheet .mi-back { background: var(--bg3); }
+#settingsSheet .mi-title { letter-spacing: -.02em; }
+/* 预算 chips 不再溢出卡片 */
+.mi-budget-chips { display: flex; flex-wrap: wrap; gap: 8px; padding: 4px 16px 14px; }
+.mi-budget-chips .mi-pill { flex: 0 0 auto; }
+/* 数字用等宽数字，跳动时不抖 */
+.mi-val, .uh-num, #ctxText, #ctxRight, .ext-stat b, .tg-count { font-variant-numeric: tabular-nums; }
+
+body.dark .hint { background: #232427; border-color: #333438; }
+
+/* ===== 流畅度第一：高频/滚动面板不做背景模糊（blur 只留给静态层） ===== */
+#topbar, #ctxBar, #composer, #plusSheet, #extSheet, #permSheet, #permConfirm,
+body[data-glass] #plusSheet, body[data-glass] #extSheet, body[data-glass] #composer,
+body[data-glass] #topbar, body[data-glass] #ctxBar {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+#plusSheet, #extSheet, #permSheet { background: var(--bg2) !important; }
+/* 上下文进度线：更细更淡，不再像一条横线压在界面上 */
+#ctxBarTrack { height: 2px !important; background: rgba(127,127,127,.10) !important; }
+/* 预算档位收进卡片内，不再压到分隔线 */
+.mi-card .mi-budget-chips { padding: 2px 16px 14px; }
+.mi-card .mi-budget-chips + .mi-row { border-top: 1px solid var(--line); }
+
+/* （旧 HyperOS 设置块已并入文件末尾 v3 块） */
+
+/* 欢迎页三个提示：恢复液态玻璃底（半透明 + 模糊 + 高光边） */
+.empty { background: linear-gradient(180deg, rgba(52, 130, 255, .07), rgba(139, 92, 246, .05) 55%, transparent 88%); border-radius: 28px; }
+.hint {
+  background: linear-gradient(140deg, rgba(255, 255, 255, .88), rgba(242, 246, 255, .60)) !important;
+  border: 1px solid rgba(255, 255, 255, .95) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 1), 0 8px 22px rgba(40, 60, 110, .09), 0 1px 2px rgba(0, 0, 0, .04) !important;
+  -webkit-backdrop-filter: blur(18px) saturate(1.6) !important;
+  backdrop-filter: blur(18px) saturate(1.6) !important;
+}
+body.dark .hint {
+  background: linear-gradient(140deg, rgba(48, 50, 60, .86), rgba(26, 27, 34, .72)) !important;
+  border-color: rgba(255, 255, 255, .10) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .10), 0 8px 22px rgba(0, 0, 0, .30) !important;
+}
+
+/* ================= miuix / M3 参数移植（local4） =================
+   来源与许可见 THIRD-PARTY.md「Design references」：
+   - miuix (Apache-2.0)：Switch 49×28 / thumb 20 / start 4 / travel 21，
+     行内边距 16dp，标题 17sp Medium，摘要 14sp @60% ink，
+     卡片圆角 16dp、外边距 12dp，分组间距 6dp，
+     大标题 32sp Normal，小节标题 14sp Bold @28/8dp，
+     浅色 surface #F7F7F7 / card #FFFFFF / divider #E0E0E0，
+     深色 surface #000000 / card #242424 / divider #393939。
+   - Material 3：列表行 56dp、分组列表内角 12dp / 外角 28dp、
+     Switch 52×32 / thumb 24(on) 16(off)、标题 22sp、
+     emphasized easing cubic-bezier(.2,0,0,1)。
+   只移植数值与结构，不复制 Kotlin 代码。 */
+
+/* ── Miuix / HyperOS 设置（v3：对照小米系统设置 & KernelSU Miuix 截图重做） ──
+   实测（1440px 截图 ÷3.5 → dp）：
+   · 大标题左对齐 ~32px / 字重 500，左边距 24px；二级页 ← 箭头独占一行、大标题在下一行
+   · 卡片 #FFF / #242424，圆角 16px，左右 14px，卡间 12px，卡内无分隔线
+   · 行：左内边距 18px、标题 17px(500)、摘要 14px 灰；两行 ~72px、单行 ~60px
+   · 分类图标 34px 圆角方块（Xiaomi 调色板）+ 白色 SVG；二级页不摆图标
+   · 开关 51×29、圆点 21、起点 4、行程 22；关 #E6E6E6 / 深 #4A4A4A
+   · 首页搜索框：高 46、圆角 23、浅 #ECECEE / 深 #242424 */
+body.ui-miuix #settingsSheet.settings-page { background: #f7f7f7 !important; }
+body.dark.ui-miuix #settingsSheet.settings-page { background: #000 !important; }
+
+body.ui-miuix #settingsSheet .mi-top {
+  justify-content: flex-start !important;
+  align-items: flex-start !important;
+  background: transparent !important;
+  padding: calc(var(--safe-t) + 30px) 24px 12px !important;
+  min-height: 0 !important;
+}
+body.ui-miuix #settingsSheet .mi-back { display: none !important; }
+body.ui-miuix #settingsSheet:not(.subpage) .mi-title {
+  font-size: 32px !important;
+  font-weight: 500 !important;
+  letter-spacing: 0 !important;
+  line-height: 1.2 !important;
+  color: #000 !important;
+}
+body.dark.ui-miuix #settingsSheet:not(.subpage) .mi-title { color: #f2f2f2 !important; }
+body.ui-miuix #settingsSheet .mi-sub { display: none !important; }
+
+body.ui-miuix #settingsSheet.subpage .mi-top {
+  flex-direction: column !important;
+  align-items: flex-start !important;
+  gap: 4px !important;
+  padding: calc(var(--safe-t) + 8px) 24px 12px !important;
+}
+body.ui-miuix #settingsSheet.subpage .mi-back {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: 40px !important;
+  height: 40px !important;
+  margin-left: -10px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 50% !important;
+  background: transparent !important;
+  color: #000 !important;
+  font-size: 26px !important;
+  font-weight: 400 !important;
+  line-height: 1 !important;
+}
+body.dark.ui-miuix #settingsSheet.subpage .mi-back { color: #f2f2f2 !important; }
+body.ui-miuix #settingsSheet.subpage .mi-title {
+  font-size: 30px !important;
+  font-weight: 500 !important;
+  letter-spacing: 0 !important;
+  line-height: 1.2 !important;
+  color: #000 !important;
+}
+body.dark.ui-miuix #settingsSheet.subpage .mi-title { color: #f2f2f2 !important; }
+
+/* 首页搜索框（HyperOS 设置页顶部同款） */
+#settingsSheet .settings-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 46px;
+  margin: 4px 0 12px;
+  padding: 0 18px;
+  border-radius: 23px;
+  background: #ececee;
+  color: #8e8e93;
+}
+body.dark #settingsSheet .settings-search { background: #242424; color: #8e8e93; }
+#settingsSheet .settings-search .icon { width: 20px; height: 20px; flex: none; stroke-width: 1.8; }
+#settingsSheet .settings-search input {
+  flex: 1 1 auto; min-width: 0; height: 100%;
+  border: 0; outline: 0; background: transparent;
+  font-family: var(--sans); font-size: 15px; color: var(--fg);
+}
+#settingsSheet .settings-search input::placeholder { color: #8e8e93; }
+
+/* 列表：卡片圆角 16、左右 14、卡间 12、无分隔线 */
+body.ui-miuix #settingsSheet .mi-scroll { padding: 0 14px calc(128px + var(--safe-b)) !important; }
+body.ui-miuix #settingsSheet .mi-card {
+  background: #ffffff !important;
+  border: 0 !important;
+  border-radius: 16px !important;
+  box-shadow: none !important;
+  margin: 0 0 12px !important;
+  overflow: hidden !important;
+}
+body.dark.ui-miuix #settingsSheet .mi-card { background: #242424 !important; }
+body.ui-miuix #settingsSheet .mi-card > .mi-row:not(:last-child)::after {
+  content: none !important;
+  display: none !important;
+}
+
+/* 分组标题：灰色常规 14px */
+body.ui-miuix #settingsSheet .mi-sec {
+  font-size: 14px !important;
+  font-weight: 400 !important;
+  color: #8e8e93 !important;
+  padding: 8px 18px !important;
+}
+body.dark.ui-miuix #settingsSheet .mi-sec { color: #8e8e93 !important; }
+
+/* 行 */
+body.ui-miuix #settingsSheet .mi-row {
+  min-height: 60px !important;
+  padding: 14px 18px !important;
+  gap: 14px !important;
+  border-bottom: 0 !important;
+}
+body.ui-miuix #settingsSheet .mi-row-main { gap: 2px !important; }
+body.ui-miuix #settingsSheet .mi-row-main b {
+  font-size: 17px !important;
+  font-weight: 500 !important;
+  letter-spacing: 0 !important;
+  line-height: 1.3 !important;
+  color: #000 !important;
+}
+body.dark.ui-miuix #settingsSheet .mi-row-main b { color: #f2f2f2 !important; }
+body.ui-miuix #settingsSheet .mi-row-main small {
+  font-size: 14px !important;
+  color: #8e8e93 !important;
+  line-height: 1.35 !important;
+}
+body.dark.ui-miuix #settingsSheet .mi-row-main small { color: rgba(255, 255, 255, .5) !important; }
+body.ui-miuix #settingsSheet .mi-chev { color: #c7c7cc !important; font-size: 20px !important; font-weight: 300 !important; }
+body.dark.ui-miuix #settingsSheet .mi-chev { color: #5a5a5e !important; }
+
+/* 二级页不显示图标（小米二级页纯文字行）；首页分类：34px 彩色方块 + 白色图标 */
+html body.ui-miuix #settingsSheet .settings-subpage .mi-ico { display: none !important; }
+body.ui-miuix #settingsSheet .settings-subpage .mi-row { padding-left: 18px !important; }
+body.ui-miuix #settingsSheet .settings-cat-row { min-height: 68px !important; padding: 12px 18px !important; gap: 14px !important; }
+html body.ui-miuix #settingsSheet .settings-cat-row .mi-ico {
+  display: flex !important; align-items: center; justify-content: center;
+  width: 34px !important; height: 34px !important;
+  border-radius: 11px !important;
+  background: #3482ff !important;
+  color: #ffffff !important;
+  box-shadow: none !important;
+  font-size: 18px !important;
+}
+html body.ui-miuix #settingsSheet .settings-cat-row .mi-ico .icon { width: 20px; height: 20px; stroke-width: 2; color: #ffffff !important; }
+html body.ui-miuix #settingsSheet .settings-cat-row[data-settings-page="appearance"] .mi-ico { background: #8b7be8 !important; }
+html body.ui-miuix #settingsSheet .settings-cat-row[data-settings-page="language"] .mi-ico { background: #4ba6f7 !important; }
+html body.ui-miuix #settingsSheet .settings-cat-row[data-settings-page="model"] .mi-ico { background: #4980f7 !important; }
+html body.ui-miuix #settingsSheet .settings-cat-row[data-settings-page="capabilities"] .mi-ico { background: #61cb51 !important; }
+html body.ui-miuix #settingsSheet .settings-cat-row[data-settings-page="permission"] .mi-ico { background: #f0645a !important; }
+html body.ui-miuix #settingsSheet .settings-cat-row[data-settings-page="prompt"] .mi-ico { background: #f6b93b !important; }
+html body.ui-miuix #settingsSheet .settings-cat-row[data-settings-page="usage"] .mi-ico { background: #34b3a6 !important; }
+html body.ui-miuix #settingsSheet .settings-cat-row[data-settings-page="data"] .mi-ico { background: #9aa0a6 !important; }
+body.ui-miuix #settingsSheet .settings-cat-row .mi-row-main b { font-size: 17px !important; font-weight: 500 !important; }
+body.ui-miuix #settingsSheet .settings-cat-row .mi-row-main small { font-size: 14px !important; white-space: normal; }
+
+/* 开关：51×29，圆点 21，起点 4，行程 22 */
+body.ui-miuix #settingsSheet .mi-switch {
+  width: 51px !important; height: 29px !important; border-radius: 15px !important;
+  background: #e6e6e6 !important;
+  transition: background-color .32s cubic-bezier(.3, 1.2, .4, 1) !important;
+}
+body.dark.ui-miuix #settingsSheet .mi-switch { background: #4a4a4a !important; }
+body.ui-miuix #settingsSheet .mi-switch.on { background: var(--accent) !important; }
+body.ui-miuix #settingsSheet .mi-switch::after {
+  top: 4px !important; left: 4px !important; width: 21px !important; height: 21px !important;
+  background: #ffffff !important; box-shadow: 0 1px 3px rgba(0, 0, 0, .2) !important;
+  transition: transform .32s cubic-bezier(.3, 1.2, .4, 1) !important;
+}
+body.ui-miuix #settingsSheet .mi-switch.on::after { transform: translateX(22px) !important; }
+
+/* 强调色行（沿用旧结构约束） */
+body.ui-miuix #settingsSheet .mi-row.accent-row .mi-row-main { flex: 1 1 0; min-width: 0; }
+body.ui-miuix #settingsSheet .mi-row.accent-row .mi-acts { flex: 1 1 100%; margin-top: 10px; }
+
+/* 「界面风格」两颗胶囊都必须可见可点 */
+body.ui-miuix #settingsSheet #uiStyleRow .mi-acts {
+  display: flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+}
+body.ui-miuix #settingsSheet #uiStyleRow .mi-pill {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  min-width: 62px !important;
+  padding: 7px 12px !important;
+  border: 1px solid var(--line) !important;
+  border-radius: 12px !important;
+  background: transparent !important;
+  color: var(--fg2) !important;
+  font-size: 14px !important;
+  transition: background var(--ui-dur) var(--ui-ease),
+              color var(--ui-dur) var(--ui-ease),
+              border-color var(--ui-dur) var(--ui-ease);
+}
+body.ui-miuix #settingsSheet #uiStyleRow .mi-pill.on {
+  background: var(--accent) !important;
+  border-color: var(--accent) !important;
+  color: #ffffff !important;
+  font-weight: 500 !important;
+}
+
+/* ── Material 3：按 M3 规范校准 ── */
+body.ui-material #settingsSheet.settings-page { background: var(--bg) !important; }
+body.ui-material #settingsSheet .mi-title {
+  /* M3 TopAppBar small = title-large 22sp Regular */
+  font-size: 22px !important; font-weight: 400 !important; letter-spacing: 0 !important;
+}
+body.ui-material #settingsSheet .mi-top { padding: calc(var(--safe-t) + 8px) 16px 8px !important; min-height: 56px; }
+body.ui-material #settingsSheet .mi-back { width: 40px !important; height: 40px !important; }
+body.ui-material #settingsSheet .mi-scroll { padding: 0 16px calc(128px + var(--safe-b)) !important; }
+/* M3 分组列表：组内首行上圆角 12、末行下圆角 12，组间 2dp 缝、组间大间隔 24dp */
+body.ui-material #settingsSheet .mi-card {
+  background: var(--ui-surface) !important; border-radius: 12px !important;
+  margin: 0 0 24px !important; box-shadow: none !important; border: 0 !important;
+  overflow: hidden !important;
+}
+body.ui-material #settingsSheet .mi-sec {
+  /* M3 list subheader：label-large 14sp Medium，色 primary */
+  font-size: 14px !important; font-weight: 500 !important;
+  color: var(--accent) !important; padding: 8px 16px !important;
+}
+body.ui-material #settingsSheet .mi-row {
+  /* M3 two-line list item = 72dp，leading 16dp，标题 body-large 16sp */
+  min-height: 72px !important; padding: 12px 16px !important; gap: 16px !important;
+  border-bottom: 0 !important; position: relative;
+}
+body.ui-material #settingsSheet .mi-card > .mi-row:not(:last-child)::after {
+  content: ""; position: absolute; left: 16px; right: 16px; bottom: 0; height: 1px;
+  background: var(--ui-divider); pointer-events: none;
+}
+body.ui-material #settingsSheet .mi-row-main b { font-size: 16px !important; font-weight: 400 !important; }
+body.ui-material #settingsSheet .mi-row-main small { font-size: 14px !important; color: var(--fg2) !important; line-height: 1.35 !important; }
+body.ui-material #settingsSheet .mi-chev { color: var(--fg3) !important; font-size: 20px !important; }
+/* M3 Switch：52×32，track 全圆角；off thumb 16 带 2dp 边距、on thumb 24 带 4dp 边距 */
+body.ui-material #settingsSheet .mi-switch {
+  width: 52px !important; height: 32px !important; border-radius: 16px !important;
+  background: var(--bg4) !important;
+  border: 2px solid var(--fg3) !important;
+  transition: background-color .24s cubic-bezier(.2, 0, 0, 1), border-color .24s cubic-bezier(.2, 0, 0, 1) !important;
+}
+body.ui-material #settingsSheet .mi-switch.on { background: var(--accent) !important; border-color: var(--accent) !important; }
+body.ui-material #settingsSheet .mi-switch::after {
+  top: 6px !important; left: 6px !important; width: 16px !important; height: 16px !important;
+  background: var(--fg3) !important; box-shadow: none !important;
+  transition: transform .24s cubic-bezier(.2, 0, 0, 1), width .24s cubic-bezier(.2, 0, 0, 1), height .24s cubic-bezier(.2, 0, 0, 1), background-color .24s cubic-bezier(.2, 0, 0, 1) !important;
+}
+body.ui-material #settingsSheet .mi-switch.on::after {
+  transform: translateX(20px) !important; width: 24px !important; height: 24px !important;
+  top: 2px !important; left: 2px !important; background: var(--on-accent, #fff) !important;
+}
+/* M3 按压：state-layer 淡色而不是整行变色 */
+body.ui-material #settingsSheet .mi-row:active { background: color-mix(in srgb, var(--fg) 8%, transparent) !important; }
+
+/* ── 动画统一（emil-design-eng）：一套缓动、按压反馈、无 transition:all ── */
+/* 统一 token：进场 ease-out 强曲线，屏内移动 ease-in-out，禁用 ease-in 进场 */
+:root, body {
+  --ease-out: cubic-bezier(.23, 1, .32, 1);
+  --ease-in-out: cubic-bezier(.77, 0, .175, 1);
+  --ease-drawer: cubic-bezier(.32, .72, 0, 1);
+  --press-scale: .97;
+  --press-dur: 140ms;
+}
+/* 所有可点元素统一的按压反馈（transform-only，GPU 合成） */
+.mi-row, .mi-pill, .lang-pill, .dw-tool, .dw-item, .dw-new, .plus-tile,
+.ext-row.tappable, .settings-cat-row, .perm-opt, .hint, .dock-item {
+  transition: transform var(--press-dur) var(--ease-out), background-color .18s var(--ease-out) !important;
+}
+.mi-row:active, .mi-pill:active, .lang-pill:active, .dw-tool:active, .dw-new:active,
+.plus-tile:active, .ext-row.tappable:active, .settings-cat-row:active, .perm-opt:active,
+.hint:active { transform: scale(var(--press-scale)); }
+/* 弹层进场统一 220ms ease-out（高频面板更快），退场 160ms */
+#plusSheet:not(.hidden), #extSheet:not(.hidden), #permSheet:not(.hidden),
+#modelSheet:not(.hidden), #sessionSheet:not(.hidden) {
+  animation-duration: .22s !important; animation-timing-function: var(--ease-out) !important;
+}
+#configSheet:not(.hidden), #updateSheet:not(.hidden), #storageSheet:not(.hidden),
+#helpSheet:not(.hidden), #gitSheet:not(.hidden) {
+  animation-duration: .26s !important; animation-timing-function: var(--ease-out) !important;
+}
+/* 抽屉跟手曲线（iOS drawer curve） */
+#drawer:not(.hidden) { animation-timing-function: var(--ease-drawer) !important; }
+
+/* ================= 会话大纲 v2：轮次导航 ================= */
+.outline-list { padding: 0 12px calc(16px + 0px); display: flex; flex-direction: column; gap: 8px; }
+.outline-item {
+  display: flex; align-items: flex-start; gap: 12px; width: 100%;
+  border: 0; background: var(--bg2); color: var(--fg); text-align: left;
+  padding: 12px 14px; border-radius: 16px;
+  box-shadow: 0 .5px 2px rgba(0, 0, 0, .05);
+  transition: transform var(--press-dur, 140ms) var(--ease-out, ease), background-color .18s var(--ease-out, ease);
+}
+.outline-item:active { transform: scale(.985); }
+.outline-item.on { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--accent) 55%, transparent); }
+.outline-num {
+  flex: none; width: 24px; height: 24px; border-radius: 8px;
+  display: grid; place-items: center; font-size: 12px; font-weight: 600;
+  background: color-mix(in srgb, var(--fg) 8%, transparent);
+  color: var(--fg2); font-variant-numeric: tabular-nums;
+}
+.outline-item.on .outline-num { background: var(--accent); color: var(--on-accent, #fff); }
+.outline-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.outline-text { font-size: 13.5px; line-height: 1.45; color: var(--fg); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.outline-reply { font-size: 12px; line-height: 1.4; color: var(--fg3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.outline-meta { font-size: 11px; color: var(--fg3); font-family: var(--sans); }
+.outline-meta.pending { color: var(--accent); }
+.outline-go { flex: none; color: var(--fg3); font-size: 18px; line-height: 24px; opacity: .6; }
+
+/* =========================================================================
+   UI v6 统一设计层：
+   审计后把所有底部弹层 / 页面 / 按钮 / 空状态的视觉语言收敛成同一套：
+   - 表面：浅色 #f7f7f7 / 深色 #000（与设置页一致），去掉玻璃透底与渐变
+   - 弹层头：统一 8px 拖动条 + 18px/600 标题 + 34px 圆形关闭按钮
+   - 卡片：白底 / #242424，16px 圆角，无描边
+   - 按钮：.set-btn 高 36 圆角 12 轻底；.primary 强调色填充
+   - 列表行：统一 12px 14px 内边距与 14px 字号
+   ========================================================================= */
+html body.light :is(#modelSheet, #sessionSheet, #plusSheet, #configSheet, #loginSheet, #projectSheet, #bookmarkSheet, #schedSheet, #lineageSheet, #extSheet, #searchSheet, #librarySheet, #gitSheet, #extuiSheet, #forkSheet, #thinkSheet, #diagSheet, #artifactSheet, #convertSheet, #compSheet, #sysSheet, #skillSheet, #skillEditSheet, #mcpSheet, #mcpEditSheet, #mcpLogSheet, .app-sheet) {
+  background: #f7f7f7 !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  border-top: 0 !important;
+  box-shadow: 0 -8px 34px rgba(0, 0, 0, .14) !important;
+}
+html body.dark :is(#modelSheet, #sessionSheet, #plusSheet, #configSheet, #loginSheet, #projectSheet, #bookmarkSheet, #schedSheet, #lineageSheet, #extSheet, #searchSheet, #librarySheet, #gitSheet, #extuiSheet, #forkSheet, #thinkSheet, #diagSheet, #artifactSheet, #convertSheet, #compSheet, #sysSheet, #skillSheet, #skillEditSheet, #mcpSheet, #mcpEditSheet, #mcpLogSheet, .app-sheet) {
+  background: #000 !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  border-top: 0 !important;
+  box-shadow: 0 -8px 34px rgba(0, 0, 0, .5) !important;
+}
+/* 弹层里不显示桌面式滚动条 */
+html body :is(#modelSheet, #sessionSheet, #plusSheet, #configSheet, #loginSheet, #projectSheet, #bookmarkSheet, #schedSheet, #lineageSheet, #extSheet, #searchSheet, #librarySheet, #gitSheet, #extuiSheet, #forkSheet, #thinkSheet, #diagSheet, #artifactSheet, #convertSheet, #compSheet, #sysSheet, #skillSheet, #skillEditSheet, #mcpSheet, #mcpEditSheet, #mcpLogSheet, .app-sheet) {
+  scrollbar-width: none;
+}
+html body :is(#modelSheet, #sessionSheet, #plusSheet, #configSheet, #loginSheet, #projectSheet, #bookmarkSheet, #schedSheet, #lineageSheet, #extSheet, #searchSheet, #librarySheet, #gitSheet, #extuiSheet, #forkSheet, #thinkSheet, #diagSheet, #artifactSheet, #convertSheet, #compSheet, #sysSheet, #skillSheet, #skillEditSheet, #mcpSheet, #mcpEditSheet, #mcpLogSheet, .app-sheet) ::-webkit-scrollbar {
+  width: 0 !important; height: 0 !important; display: none !important;
+}
+/* 弹层头统一 */
+html body.light .sheet-handle, html body.dark .sheet-handle {
+  width: 36px !important; height: 4px !important; border-radius: 2px !important;
+  margin: 8px auto 8px !important;
+  background: rgba(120, 124, 132, .38) !important;
+}
+html body.light .sheet-head, html body.dark .sheet-head {
+  padding: 2px 16px 10px !important;
+  gap: 8px !important;
+  align-items: center !important;
+}
+html body.light .sheet-title, html body.dark .sheet-title {
+  font-family: var(--sans) !important;
+  font-size: 18px !important;
+  font-weight: 600 !important;
+  letter-spacing: -.2px !important;
+  line-height: 1.3 !important;
+  color: var(--fg) !important;
+  padding-left: 0 !important;
+}
+html body.light #loginSheet .sheet-head, html body.dark #loginSheet .sheet-head,
+html body.light #modelSheet .sheet-head, html body.dark #modelSheet .sheet-head {
+  padding: 2px 16px 10px !important;
+}
+html body.light .sheet-head .icon-btn, html body.dark .sheet-head .icon-btn {
+  width: 34px !important; height: 34px !important; border-radius: 50% !important;
+  background: color-mix(in srgb, var(--fg) 7%, transparent) !important;
+  color: var(--fg2) !important;
+}
+html body.light .sheet-head .icon-btn:active, html body.dark .sheet-head .icon-btn:active {
+  background: color-mix(in srgb, var(--fg) 14%, transparent) !important;
+}
+/* 弹层副标题说明统一 */
+html body.light .sheet-sub, html body.dark .sheet-sub {
+  font-size: 12.5px !important; line-height: 1.5 !important;
+  color: var(--fg3) !important; padding: 0 16px 10px !important;
+}
+
+/* 按钮统一：.set-btn 轻底 36 高圆角 12；primary 强调色 */
+html body.light .set-btn, html body.dark .set-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-height: 36px; padding: 0 14px; border: 0 !important;
+  border-radius: 12px !important; background: color-mix(in srgb, var(--fg) 7%, transparent) !important;
+  color: var(--fg) !important; font-size: 13px !important; font-weight: 500 !important;
+  line-height: 1.2; white-space: nowrap;
+  transition: transform var(--press-dur, 140ms) var(--ease-out, ease), background-color .18s var(--ease-out, ease);
+}
+html body.light .set-btn:active, html body.dark .set-btn:active { transform: scale(.97); }
+html body.light .set-btn.primary, html body.dark .set-btn.primary {
+  background: var(--accent) !important; color: var(--on-accent, #fff) !important;
+}
+html body.light .set-btn.danger, html body.dark .set-btn.danger { color: var(--err) !important; }
+
+/* 扩展面板：输入行 + 统计卡 + 分组卡统一 */
+html body.light #piBrowserBar.pi-browser-entry, html body.dark #piBrowserBar.pi-browser-entry {
+  padding: 0 16px 10px !important; gap: 8px !important; align-items: center;
+}
+html body #piBrowserBar .login-input {
+  height: 40px; border-radius: 12px; background: var(--bg2);
+  border: 0; padding: 0 12px; font-size: 14px;
+}
+html body #piBrowserBar .set-btn { flex: 0 0 auto; height: 40px; min-height: 40px; padding: 0 16px !important; }
+html body.light #extSheet .ext-body, html body.dark #extSheet .ext-body { padding: 2px 16px 8px !important; }
+html body.light #extSheet .ext-stat, html body.dark #extSheet .ext-stat {
+  background: var(--bg2) !important; border: 0 !important; border-radius: 14px !important;
+  padding: 12px 6px 10px !important;
+}
+html body.light #extSheet .ext-stat b, html body.dark #extSheet .ext-stat b { color: var(--accent) !important; font-size: 18px !important; }
+html body.light #extSheet .ext-sec, html body.dark #extSheet .ext-sec {
+  padding: 14px 4px 8px !important; font-size: 13px !important; font-weight: 500 !important; color: var(--fg3) !important;
+}
+html body.light #extSheet .ext-card, html body.dark #extSheet .ext-card {
+  margin: 0 !important; border: 0 !important; border-radius: 16px !important; background: var(--bg2) !important;
+}
+html body.light #extSheet .ext-row, html body.dark #extSheet .ext-row { border-bottom: 0 !important; padding: 12px 14px !important; }
+html body.light #extSheet .ext-row .ext-row-ico, html body.dark #extSheet .ext-row .ext-row-ico {
+  border-radius: 10px; width: 34px; height: 34px;
+}
+html body.light #extSheet .ext-acts, html body.dark #extSheet .ext-acts {
+  padding: 10px 16px calc(12px + var(--safe-b)) !important; gap: 8px !important;
+}
+html body.light #extSheet .ext-acts .set-btn, html body.dark #extSheet .ext-acts .set-btn { flex: 1 1 0 !important; min-height: 40px; }
+
+/* 更多面板：白卡磁贴 + 统一行 */
+html body.light #plusSheet .plus-tile, html body.dark #plusSheet .plus-tile {
+  background: var(--bg2) !important; border: 0 !important; border-radius: 16px !important;
+  color: var(--fg2) !important;
+}
+html body.light #plusSheet .plus-tile .icon, html body.dark #plusSheet .plus-tile .icon { color: var(--accent) !important; }
+
+/* 清单类行统一（库 / 时间线 / 项目 / 会话 / 定时 / 搜索 / 通知 / 任务） */
+html body.light :is(.project-item, .lineage-item, .session-item, .library-item, .model-item, .plus-row, .search-row),
+html body.dark :is(.project-item, .lineage-item, .session-item, .library-item, .model-item, .plus-row, .search-row) {
+  border-radius: 14px !important;
+}
+html body.light :is(.project-item, .lineage-item, .session-item, .library-item, .model-item, .plus-row, .search-row):active,
+html body.dark :is(.project-item, .lineage-item, .session-item, .library-item, .model-item, .plus-row, .search-row):active {
+  transform: scale(.985);
+}
+
+/* 空状态统一 */
+html body.light .notice-empty, html body.dark .notice-empty {
+  padding: 36px 16px !important; text-align: center; color: var(--fg3) !important; font-size: 13px !important;
+}
+
+/* 字体统一：全应用无衬线（正文 / 顶栏 / 空状态 / 抽屉标题），与设置页和弹层一致 */
+html body .msg.bot .text { font-family: var(--sans) !important; }
+html body #title { font-family: var(--sans) !important; font-weight: 600 !important; letter-spacing: -.2px !important; }
+html body .empty-title { font-family: var(--sans) !important; font-weight: 600 !important; letter-spacing: -.3px !important; }
+html body .drawer-title, html body .login-card .lc-title { font-family: var(--sans) !important; }

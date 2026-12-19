@@ -479,6 +479,15 @@ public class MainActivity extends ComponentActivity implements PiService.Listene
         }
     }
 
+    /** 语音输入语言：设置页可选联合国六种官方语言，默认跟随系统。 */
+    private String voiceLanguageTag() {
+        try {
+            String v = getSharedPreferences("pi_settings", MODE_PRIVATE).getString("voice_lang", "");
+            if (v != null && v.matches("^(zh-CN|zh-TW|en-US|ja-JP|ko-KR|fr-FR|ru-RU|es-ES|ar-SA)$")) return v;
+        } catch (Throwable ignored) { }
+        return Locale.getDefault().toLanguageTag();
+    }
+
     void startVoiceRecognition() {
         runOnUiThread(new Runnable() {
             @Override public void run() {
@@ -520,7 +529,8 @@ public class MainActivity extends ComponentActivity implements PiService.Listene
                     Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
                     i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
                     i.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
-                    i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault().toLanguageTag());
+                    i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, voiceLanguageTag());
+                    i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, voiceLanguageTag());
                     rec.startListening(i);
                 } catch (Throwable t) {
                     voiceWanted = false;

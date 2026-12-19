@@ -68,7 +68,7 @@ import org.json.JSONObject
  * four tabs. No hand-written glass material.
  */
 object NativeDock {
-    private val tabNames = listOf("对话", "用量", "收藏", "设置")
+    private val defaultTabNames = listOf("对话", "用量", "收藏", "设置")
     private const val BAR_HEIGHT_DP = 100f
 
     @JvmStatic
@@ -142,6 +142,8 @@ object NativeDock {
         internal lateinit var composeView: ComposeView
         internal val backdrop: Backdrop = PageBackdrop(this)
         internal val selected = mutableIntStateOf(0)
+        // 底栏标签跟随界面语言：页面经 dockLabels() 下发，Compose 读这个 state 重绘。
+        internal val labels = mutableStateOf(defaultTabNames)
         internal val pageBitmap = mutableStateOf<Bitmap?>(null)
         internal val style = mutableStateOf(DockStore.load(activity), referentialEqualityPolicy())
         // Read the saved appearance before the first composition. Relying on
@@ -176,6 +178,13 @@ object NativeDock {
 
         fun setIndex(index: Int) {
             selected.intValue = index.coerceIn(0, 3)
+        }
+
+        /** "对话|用量|收藏|设置" 形式的整组标签；空串/缺项回退中文默认。 */
+        fun setLabels(joined: String) {
+            val parts = joined.split('|').map { it.trim() }.filter { it.isNotEmpty() }
+            labels.value = if (parts.size == 4) parts else defaultTabNames
+            refreshLater(60)
         }
 
         fun setVisibleNow(v: Boolean) {
@@ -375,6 +384,7 @@ object NativeDock {
         val accent = Color(st.accentColor)
         val content = if (dark) Color.White else Color.Black
         val selected = handle.selected.intValue
+        val tabNames = handle.labels.value
         val saturation = if (st.glassEnabled) st.saturation else 1f
         val blur = if (st.blurEnabled) st.blurDp else 0f
         val lens = if (st.glassEnabled) st.lensDp else 0f

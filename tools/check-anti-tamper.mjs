@@ -98,6 +98,8 @@ const GROUPS = {
       "scripts/pr_cleanup.py",
       "scripts/refresh_open_prs.py",
       "scripts/setup_agent_labels.py",
+      // CI 路径路由决定哪些 PR 跳过重型门禁 —— 改它等于改「谁不用被检查」。
+      "scripts/ci_router.py",
       ".github/CODEOWNERS",
       ".pi/gate.json",
       ".pi/board.md",

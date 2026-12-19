@@ -12,6 +12,10 @@
 | 状态 | `status:in-progress` / `status:blocked` | 正在推进 / 被依赖或审批阻塞 |
 | 轨道隔离 | `track:docs-tests` | 纯文档、单测与脚本任务；**严禁触碰 `pi-app/` 核心源码与冻结配置** |
 | 优先/破窗 | `track:no-seed` / `stage0-break-glass` | 与遗留代码解耦优先认领 / 冻结核心路径紧急破窗（仅人工可加） |
+| 领域风险 | `review:security` / `review:ci` | 触碰认证、权限、CI 工作流或安全边界 / 改 CI 路由、缓存或合并自动化 |
+| 领域风险 | `impact:breaking` | 破坏性 API、ABI、schema 或行为变更 |
+
+> 风险维度用 `review:*` / `impact:*` 表达真实风险，不再使用 `size:XL` 这类机械行数阈值标签。
 
 现有门禁豁免标签 `allow-gate-edit`、`allow-core-edit`、`large-pr-approved`、`stale-base-ok` 继续保留，语义不变。
 

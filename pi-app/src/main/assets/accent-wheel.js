@@ -224,10 +224,16 @@
     var once = null;
     try {
       once = new MutationObserver(function () {
-        if (watchSheet()) { try { once.disconnect(); } catch (e) {} }
+        // 脚本在 #accentWheelSheet 之前执行：等宿主出现后必须立刻 scan 一次，
+        // 否则 canvas 永远停留在默认 300×150 空白（弹层打开只有标题和完成按钮）。
+        if (watchSheet()) {
+          scan();
+          try { once.disconnect(); } catch (e) {}
+        }
       });
       once.observe(document.body, { childList: true, subtree: true });
     } catch (e) {}
   }
   scan();
+  window.piAccentWheelScan = scan;
 })();

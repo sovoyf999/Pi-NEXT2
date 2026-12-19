@@ -1,8 +1,17 @@
 # Third-party components
 
-Pi Desktop's original code is MIT-licensed (see [LICENSE](LICENSE)). The app bundles or builds on
-the following third-party components. Their licenses apply to those components, not to the original
-Pi Desktop code.
+Pi Desktop's original code is AGPL-3.0-or-later licensed (see [LICENSE](LICENSE); v1.6.0 and earlier
+were MIT, and the v1.7.0 line moved from GPL-3.0-or-later to AGPL-3.0-or-later so section 13's
+network copyleft covers the local runtime's HTTP/RPC endpoints). The app bundles or builds on the following third-party components. Their licenses apply
+to those components, not to the original Pi Desktop code.
+
+## Design references (ported parameters, not copied code)
+
+| Component | License | What was taken |
+| --- | --- | --- |
+| miuix (compose-miuix-ui) | Apache-2.0 | Settings design tokens ported to CSS: row title 17sp/medium, summary 14sp at 60% ink, 16dp inside padding, card corner 16dp with 12dp outer margin, switch 49×28dp with 20dp thumb (4dp start, 21dp travel), large title 32sp, section label 14sp bold at 28dp/8dp padding, light/dark color scheme values (`top.yukonga.miuix.kmp.theme.Colors`, `TextStyles`, `Switch`, `Card`, `Component`, `TopAppBar`, `SmallTitle`) |
+| KernelSU-Style-UI-Kit | GPL-3.0 | MIUI/HyperOS settings structure reference (grouped white cards, large centered title, colored category icons). AGPL-3.0 is a GPL-3.0-compatible copyleft, so GPL-derived design work can be incorporated |
+| Material 3 (m3.material.io) | spec (CC-BY-4.0 docs) | M3 shape/typography/motion tokens for the Material style: 28dp dialogs, 16dp cards, 12dp grouped-list inner corners, 56dp list rows, 52×32dp switch with 24dp thumb, emphasized easing cubic-bezier(.2,0,0,1) |
 
 ## Runtime (included in the release APK, not committed to this repository)
 

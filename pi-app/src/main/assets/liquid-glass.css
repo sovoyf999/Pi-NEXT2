@@ -22,7 +22,7 @@
   --lg-rim-color: rgba(255, 255, 255, 0.5);
   --lg-radius: 24px;
   --lg-text: #ffffff;
-  --lg-transition: all 0.3s ease;
+  --lg-transition: opacity .2s ease-out, transform .2s ease-out, background-color .2s ease-out, border-color .2s ease-out, box-shadow .2s ease-out;
 
   /* 悬浮浮层（Modal / Dropdown / Toast / Tooltip）专用通透底色，防止底层文字透出干扰阅读 */
   --lg-overlay-bg: rgba(14, 24, 42, 0.84);
@@ -644,7 +644,7 @@
   opacity: 0.78;
   cursor: pointer;
   outline: none;
-  transition: all 0.25s ease;
+  transition: opacity .18s ease-out, background-color .18s ease-out, transform .18s ease-out;
 }
 
 .lg-tabs__item:hover {
@@ -1503,7 +1503,7 @@
   box-shadow:
     inset 1.5px 1.5px 1.5px var(--lg-rim-color),
     inset -1.5px -1.5px 1.5px var(--lg-rim-color);
-  transition: all 0.2s ease;
+  transition: opacity .18s ease-out, background-color .18s ease-out, border-color .18s ease-out, transform .18s ease-out;
 }
 
 .lg-choice--radio .lg-choice__box {
@@ -1557,7 +1557,7 @@
   font-family: inherit;
   cursor: pointer;
   opacity: 0.8;
-  transition: all 0.2s ease;
+  transition: opacity .18s ease-out, background-color .18s ease-out, border-color .18s ease-out, transform .18s ease-out;
 }
 
 .lg-radio-buttons__item.is-active {
