@@ -49,6 +49,7 @@ jobs:
           node --check pi-app/src/main/assets/pi-protocol.js
           node --check pi-app/src/main/assets/pi-webfetch.js
           node --check pi-app/src/main/assets/pi-shizuku.js
+          node --check pi-app/src/main/assets/pi-websearch.js
           node --check pi-app/src/main/assets/git-core.js
           node --check pi-app/src/main/assets/git-panel.js
           node --check pi-app/src/main/assets/sched-core.js

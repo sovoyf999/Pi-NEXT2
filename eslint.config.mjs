@@ -107,6 +107,7 @@ export default [
       "pi-app/src/main/assets/pi-governance.js",
       "pi-app/src/main/assets/pi-webfetch.js",
       "pi-app/src/main/assets/pi-shizuku.js",
+      "pi-app/src/main/assets/pi-websearch.js",
     ],
   },
   js.configs.recommended,

@@ -36,6 +36,54 @@
       "bin": "",
       "target": "tessdata",
       "requires": []
+    },
+    {
+      "id": "tessdata-eng",
+      "name": "OCR 英文训练数据",
+      "desc": "Tesseract 的 eng 语言包，约 2.1 MB",
+      "version": "4.1.0",
+      "url": "https://github.com/tesseract-ocr/tessdata_fast/raw/4.1.0/eng.traineddata",
+      "sha256": "36663dba74cbc4ce3f8dcf687badf00c8d498f8f67718756db1d9695c464a46b",
+      "size": 2199552,
+      "bin": "",
+      "target": "tessdata",
+      "requires": []
+    },
+    {
+      "id": "tessdata-jpn",
+      "name": "OCR 日文训练数据",
+      "desc": "Tesseract 的 jpn 语言包，约 2.4 MB",
+      "version": "4.1.0",
+      "url": "https://github.com/tesseract-ocr/tessdata_fast/raw/4.1.0/jpn.traineddata",
+      "sha256": "1f5de9236d2e85f5fdf4b3c500f2d4926f8d9449f28f5394472d9e8d83b91b4d",
+      "size": 2471260,
+      "bin": "",
+      "target": "tessdata",
+      "requires": []
+    },
+    {
+      "id": "tessdata-deu",
+      "name": "OCR 德文训练数据",
+      "desc": "Tesseract 的 deu 语言包，约 1.5 MB",
+      "version": "4.1.0",
+      "url": "https://github.com/tesseract-ocr/tessdata_fast/raw/4.1.0/deu.traineddata",
+      "sha256": "19d219bbb6672c869d20a9636c6816a81eb9a71796cb93ebe0cb1530e2cdb22d",
+      "size": 1525436,
+      "bin": "",
+      "target": "tessdata",
+      "requires": []
+    },
+    {
+      "id": "tessdata-fra",
+      "name": "OCR 法文训练数据",
+      "desc": "Tesseract 的 fra 语言包，约 1.1 MB",
+      "version": "4.1.0",
+      "url": "https://github.com/tesseract-ocr/tessdata_fast/raw/4.1.0/fra.traineddata",
+      "sha256": "ced037562e8c80c13122dece28dd477d399af80911a28791a66a63ac1e3445ca",
+      "size": 1130365,
+      "bin": "",
+      "target": "tessdata",
+      "requires": []
     }
   ]
 }

@@ -125,22 +125,8 @@ var us=localStorage.getItem('pi.uiStyle')==='material'?'material':'miuix';docume
     <div id="queuePanel" class="queue-panel hidden"></div>
     <div id="attachChips" class="hidden"></div>
     <div id="composer" class="lg-glass lg-glass--card">
-      <div id="statusLine">
-        <canvas id="curveLoader" width="36" height="36" aria-hidden="true"></canvas>
-        <span id="statusDot"></span>
-        <span id="statusText">连接中</span>
-        <span id="statusTimer" class="hidden"></span>
-        <span id="modelName"></span>
-        <button id="thinkChip" class="think-chip" title="思考强度: Auto">思考 Auto</button>
-        <span class="status-spacer"></span>
-        <button id="accessChip" class="access-chip" title="工具确认: 开">确认 开</button>
-        <span id="queueMode" class="queue-mode hidden" role="group" aria-label="运行中发送方式">
-          <button type="button" class="qm-opt" data-qm="steer" aria-pressed="false" title="插入当前轮：发送后立刻插入正在跑的这一轮"><svg class="icon"><use href="#i-steer"></use></svg><span>插入</span></button>
-          <button type="button" class="qm-opt" data-qm="followUp" aria-pressed="false" title="排队下一轮：本轮结束后再发送"><svg class="icon"><use href="#i-queue"></use></svg><span>排队</span></button>
-        </span>
-      </div>
       <div class="composer-row">
-        <button id="attachBtn" class="composer-attach" title="更多"><svg class="icon"><use href="#i-plus"></use></svg></button>
+        <button id="attachBtn" class="composer-attach" title="附件"><svg class="icon"><use href="#i-plus"></use></svg></button>
         <button id="voiceBtn" class="composer-attach" title="语音输入"><svg class="icon"><use href="#i-mic"></use></svg></button>
         <textarea id="input" rows="1" placeholder="给 Pi 派个活…" enterkeyhint="send" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
         <div id="sendKeys" class="send-keys">
@@ -148,6 +134,20 @@ var us=localStorage.getItem('pi.uiStyle')==='material'?'material':'miuix';docume
           <button id="sendBtn" class="send-key send-main" title="发送" aria-label="发送" disabled>↑</button>
         </div>
       </div>
+    </div>
+    <div id="statusLine">
+      <canvas id="curveLoader" width="36" height="36" aria-hidden="true"></canvas>
+      <span id="statusDot"></span>
+      <span id="statusText">连接中</span>
+      <span id="statusTimer" class="hidden"></span>
+      <span id="modelName"></span>
+      <button id="thinkChip" class="think-chip" title="思考强度: Auto">思考 Auto</button>
+      <span class="status-spacer"></span>
+      <button id="accessChip" class="access-chip" title="工具确认: 开">确认 开</button>
+      <span id="queueMode" class="queue-mode hidden" role="group" aria-label="运行中发送方式">
+        <button type="button" class="qm-opt" data-qm="steer" aria-pressed="false" title="插入当前轮：发送后立刻插入正在跑的这一轮"><svg class="icon"><use href="#i-steer"></use></svg><span>插入</span></button>
+        <button type="button" class="qm-opt" data-qm="followUp" aria-pressed="false" title="排队下一轮：本轮结束后再发送"><svg class="icon"><use href="#i-queue"></use></svg><span>排队</span></button>
+      </span>
     </div>
     <input id="attachInput" type="file" accept="*/*" multiple class="hidden">
     <div id="composerHint">Enter 发送 · Shift+Enter 换行</div>
@@ -232,26 +232,31 @@ var us=localStorage.getItem('pi.uiStyle')==='material'?'material':'miuix';docume
     <button class="dw-new" id="drawerNew"><span class="dw-plus"><svg class="icon"><use href="#i-plus"></use></svg></span><span>新建对话</span></button>
     <div class="dw-strip" aria-label="工具">
       <button class="dw-tool" id="drawerProjects"><svg class="icon"><use href="#i-projects"></use></svg><span>项目</span></button>
-      <button class="dw-tool" id="drawerLineage"><svg class="icon"><use href="#i-timeline"></use></svg><span>时间线</span></button>
       <button class="dw-tool" id="drawerFiles"><svg class="icon"><use href="#i-folder"></use></svg><span>文件</span></button>
-      <button class="dw-tool" id="drawerLibrary"><svg class="icon"><use href="#i-book"></use></svg><span>库</span></button>
-      <button class="dw-tool" id="drawerGit"><svg class="icon"><use href="#i-projects"></use></svg><span>Git</span></button>
       <button class="dw-tool" id="drawerTerm"><svg class="icon"><use href="#i-terminal"></use></svg><span>终端</span></button>
       <button class="dw-tool" id="drawerModel"><svg class="icon"><use href="#i-sliders"></use></svg><span>模型</span></button>
-      <button class="dw-tool" id="drawerCaps"><svg class="icon"><use href="#i-toggle"></use></svg><span>能力</span></button>
-      <button class="dw-tool" id="drawerExt"><svg class="icon"><use href="#i-apps"></use></svg><span>扩展</span></button>
-      <button class="dw-tool" id="drawerSys"><svg class="icon"><use href="#i-sliders"></use></svg><span>系统</span></button>
-      <button class="dw-tool" id="drawerComp"><svg class="icon"><use href="#i-cpu"></use></svg><span>组件</span></button>
-      <button class="dw-tool" id="drawerSched"><svg class="icon"><use href="#i-clock"></use></svg><span>定时</span></button>
-      <button class="dw-tool" id="drawerUsage"><svg class="icon"><use href="#i-chart"></use></svg><span>用量</span></button>
-      <button class="dw-tool" id="drawerBookmarks"><svg class="icon"><use href="#i-bookmark"></use></svg><span>收藏</span></button>
-      <button class="dw-tool" id="drawerOutline"><svg class="icon"><use href="#i-outline"></use></svg><span>大纲</span></button>
-      <button class="dw-tool" id="drawerNotices"><svg class="icon"><use href="#i-bell"></use></svg><span>通知</span><i class="dw-badge hidden" id="noticeBadge"></i></button>
-      <button class="dw-tool" id="drawerTasks"><svg class="icon"><use href="#i-bolt"></use></svg><span>任务</span><i class="dw-badge hidden" id="taskBadge"></i></button>
-      <button class="dw-tool" id="drawerSettings"><svg class="icon"><use href="#i-sun"></use></svg><span>设置</span></button>
-      <button class="dw-tool" id="drawerLogin"><svg class="icon"><use href="#i-key"></use></svg><span>登录</span></button>
-      <button class="dw-tool" id="drawerAbout"><svg class="icon"><use href="#i-info"></use></svg><span>关于</span></button>
     </div>
+    <details class="dw-more">
+      <summary>更多工具</summary>
+      <div class="dw-strip dw-strip-more" aria-label="更多工具">
+        <button class="dw-tool" id="drawerLineage"><svg class="icon"><use href="#i-timeline"></use></svg><span>时间线</span></button>
+        <button class="dw-tool" id="drawerLibrary"><svg class="icon"><use href="#i-book"></use></svg><span>库</span></button>
+        <button class="dw-tool" id="drawerGit"><svg class="icon"><use href="#i-projects"></use></svg><span>Git</span></button>
+        <button class="dw-tool" id="drawerCaps"><svg class="icon"><use href="#i-toggle"></use></svg><span>能力</span></button>
+        <button class="dw-tool" id="drawerExt"><svg class="icon"><use href="#i-apps"></use></svg><span>扩展</span></button>
+        <button class="dw-tool" id="drawerSys"><svg class="icon"><use href="#i-sliders"></use></svg><span>系统</span></button>
+        <button class="dw-tool" id="drawerComp"><svg class="icon"><use href="#i-cpu"></use></svg><span>组件</span></button>
+        <button class="dw-tool" id="drawerSched"><svg class="icon"><use href="#i-clock"></use></svg><span>定时</span></button>
+        <button class="dw-tool" id="drawerUsage"><svg class="icon"><use href="#i-chart"></use></svg><span>用量</span></button>
+        <button class="dw-tool" id="drawerBookmarks"><svg class="icon"><use href="#i-bookmark"></use></svg><span>收藏</span></button>
+        <button class="dw-tool" id="drawerOutline"><svg class="icon"><use href="#i-outline"></use></svg><span>大纲</span></button>
+        <button class="dw-tool" id="drawerNotices"><svg class="icon"><use href="#i-bell"></use></svg><span>通知</span><i class="dw-badge hidden" id="noticeBadge"></i></button>
+        <button class="dw-tool" id="drawerTasks"><svg class="icon"><use href="#i-bolt"></use></svg><span>任务</span><i class="dw-badge hidden" id="taskBadge"></i></button>
+        <button class="dw-tool" id="drawerSettings"><svg class="icon"><use href="#i-sun"></use></svg><span>设置</span></button>
+        <button class="dw-tool" id="drawerLogin"><svg class="icon"><use href="#i-key"></use></svg><span>登录</span></button>
+        <button class="dw-tool" id="drawerAbout"><svg class="icon"><use href="#i-info"></use></svg><span>关于</span></button>
+      </div>
+    </details>
     <div class="dw-listhead"><span>全部对话</span><span class="dw-count" id="drawerCount"></span></div>
     <label class="dw-search"><svg class="icon"><use href="#i-search"></use></svg><input id="drawerSearch" placeholder="搜索对话" autocomplete="off" spellcheck="false"></label>
     <div id="drawerRecent" class="dw-list"></div>

@@ -146,4 +146,68 @@ function fakeRes(body, opts) {
   passed++;
 }
 
+// 9. web_search: 解析 Bing / DuckDuckGo HTML、结果链接清洗、双引擎兜底与工具注册
+{
+  const wsSrcPath = path.join(root, "pi-app/src/main/assets/pi-websearch.js");
+  let wsSrc = fs.readFileSync(wsSrcPath, "utf8");
+  assert.ok(wsSrc.includes(importLine), "pi-websearch.js must import typebox");
+  wsSrc = wsSrc.replace(importLine, stub);
+  const wsTmp = path.join(os.tmpdir(), "pi-websearch-unit-" + process.pid + "-" + Date.now() + ".mjs");
+  fs.writeFileSync(wsTmp, wsSrc, "utf8");
+  const ws = await import(pathToFileURL(wsTmp).href);
+  fs.unlinkSync(wsTmp);
+  assert.equal(ws.normalizeQuery("  hello   world "), "hello world");
+  assert.equal(ws.normalizeQuery("x".repeat(ws.MAX_QUERY_CHARS + 1)), "");
+  assert.equal(ws.cleanResultUrl("//duckduckgo.com/l/?uddg=https%3A%2F%2Fexample.com%2Fa%3Fb%3D1"), "https://example.com/a?b=1");
+  assert.equal(ws.cleanResultUrl("javascript:alert(1)"), "");
+  assert.equal(ws.cleanResultUrl("https://user:pass@example.com/"), "");
+  const ddg = ws.parseDuckDuckGoHtml(
+    '<div class="result"><a class="result__a" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fexample.com%2Fa">A &amp; B</a>'
+    + '<a class="result__snippet" href="#">snippet <b>one</b></a></div>'
+    + '<div class="result"><a class="result__a" href="https://example.org/x">Second</a></div>', 8);
+  assert.equal(ddg.length, 2);
+  assert.equal(ddg[0].title, "A & B");
+  assert.equal(ddg[0].url, "https://example.com/a");
+  assert.equal(ddg[0].snippet, "snippet one");
+  const bing = ws.parseBingHtml(
+    '<ol><li class="b_algo"><h2><a href="https://example.com/b">Bing Title</a></h2><p>Bing snippet</p></li>'
+    + '<li class="b_algo"><a href="https://example.net/c"><h2>Second &amp; Co</h2></a><p>Two</p></li></ol>', 8);
+  assert.equal(bing.length, 2);
+  assert.equal(bing[0].url, "https://example.com/b");
+  assert.equal(bing[1].title, "Second & Co");
+  const okSearch = await ws.searchWeb("opencode ai", {
+    fetchImpl: async (url) => {
+      assert.match(url, /bing\.com\/search/);
+      return { ok: true, status: 200, async text() { return '<li class="b_algo"><h2><a href="https://example.com/r">Result</a></h2><p>Snip</p></li>'; } };
+    },
+  });
+  assert.equal(okSearch.engine, "bing");
+  assert.equal(okSearch.results.length, 1);
+  const fallback = await ws.searchWeb("fallback", {
+    fetchImpl: async (url) => {
+      if (/bing\.com/.test(url)) return { ok: false, status: 502, async text() { return ""; } };
+      return { ok: true, status: 200, async text() { return '<a class="result__a" href="https://example.org/d">DDG</a>'; } };
+    },
+  });
+  assert.equal(fallback.engine, "duckduckgo");
+  assert.equal(fallback.results[0].url, "https://example.org/d");
+  const tools = [];
+  ws.default({ registerTool(def) { tools.push(def); } });
+  assert.equal(tools.length, 1);
+  assert.equal(tools[0].name, "web_search");
+  const oldFetch = globalThis.fetch;
+  try {
+    globalThis.fetch = async () => ({ ok: true, status: 200, async text() { return '<li class="b_algo"><h2><a href="https://example.com/r">Result</a></h2></li>'; } });
+    const out = await tools[0].execute("id", { query: "test" });
+    assert.match(out.content[0].text, /Result/);
+    globalThis.fetch = async () => { throw new Error("offline"); };
+    const bad = await tools[0].execute("id", { query: "test" });
+    assert.equal(bad.isError, true);
+    assert.match(bad.content[0].text, /web_search 失败/);
+  } finally {
+    globalThis.fetch = oldFetch;
+  }
+  passed++;
+}
+
 console.log(`webfetch unit gate OK: ${passed}/${passed} cases passed`);
