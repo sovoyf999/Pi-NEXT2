@@ -4,9 +4,15 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.os.BatteryManager
 import android.os.Process
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.InputStream
+import java.lang.reflect.Method
+import java.nio.charset.StandardCharsets
+import java.util.concurrent.TimeUnit
 import org.json.JSONObject
 import rikka.shizuku.Shizuku
+import rikka.shizuku.ShizukuRemoteProcess
 
 /**
  * 系统能力：Shizuku 特权通道（可选）、耗电统计、内存面板。
@@ -71,6 +77,88 @@ internal class SystemBridge(private val context: Context) {
             JSONObject().put("ok", false).put("state", "unavailable")
                 .put("note", "申请授权失败：" + (t.message ?: "未知错误")).toString()
         }
+    }
+
+    /**
+     * 通过 Shizuku 执行 shell 命令（Shizuku 以 root 启动时即 root 权限）。
+     * 供 Pi 的 privileged_exec 工具经回环令牌接口调用；普通文件操作仍走沙箱。
+     * Shizuku 13.x 把 newProcess 设为 private，沿用 rish/consent-priv 的反射方式。
+     */
+    fun execViaShizuku(command: String?, timeoutMs: Int = 30000, cwd: String? = "/"): String {
+        val out = JSONObject()
+        try {
+            if (!Shizuku.pingBinder()) {
+                return out.put("ok", false).put("error", "Shizuku 服务未运行").toString()
+            }
+            if (Shizuku.checkSelfPermission() != PackageManager.PERMISSION_GRANTED) {
+                return out.put("ok", false).put("error", "Shizuku 尚未授权，请在系统面板点申请授权").toString()
+            }
+            val cmd = command?.trim().orEmpty()
+            if (cmd.isEmpty()) return out.put("ok", false).put("error", "命令不能为空").toString()
+            if (cmd.length > 32768) return out.put("ok", false).put("error", "命令过长").toString()
+            val dir = cwd?.takeIf { it.startsWith("/") && File(it).isDirectory } ?: "/"
+            val ms = timeoutMs.coerceIn(1000, 120000)
+            val proc: ShizukuRemoteProcess = newShizukuProcess(
+                arrayOf("/system/bin/sh", "-c", cmd), null, dir)
+            try { proc.outputStream.close() } catch (_: Throwable) {}
+            val stdout = ByteArrayOutputStream()
+            val stderr = ByteArrayOutputStream()
+            val tOut = pump(proc.inputStream, stdout).also { it.start() }
+            val tErr = pump(proc.errorStream, stderr).also { it.start() }
+            val done = proc.waitForTimeout(ms.toLong(), TimeUnit.MILLISECONDS)
+            if (!done) {
+                try { proc.destroy() } catch (_: Throwable) {}
+            }
+            tOut.join(1500)
+            tErr.join(1500)
+            val code = if (done) try { proc.exitValue() } catch (_: Throwable) { -1 } else -1
+            val cap = 256 * 1024
+            out.put("ok", true)
+                .put("uid", Shizuku.getUid())
+                .put("exitCode", code)
+                .put("timedOut", !done)
+                .put("stdout", truncate(capText(stdout, cap)))
+                .put("stderr", truncate(capText(stderr, cap)))
+                .put("truncated", synchronized(stdout) { stdout.size() > cap } ||
+                        synchronized(stderr) { stderr.size() > cap })
+            return out.toString()
+        } catch (t: Throwable) {
+            return out.put("ok", false).put("error", "特权命令执行失败：" + (t.message ?: "未知错误")).toString()
+        }
+    }
+
+    private fun newShizukuProcess(argv: Array<String>, env: Array<String>?, dir: String): ShizukuRemoteProcess {
+        val m: Method = Shizuku::class.java.getDeclaredMethod(
+            "newProcess", Array<String>::class.java, Array<String>::class.java, String::class.java)
+        m.isAccessible = true
+        return m.invoke(null, argv, env, dir) as ShizukuRemoteProcess
+    }
+
+    private fun pump(input: InputStream, sink: ByteArrayOutputStream): Thread {
+        val t = Thread {
+            val buf = ByteArray(8192)
+            try {
+                while (true) {
+                    val n = input.read(buf)
+                    if (n < 0) break
+                    synchronized(sink) {
+                        val room = 1024 * 1024 - sink.size()
+                        if (room > 0) sink.write(buf, 0, minOf(n, room))
+                    }
+                }
+            } catch (_: Throwable) {
+            } finally {
+                try { input.close() } catch (_: Throwable) {}
+            }
+        }
+        t.isDaemon = true
+        return t
+    }
+
+    private fun capText(buf: ByteArrayOutputStream, cap: Int): String {
+        val bytes = synchronized(buf) { buf.toByteArray() }
+        val n = minOf(bytes.size, cap)
+        return String(bytes, 0, n, StandardCharsets.UTF_8)
     }
 
     /** 内存面板：/proc/meminfo + 自身 RSS + PiService 子进程数。 */

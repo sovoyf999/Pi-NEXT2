@@ -218,7 +218,7 @@ Pi Desktop 反过来——运行时、文件、会话、密钥全部在设备本
 pi-app/src/main
 ├─ java/dev/pidesktop/
 │  ├─ MainActivity.java      全屏 WebView + AndroidBridge
-│  ├─ WebBridge.java         桥接契约（183 个 @JavascriptInterface 方法），逐个委托给 MainActivity
+│  ├─ WebBridge.java         桥接契约（185 个 @JavascriptInterface 方法），逐个委托给 MainActivity
 │  ├─ PiService.java         前台服务，最多 5 个独立 RPC 会话槽 + PTY
 │  ├─ MediaServer.kt       回环 HTTP，按 Range 提供工作区媒体
 │  ├─ RuntimeInstaller.kt  assets/usr.zip → files/usr（STAMP 门控）
@@ -239,6 +239,7 @@ pi-app/src/main
    ├─ pi-subagent.js                  子代理扩展
    ├─ pi-memory.js                    长期记忆扩展
    ├─ pi-discipline.js                工作纪律扩展（提示词 + 改前必读 + 循环提示）
+   ├─ pi-shizuku.js                   Shizuku 特权命令扩展（privileged_exec）
    ├─ xterm.js marked.js purify.js   第三方库（随包内联）
    ├─ fonts/ OFL 字体
    └─ usr.zip                        本地运行时（不入库，见「构建」）
@@ -302,7 +303,7 @@ keytool -genkeypair -keystore pi-app/keystore/debug.keystore -alias androiddebug
 
 ```sh
 # 语法：与 CI 同一份清单（界面脚本 + Pi 扩展）
-for f in app extras miuix-settings glass-editor accent-wheel ui-style pi-permission pi-subagent pi-memory pi-ask pi-todo pi-plan pi-protocol pi-discipline pi-governance pi-webfetch; do
+for f in app extras miuix-settings glass-editor accent-wheel ui-style pi-permission pi-subagent pi-memory pi-ask pi-todo pi-plan pi-protocol pi-discipline pi-governance pi-webfetch pi-shizuku; do
   node --check "pi-app/src/main/assets/$f.js"
 done
 node --check permission-extension.js

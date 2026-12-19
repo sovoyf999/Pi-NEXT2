@@ -112,6 +112,7 @@ public class MainActivity extends ComponentActivity implements PiService.Listene
     static final int REQ_PICK_ATTACH = 1003;
     static final int REQ_AUDIO = 1003;
     static final int REQ_NOTIF = 1004;
+    static final int REQ_STORAGE = 1005;
     private final java.util.ArrayList<String> outQueue = new java.util.ArrayList<String>();
     private boolean outScheduled;
     private static final int RPC_FLUSH_MS = 16;
@@ -434,6 +435,40 @@ public class MainActivity extends ComponentActivity implements PiService.Listene
             } catch (Throwable ignored) {
             }
         }
+        // 共享存储权限：授予后 Pi 的 shell 工具可以直接读写 /sdcard（含 /sdcard/cccodroid）。
+        // 只自动询问一次，之后可在系统面板里手动重试。
+        try {
+            root.postDelayed(new Runnable() {
+                @Override public void run() { maybeRequestStorage(false); }
+            }, 1200);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    void maybeRequestStorage(boolean force) {
+        try {
+            if (checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED) return;
+            SharedPreferences sp = getSharedPreferences("pi_perms", MODE_PRIVATE);
+            if (!force && sp.getBoolean("storage_asked", false)) return;
+            sp.edit().putBoolean("storage_asked", true).apply();
+            requestStoragePermissions();
+        } catch (Throwable ignored) {
+        }
+    }
+
+    void requestStoragePermissions() {
+        runOnUiThread(new Runnable() {
+            @Override public void run() {
+                try {
+                    requestPermissions(new String[]{
+                            Manifest.permission.READ_EXTERNAL_STORAGE,
+                            Manifest.permission.WRITE_EXTERNAL_STORAGE
+                    }, REQ_STORAGE);
+                } catch (Throwable t) {
+                    toast("申请存储权限失败：" + t.getMessage());
+                }
+            }
+        });
     }
 
     void destroyRecognizer() {
@@ -514,6 +549,17 @@ public class MainActivity extends ComponentActivity implements PiService.Listene
         if (requestCode == REQ_AUDIO) {
             if (grantResults != null && grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) startVoiceRecognition();
             else toast("没有录音权限");
+            return;
+        }
+        if (requestCode == REQ_STORAGE) {
+            boolean ok = grantResults != null && grantResults.length > 0
+                    && grantResults[0] == PackageManager.PERMISSION_GRANTED;
+            toast(ok ? "已授予共享存储权限：Pi 可以读写 /sdcard 了"
+                    : "未授予共享存储权限：可在系统面板里重新申请");
+            try {
+                if (web != null) web.evaluateJavascript(
+                        "window.piRefreshSystem && window.piRefreshSystem()", null);
+            } catch (Throwable ignored) { }
             return;
         }
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
