@@ -1657,3 +1657,169 @@ body.ui-material #settingsSheet .mi-row:active { background: color-mix(in srgb, 
 }
 /* 抽屉跟手曲线（iOS drawer curve） */
 #drawer:not(.hidden) { animation-timing-function: var(--ease-drawer) !important; }
+
+/* ================= 会话大纲 v2：轮次导航 ================= */
+.outline-list { padding: 0 12px calc(16px + 0px); display: flex; flex-direction: column; gap: 8px; }
+.outline-item {
+  display: flex; align-items: flex-start; gap: 12px; width: 100%;
+  border: 0; background: var(--bg2); color: var(--fg); text-align: left;
+  padding: 12px 14px; border-radius: 16px;
+  box-shadow: 0 .5px 2px rgba(0, 0, 0, .05);
+  transition: transform var(--press-dur, 140ms) var(--ease-out, ease), background-color .18s var(--ease-out, ease);
+}
+.outline-item:active { transform: scale(.985); }
+.outline-item.on { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--accent) 55%, transparent); }
+.outline-num {
+  flex: none; width: 24px; height: 24px; border-radius: 8px;
+  display: grid; place-items: center; font-size: 12px; font-weight: 600;
+  background: color-mix(in srgb, var(--fg) 8%, transparent);
+  color: var(--fg2); font-variant-numeric: tabular-nums;
+}
+.outline-item.on .outline-num { background: var(--accent); color: var(--on-accent, #fff); }
+.outline-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.outline-text { font-size: 13.5px; line-height: 1.45; color: var(--fg); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.outline-reply { font-size: 12px; line-height: 1.4; color: var(--fg3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.outline-meta { font-size: 11px; color: var(--fg3); font-family: var(--sans); }
+.outline-meta.pending { color: var(--accent); }
+.outline-go { flex: none; color: var(--fg3); font-size: 18px; line-height: 24px; opacity: .6; }
+
+/* =========================================================================
+   UI v6 统一设计层：
+   审计后把所有底部弹层 / 页面 / 按钮 / 空状态的视觉语言收敛成同一套：
+   - 表面：浅色 #f7f7f7 / 深色 #000（与设置页一致），去掉玻璃透底与渐变
+   - 弹层头：统一 8px 拖动条 + 18px/600 标题 + 34px 圆形关闭按钮
+   - 卡片：白底 / #242424，16px 圆角，无描边
+   - 按钮：.set-btn 高 36 圆角 12 轻底；.primary 强调色填充
+   - 列表行：统一 12px 14px 内边距与 14px 字号
+   ========================================================================= */
+html body.light :is(#modelSheet, #sessionSheet, #plusSheet, #configSheet, #loginSheet, #projectSheet, #bookmarkSheet, #schedSheet, #lineageSheet, #extSheet, #searchSheet, #librarySheet, #gitSheet, #extuiSheet, #forkSheet, #thinkSheet, #diagSheet, #artifactSheet, #convertSheet, #compSheet, #sysSheet, #skillSheet, #skillEditSheet, #mcpSheet, #mcpEditSheet, #mcpLogSheet, .app-sheet) {
+  background: #f7f7f7 !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  border-top: 0 !important;
+  box-shadow: 0 -8px 34px rgba(0, 0, 0, .14) !important;
+}
+html body.dark :is(#modelSheet, #sessionSheet, #plusSheet, #configSheet, #loginSheet, #projectSheet, #bookmarkSheet, #schedSheet, #lineageSheet, #extSheet, #searchSheet, #librarySheet, #gitSheet, #extuiSheet, #forkSheet, #thinkSheet, #diagSheet, #artifactSheet, #convertSheet, #compSheet, #sysSheet, #skillSheet, #skillEditSheet, #mcpSheet, #mcpEditSheet, #mcpLogSheet, .app-sheet) {
+  background: #000 !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  border-top: 0 !important;
+  box-shadow: 0 -8px 34px rgba(0, 0, 0, .5) !important;
+}
+/* 弹层里不显示桌面式滚动条 */
+html body :is(#modelSheet, #sessionSheet, #plusSheet, #configSheet, #loginSheet, #projectSheet, #bookmarkSheet, #schedSheet, #lineageSheet, #extSheet, #searchSheet, #librarySheet, #gitSheet, #extuiSheet, #forkSheet, #thinkSheet, #diagSheet, #artifactSheet, #convertSheet, #compSheet, #sysSheet, #skillSheet, #skillEditSheet, #mcpSheet, #mcpEditSheet, #mcpLogSheet, .app-sheet) {
+  scrollbar-width: none;
+}
+html body :is(#modelSheet, #sessionSheet, #plusSheet, #configSheet, #loginSheet, #projectSheet, #bookmarkSheet, #schedSheet, #lineageSheet, #extSheet, #searchSheet, #librarySheet, #gitSheet, #extuiSheet, #forkSheet, #thinkSheet, #diagSheet, #artifactSheet, #convertSheet, #compSheet, #sysSheet, #skillSheet, #skillEditSheet, #mcpSheet, #mcpEditSheet, #mcpLogSheet, .app-sheet) ::-webkit-scrollbar {
+  width: 0 !important; height: 0 !important; display: none !important;
+}
+/* 弹层头统一 */
+html body.light .sheet-handle, html body.dark .sheet-handle {
+  width: 36px !important; height: 4px !important; border-radius: 2px !important;
+  margin: 8px auto 8px !important;
+  background: rgba(120, 124, 132, .38) !important;
+}
+html body.light .sheet-head, html body.dark .sheet-head {
+  padding: 2px 16px 10px !important;
+  gap: 8px !important;
+  align-items: center !important;
+}
+html body.light .sheet-title, html body.dark .sheet-title {
+  font-family: var(--sans) !important;
+  font-size: 18px !important;
+  font-weight: 600 !important;
+  letter-spacing: -.2px !important;
+  line-height: 1.3 !important;
+  color: var(--fg) !important;
+  padding-left: 0 !important;
+}
+html body.light #loginSheet .sheet-head, html body.dark #loginSheet .sheet-head,
+html body.light #modelSheet .sheet-head, html body.dark #modelSheet .sheet-head {
+  padding: 2px 16px 10px !important;
+}
+html body.light .sheet-head .icon-btn, html body.dark .sheet-head .icon-btn {
+  width: 34px !important; height: 34px !important; border-radius: 50% !important;
+  background: color-mix(in srgb, var(--fg) 7%, transparent) !important;
+  color: var(--fg2) !important;
+}
+html body.light .sheet-head .icon-btn:active, html body.dark .sheet-head .icon-btn:active {
+  background: color-mix(in srgb, var(--fg) 14%, transparent) !important;
+}
+/* 弹层副标题说明统一 */
+html body.light .sheet-sub, html body.dark .sheet-sub {
+  font-size: 12.5px !important; line-height: 1.5 !important;
+  color: var(--fg3) !important; padding: 0 16px 10px !important;
+}
+
+/* 按钮统一：.set-btn 轻底 36 高圆角 12；primary 强调色 */
+html body.light .set-btn, html body.dark .set-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-height: 36px; padding: 0 14px; border: 0 !important;
+  border-radius: 12px !important; background: color-mix(in srgb, var(--fg) 7%, transparent) !important;
+  color: var(--fg) !important; font-size: 13px !important; font-weight: 500 !important;
+  line-height: 1.2; white-space: nowrap;
+  transition: transform var(--press-dur, 140ms) var(--ease-out, ease), background-color .18s var(--ease-out, ease);
+}
+html body.light .set-btn:active, html body.dark .set-btn:active { transform: scale(.97); }
+html body.light .set-btn.primary, html body.dark .set-btn.primary {
+  background: var(--accent) !important; color: var(--on-accent, #fff) !important;
+}
+html body.light .set-btn.danger, html body.dark .set-btn.danger { color: var(--err) !important; }
+
+/* 扩展面板：输入行 + 统计卡 + 分组卡统一 */
+html body.light #piBrowserBar.pi-browser-entry, html body.dark #piBrowserBar.pi-browser-entry {
+  padding: 0 16px 10px !important; gap: 8px !important; align-items: center;
+}
+html body #piBrowserBar .login-input {
+  height: 40px; border-radius: 12px; background: var(--bg2);
+  border: 0; padding: 0 12px; font-size: 14px;
+}
+html body #piBrowserBar .set-btn { flex: 0 0 auto; height: 40px; min-height: 40px; padding: 0 16px !important; }
+html body.light #extSheet .ext-body, html body.dark #extSheet .ext-body { padding: 2px 16px 8px !important; }
+html body.light #extSheet .ext-stat, html body.dark #extSheet .ext-stat {
+  background: var(--bg2) !important; border: 0 !important; border-radius: 14px !important;
+  padding: 12px 6px 10px !important;
+}
+html body.light #extSheet .ext-stat b, html body.dark #extSheet .ext-stat b { color: var(--accent) !important; font-size: 18px !important; }
+html body.light #extSheet .ext-sec, html body.dark #extSheet .ext-sec {
+  padding: 14px 4px 8px !important; font-size: 13px !important; font-weight: 500 !important; color: var(--fg3) !important;
+}
+html body.light #extSheet .ext-card, html body.dark #extSheet .ext-card {
+  margin: 0 !important; border: 0 !important; border-radius: 16px !important; background: var(--bg2) !important;
+}
+html body.light #extSheet .ext-row, html body.dark #extSheet .ext-row { border-bottom: 0 !important; padding: 12px 14px !important; }
+html body.light #extSheet .ext-row .ext-row-ico, html body.dark #extSheet .ext-row .ext-row-ico {
+  border-radius: 10px; width: 34px; height: 34px;
+}
+html body.light #extSheet .ext-acts, html body.dark #extSheet .ext-acts {
+  padding: 10px 16px calc(12px + var(--safe-b)) !important; gap: 8px !important;
+}
+html body.light #extSheet .ext-acts .set-btn, html body.dark #extSheet .ext-acts .set-btn { flex: 1 1 0 !important; min-height: 40px; }
+
+/* 更多面板：白卡磁贴 + 统一行 */
+html body.light #plusSheet .plus-tile, html body.dark #plusSheet .plus-tile {
+  background: var(--bg2) !important; border: 0 !important; border-radius: 16px !important;
+  color: var(--fg2) !important;
+}
+html body.light #plusSheet .plus-tile .icon, html body.dark #plusSheet .plus-tile .icon { color: var(--accent) !important; }
+
+/* 清单类行统一（库 / 时间线 / 项目 / 会话 / 定时 / 搜索 / 通知 / 任务） */
+html body.light :is(.project-item, .lineage-item, .session-item, .library-item, .model-item, .plus-row, .search-row),
+html body.dark :is(.project-item, .lineage-item, .session-item, .library-item, .model-item, .plus-row, .search-row) {
+  border-radius: 14px !important;
+}
+html body.light :is(.project-item, .lineage-item, .session-item, .library-item, .model-item, .plus-row, .search-row):active,
+html body.dark :is(.project-item, .lineage-item, .session-item, .library-item, .model-item, .plus-row, .search-row):active {
+  transform: scale(.985);
+}
+
+/* 空状态统一 */
+html body.light .notice-empty, html body.dark .notice-empty {
+  padding: 36px 16px !important; text-align: center; color: var(--fg3) !important; font-size: 13px !important;
+}
+
+/* 字体统一：全应用无衬线（正文 / 顶栏 / 空状态 / 抽屉标题），与设置页和弹层一致 */
+html body .msg.bot .text { font-family: var(--sans) !important; }
+html body #title { font-family: var(--sans) !important; font-weight: 600 !important; letter-spacing: -.2px !important; }
+html body .empty-title { font-family: var(--sans) !important; font-weight: 600 !important; letter-spacing: -.3px !important; }
+html body .drawer-title, html body .login-card .lc-title { font-family: var(--sans) !important; }

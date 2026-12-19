@@ -2128,8 +2128,32 @@
     }
     return false;
   }
+  // ── 工具调用按类型合并（用户要求）：读取 / 写入修改 / 联网 / 命令 / 其他各占一行，
+  // 点击展开该类的每一次调用 —— 一次任务几十步也只占几行，不再一条条平铺。
+  var TOOL_GROUP_META = {
+    subagent: { label: '子代理', unit: '批' },
+    background: { label: '后台任务', unit: '步' },
+    read: { label: '读取', unit: '步' },
+    edit: { label: '写入修改', unit: '步' },
+    web: { label: '联网', unit: '步' },
+    cmd: { label: '命令', unit: '步' },
+    other: { label: '其他工具', unit: '步' }
+  };
   function groupKindFor(name, args) {
-    return isSubagentTool(name) ? 'subagent' : isBackgroundTool(name, args) ? 'background' : 'work';
+    if (isSubagentTool(name)) return 'subagent';
+    if (isBackgroundTool(name, args)) return 'background';
+    var n = String(name || '').toLowerCase();
+    if (/web_search|websearch|search_web|web_fetch|webfetch|browse|fetch_url|open_url/.test(n)) return 'web';
+    if (/read|grep|glob|find|^ls$|list_dir/.test(n)) return 'read';
+    if (/write|edit|patch|replace|apply/.test(n)) return 'edit';
+    if (/bash|shell|exec|command/.test(n)) {
+      // 命令按指令意图归类：查看/搜索文件 → 读取；写入 → 写入修改；其余 → 命令。
+      var intent = commandIntent((args && (args.command || args.cmd)) || '');
+      if (intent === '查看文件' || intent === '搜索内容') return 'read';
+      if (intent === '写入文件') return 'edit';
+      return 'cmd';
+    }
+    return 'other';
   }
 
   function toolLabel(name) {
@@ -2223,46 +2247,49 @@
   // 那时读者已经进入「新的回答」，工具框应该排在它后面。
   function closeToolGroups(host) {
     if (!host) return;
+    if (host._piGroups) {
+      Object.keys(host._piGroups).forEach(function (k) {
+        var g = host._piGroups[k];
+        if (g) g._piClosed = true;
+      });
+    }
     ['_piToolGroup', '_piSubagentGroup', '_piBgGroup'].forEach(function (k) {
       var g = host[k];
       if (g) g._piClosed = true;
     });
   }
 
-  // One assistant message can run dozens of tools. Keep three visually
-  // separate streams the way the user reads them: ordinary work, sub-agents,
-  // and background jobs. Each collapses on its own.
+  // One assistant message can run dozens of tools. Every tool type gets ONE
+  // row per answer segment (读取 / 写入修改 / 联网 / 命令 / 其他工具 / 子代理 /
+  // 后台任务) — tap to expand that type's individual calls. Keeps long runs
+  // short: three reads and two edits fold into two rows, not five cards.
   function toolGroupFor(host, kind) {
     if (!host) return null;
-    // 普通工具不再合并成「工作记录」大类：参考简洁聊天界面，每次调用一张独立卡片，
-    // 避免分类/合并错乱；只有子代理和后台任务仍按批次聚合成一个框。
-    if (kind !== 'subagent' && kind !== 'background') return null;
-    var key = kind === 'subagent' ? '_piSubagentGroup' : kind === 'background' ? '_piBgGroup' : '_piToolGroup';
-    var g = host[key];
-    // 同一轮里连续的同类工具共用一个框；只有被正文隔开过才另起一个。
+    var meta = TOOL_GROUP_META[kind] || TOOL_GROUP_META.other;
+    if (!host._piGroups) host._piGroups = Object.create(null);
+    var g = host._piGroups[kind];
+    // 同一段回答里同类工具共用一个框，交错出现也并进来；只有被正文
+    // （closeToolGroups）隔开之后才另起一组。
     if (g && g.parentNode === host && !g._piClosed) {
-      // 把它挪到宿主末尾：新工具继续往里加时，框仍然排在最后，
-      // 不会被先前的思考卡压在中间。
+      // 挪到宿主末尾：这一类的框始终排在最新动作旁边。
       try { host.appendChild(g); } catch (e) {}
       return g;
     }
-    var label = kind === 'subagent' ? '子代理' : kind === 'background' ? '后台任务' : '工作记录';
     g = document.createElement('div');
-    g.className = 'tool-group' + (kind === 'subagent' ? ' subagent-group' : kind === 'background' ? ' bg-group' : '');
+    g.className = 'tool-group cat-group' + (kind === 'subagent' ? ' subagent-group' : kind === 'background' ? ' bg-group' : '');
     g.dataset.kind = kind;
     g.innerHTML =
       '<button type="button" class="tg-head" aria-expanded="false">' +
         '<span class="tg-ico" aria-hidden="true"></span>' +
-        '<span class="tg-main"><b class="tg-title">' + label + '</b><small class="tg-now">准备中…</small></span>' +
+        '<span class="tg-main"><b class="tg-title">' + meta.label + '</b><small class="tg-now">准备中…</small></span>' +
         '<span class="tg-flag hidden">有失败</span>' +
-        '<span class="tg-count">0 ' + (kind === 'subagent' ? '批' : '步') + '</span>' +
+        '<span class="tg-count">0 ' + meta.unit + '</span>' +
         '<span class="tg-chev" aria-hidden="true">›</span>' +
       '</button>' +
       '<div class="tool-group-body"></div>' +
       '<button type="button" class="tg-jump hidden" aria-label="回到工具底部">↓</button>';
-    // 按出现顺序追加在正文末尾（每次“回答后再调工具”都是独立的新框）
     host.appendChild(g);
-    host[key] = g;
+    host._piGroups[kind] = g;
     var tgBody = g.querySelector('.tool-group-body');
     if (tgBody) installScrollFollow(tgBody);
     var tgJump = g.querySelector('.tg-jump');
@@ -2283,9 +2310,10 @@
     var g = card && card.el ? card.el.closest('.tool-group') : null;
     if (!g) return;
     var isSub = g.classList.contains('subagent-group');
+    var unit = g.dataset.kind === 'subagent' ? '批' : '步';
     var tools = g.querySelectorAll('.tool');
     var count = g.querySelector('.tg-count');
-    if (count) count.textContent = tools.length + (isSub ? ' 批' : ' 步');
+    if (count) count.textContent = tools.length + ' ' + unit;
     var running = false, error = false;
     Array.prototype.forEach.call(tools, function (t) {
       var st = t.querySelector('.tool-state');
@@ -2298,26 +2326,19 @@
     // 折叠时也要看得见「有失败」，不用展开逐条找（参考 cccodroid 的红字标记）。
     var flag = g.querySelector('.tg-flag');
     if (flag) flag.classList.toggle('hidden', !error);
-    // 折叠摘要按「类别」合并，而不是只写最后一个工具名：
-    // 同类的一起（查看文件 ×4、运行命令 ×3），读起来才知道干了什么。
+    // 折叠摘要：同类已合并，这里列前三条参数摘要，一眼看到这一类在干什么。
     var summary = g.querySelector('.tg-now');
     if (summary && !isSub) {
-      var cats = [], last = null;
+      var parts = [];
       Array.prototype.forEach.call(tools, function (t) {
-        var rawName = (t.querySelector('.tool-name') || {}).title || '';
-        var label = toolLabel(rawName);
-        if (label === '运行命令') {
-          var arg = t.querySelector('.tool-arg');
-          var cmd = arg ? arg.textContent || '' : '';
-          var intent = commandIntent(cmd);
-          label = intent === '查看文件' || intent === '搜索内容' ? intent : '运行命令';
-        }
-        if (last && last.label === label) last.n++;
-        else { last = { label: label, n: 1 }; cats.push(last); }
+        var argEl = t.querySelector('.tool-arg');
+        var a = argEl ? String(argEl.textContent || '').trim() : '';
+        if (a && parts.indexOf(a) < 0) parts.push(a);
       });
-      if (cats.length) {
-        summary.textContent = cats.slice(-3)
-          .map(function (c) { return c.label + (c.n > 1 ? ' ×' + c.n : ''); }).join(' · ');
+      if (parts.length) {
+        summary.textContent = parts.slice(0, 3).join(' · ').slice(0, 64) + (parts.length > 3 ? ' …' : '');
+      } else {
+        summary.textContent = tools.length ? (tools.length + ' 次调用') : '';
       }
     }
     if (isSub) {
@@ -2929,7 +2950,22 @@
       for (var i = 0; i < bodies.length; i++) chars += String(bodies[i].textContent || '').length;
     } catch (e) {}
     var label = thinkSummaryText(view.thinkRoundActive, fmtThinkChars(chars));
-    s.innerHTML = (view.thinkRoundActive ? '<span class="think-spin"></span>' : '') + esc(label);
+    // 旋转指示器必须常驻同一个节点、只切显隐：以前每次刷新都重写 innerHTML，
+    // 新 span 的 CSS 动画从 0° 重新开始，看起来就是「一直闪、不转」。
+    var spin = s._piSpin, txt = s._piText;
+    if (!spin || !txt || spin.parentNode !== s) {
+      s.textContent = '';
+      spin = document.createElement('span');
+      spin.className = 'think-spin';
+      txt = document.createTextNode('');
+      s.appendChild(spin);
+      s.appendChild(txt);
+      s._piSpin = spin;
+      s._piText = txt;
+    }
+    var want = view.thinkRoundActive ? '' : 'none';
+    if (spin.style.display !== want) spin.style.display = want;
+    if (txt.nodeValue !== label) txt.nodeValue = label;
   }
   /** 让折叠标题跟上当前动作（工具名 / 生成回答）。调用点见 toolcall 与文本增量。 */
   function setThinkActivity(view, activity) {
@@ -9987,42 +10023,110 @@ var slashCache = { at: 0, prompts: [], skills: [] };
     updateNoticeBadge();
     openNotices();
   }
+  function outlineMsgTop(el) {
+    var b = chatScroll.getBoundingClientRect();
+    var a = el.getBoundingClientRect();
+    return Math.max(0, chatScroll.scrollTop + (a.top - b.top) - 12);
+  }
+  function outlineSnippet(s, n) {
+    s = String(s || "").replace(/\s+/g, " ").trim();
+    return s.length > n ? s.slice(0, n - 1) + "…" : s;
+  }
   function openOutline() {
     closeDrawer();
-    var box = $('outlineList');
-    box.innerHTML = '';
+    var box = $("outlineList");
+    box.innerHTML = "";
     var host = slots[activeSlot] && slots[activeSlot].container;
-    var rows = host ? host.querySelectorAll('.msg.user') : [];
-    if (!rows.length) {
-      var e = document.createElement('div');
-      e.className = 'notice-empty';
-      e.textContent = '这个会话还没有你的消息。';
+    var all = host ? Array.prototype.slice.call(host.children).filter(function (n) {
+      return n.classList && n.classList.contains("msg");
+    }) : [];
+    // 归成「一轮」= 一条用户消息 + 它之后、下一条用户消息之前的所有助手消息。
+    var turns = [];
+    all.forEach(function (n) {
+      if (n.classList.contains("user")) {
+        var txtEl = n.querySelector(".bubble-text");
+        var txt = String((txtEl && txtEl.textContent) || n.textContent || "").trim();
+        turns.push({ el: n, text: txt, bots: [] });
+      } else if (turns.length) {
+        turns[turns.length - 1].bots.push(n);
+      }
+    });
+    if (!turns.length) {
+      var e = document.createElement("div");
+      e.className = "notice-empty";
+      e.textContent = "这个会话还没有你的消息。";
       box.appendChild(e);
-    } else {
-      Array.prototype.forEach.call(rows, function (m, i) {
-        var txtEl = m.querySelector('.bubble-text');
-        var txt = String((txtEl && txtEl.textContent) || '').trim();
-        if (!txt) return;
-        var b = document.createElement('button');
-        b.className = 'outline-item';
-        b.type = 'button';
-        var n = document.createElement('span');
-        n.className = 'outline-num';
-        n.textContent = String(i + 1);
-        var t = document.createElement('span');
-        t.className = 'outline-text';
-        t.textContent = txt;
-        b.appendChild(n); b.appendChild(t);
-        b.addEventListener('click', function () {
-          closeOutline();
-          followBottom = false;
-          updateJumpButton();
-          try { chatScroll.scrollTo({ top: Math.max(0, m.offsetTop - 8), behavior: 'smooth' }); } catch (e) { chatScroll.scrollTop = Math.max(0, m.offsetTop - 8); }
-        });
-        box.appendChild(b);
-      });
+      showSheetLayer($("outlineSheet"), $("outlineScrim"));
+      return;
     }
-    showSheetLayer($('outlineSheet'), $('outlineScrim'));
+    // 当前滚动位置落在哪一轮，打开时高亮那一条。
+    var curIdx = 0;
+    try {
+      var st = chatScroll.scrollTop + 90;
+      for (var oi = 0; oi < turns.length; oi++) {
+        if (outlineMsgTop(turns[oi].el) <= st) curIdx = oi;
+      }
+    } catch (err) {}
+    turns.forEach(function (t, i) {
+      var reply = "", nReply = 0, nTool = 0, nCode = 0;
+      t.bots.forEach(function (bot) {
+        if (String(bot.textContent || "").trim()) nReply++;
+        var txts = bot.querySelectorAll(".text");
+        for (var k = 0; k < txts.length; k++) {
+          if (reply) break;
+          var s0 = String(txts[k].textContent || "").trim();
+          if (s0) reply = s0;
+        }
+        nTool += bot.querySelectorAll(".tool").length;
+        nCode += bot.querySelectorAll(".text pre").length;
+      });
+      var b = document.createElement("button");
+      b.className = "outline-item" + (i === curIdx ? " on" : "");
+      b.type = "button";
+      if (i === curIdx) b.setAttribute("aria-current", "true");
+      var n = document.createElement("span");
+      n.className = "outline-num";
+      n.textContent = String(i + 1);
+      var main = document.createElement("span");
+      main.className = "outline-main";
+      var t1 = document.createElement("span");
+      t1.className = "outline-text";
+      t1.textContent = outlineSnippet(t.text, 140) || "（空消息）";
+      main.appendChild(t1);
+      if (reply) {
+        var t2 = document.createElement("span");
+        t2.className = "outline-reply";
+        t2.textContent = "Pi：" + outlineSnippet(reply, 90);
+        main.appendChild(t2);
+      }
+      var meta = document.createElement("span");
+      meta.className = "outline-meta";
+      var bits = [];
+      if (!t.bots.length) {
+        meta.classList.add("pending");
+        bits.push("等待回复");
+      } else {
+        if (nReply) bits.push(nReply + " 条回复");
+        if (nTool) bits.push(nTool + " 次工具调用");
+        if (nCode) bits.push(nCode + " 段代码");
+        if (!bits.length) bits.push("已回复");
+      }
+      meta.textContent = bits.join(" · ");
+      main.appendChild(meta);
+      var go = document.createElement("span");
+      go.className = "outline-go";
+      go.textContent = "›";
+      b.appendChild(n); b.appendChild(main); b.appendChild(go);
+      b.addEventListener("click", function () {
+        closeOutline();
+        followBottom = false;
+        updateJumpButton();
+        var top = outlineMsgTop(t.el);
+        try { chatScroll.scrollTo({ top: top, behavior: "smooth" }); } catch (e2) { chatScroll.scrollTop = top; }
+      });
+      box.appendChild(b);
+    });
+    showSheetLayer($("outlineSheet"), $("outlineScrim"));
   }
   function closeOutline() { hideSheetLayer($('outlineSheet'), $('outlineScrim')); }
 
