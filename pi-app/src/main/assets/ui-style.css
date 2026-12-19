@@ -592,107 +592,7 @@ body.ui-miuix .ms-ui-style-chips button { border-radius: 12px; }
    四张图逐项还原的部分。全部只靠 body.ui-* 覆盖，不改 app.js。
    ═══════════════════════════════════════════════════════════════════ */
 
-/* ── Miuix：整页大字标题 + 独立白色卡片 + 彩色图标块 ─────────── */
-body.ui-miuix #settingsSheet.settings-page {
-  background: var(--bg) !important;
-}
-body.ui-miuix #settingsSheet .mi-top {
-  padding: calc(var(--safe-t) + 30px) 24px 14px !important;
-  background: var(--bg) !important;
-}
-body.ui-miuix #settingsSheet .mi-back { display: none !important; }
-body.ui-miuix #settingsSheet .mi-title {
-  font-size: 36px !important;
-  font-weight: 650 !important;
-  letter-spacing: -.8px !important;
-  color: var(--fg) !important;
-}
-body.ui-miuix #settingsSheet .mi-sub { display: none !important; }
-body.ui-miuix #settingsSheet .mi-scroll {
-  /* 底部要留够原生悬浮底栏的高度（app.css 里 body.native-shell .mi-scroll
-     原本是 128px，这里别覆盖小了，否则最后一行被底栏盖住）。 */
-  padding: 0 18px calc(128px + var(--safe-b)) !important;
-}
-/* 卡片：每张独立、圆角 22px、纯白/深色面 */
-body.ui-miuix #settingsSheet .mi-card {
-  background: var(--ui-surface) !important;
-  border-radius: 22px !important;
-  margin: 0 0 16px !important;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, .04) !important;
-  border: 1px solid var(--ui-border) !important;
-}
-body.ui-miuix #settingsSheet .mi-sec {
-  font-size: 13px !important;
-  font-weight: 500 !important;
-  color: var(--fg3) !important;
-  padding: 6px 6px 10px !important;
-}
-/* 行：图标可见 + 标题说明两行，和截图的 20px 圆角卡片一致 */
-body.ui-miuix #settingsSheet .mi-ico {
-  display: flex !important;
-  width: 38px !important;
-  height: 38px !important;
-  border-radius: 10px !important;
-  background: var(--ui-accent-soft) !important;
-  color: var(--accent) !important;
-  font-size: 18px !important;
-}
-body.ui-miuix #settingsSheet .mi-row {
-  min-height: 76px !important;
-  padding: 10px 18px !important;
-  gap: 14px !important;
-  border-bottom: 1px solid var(--ui-divider) !important;
-}
-body.ui-miuix #settingsSheet .mi-row-main b {
-  font-size: 16px !important;
-  font-weight: 550 !important;
-}
-body.ui-miuix #settingsSheet .mi-row-main small {
-  font-size: 12.5px !important;
-  color: var(--fg3) !important;
-}
-/* 强调色行：app.css 里 .mi-row.accent-row .mi-row-main { flex: 1 1 100% }
-   是图标隐藏时代的写法 —— 现在图标显示出来了，main 再占 100% 会把图标挤成
-   单独一行。把 main 的基准改回「图标之后剩下的宽度」。 */
-body.ui-miuix #settingsSheet .mi-row.accent-row .mi-row-main {
-  flex: 1 1 0;
-  min-width: 0;
-}
-body.ui-miuix #settingsSheet .mi-row.accent-row .mi-acts {
-  flex: 1 1 100%;
-  margin-top: 10px;
-}
-
-/* 「界面风格」行右侧：两个风格各一颗，**都必须可见可点**。
-   上一版把未选中的那颗设成 display:none，宽度 0，用户根本点不到 ——
-   那就是「切换不了」的直接原因。现在做成小分段控件：
-   选中的有底色，未选中的是淡色描边，一眼看得出两个都能点。 */
-body.ui-miuix #settingsSheet #uiStyleRow .mi-acts {
-  display: flex !important;
-  align-items: center !important;
-  gap: 6px !important;
-}
-body.ui-miuix #settingsSheet #uiStyleRow .mi-pill {
-  display: inline-flex !important;
-  align-items: center !important;
-  justify-content: center !important;
-  min-width: 62px !important;
-  padding: 7px 12px !important;
-  border: 1px solid var(--ui-border) !important;
-  border-radius: 12px !important;
-  background: transparent !important;
-  color: var(--fg2) !important;
-  font-size: 12.5px !important;
-  transition: background var(--ui-dur) var(--ui-ease),
-              color var(--ui-dur) var(--ui-ease),
-              border-color var(--ui-dur) var(--ui-ease);
-}
-body.ui-miuix #settingsSheet #uiStyleRow .mi-pill.on {
-  background: var(--ui-accent-soft-strong) !important;
-  border-color: var(--ui-border-strong) !important;
-  color: var(--accent) !important;
-  font-weight: 600 !important;
-}
+/* Miuix 设置样式统一收敛到文件末尾「Miuix / HyperOS 设置（v3）」。 */
 
 /* ── Material：浅灰分组底 + 白色整块列表 + 小标题 + 回退箭头 ─── */
 body.ui-material #settingsSheet.settings-page {
@@ -1443,60 +1343,7 @@ body[data-glass] #topbar, body[data-glass] #ctxBar {
 .mi-card .mi-budget-chips { padding: 2px 16px 14px; }
 .mi-card .mi-budget-chips + .mi-row { border-top: 1px solid var(--line); }
 
-/* ================= HyperOS 风格设置（对标小米设置截图，独立实现） ================= */
-body.ui-miuix #settingsSheet.settings-page { background: #f2f3f5 !important; }
-body.dark.ui-miuix #settingsSheet.settings-page { background: #000 !important; }
-body.ui-miuix #settingsSheet .mi-top { background: transparent !important; padding: calc(var(--safe-t) + 16px) 20px 10px !important; min-height: 0; }
-body.ui-miuix #settingsSheet:not(.subpage) .mi-top { justify-content: center; }
-body.ui-miuix #settingsSheet:not(.subpage) .mi-title { font-size: 32px !important; font-weight: 650 !important; letter-spacing: -.5px !important; }
-body.ui-miuix #settingsSheet.subpage .mi-top { flex-direction: column; align-items: flex-start; gap: 8px; padding-top: calc(var(--safe-t) + 12px) !important; }
-body.ui-miuix #settingsSheet.subpage .mi-back {
-  display: inline-flex !important; align-items: center; justify-content: center;
-  width: 38px !important; height: 38px !important; border-radius: 50% !important;
-  background: transparent !important; border: 0 !important; margin-left: -8px;
-  color: var(--fg); font-size: 28px; padding-bottom: 5px; line-height: 1;
-}
-body.ui-miuix #settingsSheet.subpage .mi-title { font-size: 28px !important; font-weight: 650 !important; letter-spacing: -.4px !important; }
-body.ui-miuix #settingsSheet .mi-scroll { padding: 0 14px calc(128px + var(--safe-b)) !important; }
-body.ui-miuix #settingsSheet .mi-card {
-  background: #ffffff !important; border: 0 !important; border-radius: 20px !important;
-  box-shadow: none !important; margin: 0 0 16px !important;
-}
-body.dark.ui-miuix #settingsSheet .mi-card { background: #1c1c1e !important; }
-body.ui-miuix #settingsSheet .mi-sec { font-size: 12px !important; font-weight: 500 !important; color: #8e8e93 !important; padding: 10px 8px 8px !important; }
-body.ui-miuix #settingsSheet .mi-row { position: relative; border-bottom: 0 !important; min-height: 64px !important; padding: 10px 18px !important; gap: 14px !important; }
-body.ui-miuix #settingsSheet .mi-card > .mi-row:not(:last-child)::after {
-  content: ""; position: absolute; left: 18px; right: 0; bottom: 0; height: 1px;
-  background: rgba(0, 0, 0, .055); pointer-events: none;
-}
-body.dark.ui-miuix #settingsSheet .mi-card > .mi-row:not(:last-child)::after { background: rgba(255, 255, 255, .08); }
-body.ui-miuix #settingsSheet .mi-row-main b { font-size: 16px !important; font-weight: 500 !important; letter-spacing: 0 !important; }
-body.ui-miuix #settingsSheet .mi-row-main small { font-size: 12px !important; color: #8e8e93 !important; }
-body.ui-miuix #settingsSheet .mi-chev { color: #c7c7cc !important; font-size: 22px !important; }
-body.dark.ui-miuix #settingsSheet .mi-chev { color: #5a5a5e !important; }
-/* 二级页像小米蓝牙设置：纯文字行，不摆小图标 */
-html body.ui-miuix #settingsSheet .settings-subpage .mi-ico { display: none !important; }
-html body.ui-miuix #settingsSheet .settings-subpage .mi-row { padding-left: 20px !important; }
-body.ui-miuix #settingsSheet .settings-subpage .mi-card > .mi-row:not(:last-child)::after { left: 20px; }
-/* 分类首页：彩色圆角方块 + 白色 SVG 图标 */
-body.ui-miuix #settingsSheet .settings-cat-row { min-height: 68px !important; padding: 10px 16px !important; gap: 14px !important; }
-html body.ui-miuix #settingsSheet .settings-cat-row .mi-ico {
-  display: flex !important; align-items: center; justify-content: center;
-  width: 36px !important; height: 36px !important; border-radius: 10px !important;
-  background: #3482ff !important; color: #ffffff !important;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .22);
-}
-html body.ui-miuix #settingsSheet .settings-cat-row .mi-ico .icon { width: 20px; height: 20px; stroke-width: 1.9; color: #ffffff !important; }
-html body.ui-miuix #settingsSheet .settings-cat-row[data-settings-page="appearance"] .mi-ico { background: #8b5cf6 !important; }
-html body.ui-miuix #settingsSheet .settings-cat-row[data-settings-page="model"] .mi-ico { background: #3482ff !important; }
-html body.ui-miuix #settingsSheet .settings-cat-row[data-settings-page="capabilities"] .mi-ico { background: #0fb5a6 !important; }
-html body.ui-miuix #settingsSheet .settings-cat-row[data-settings-page="permission"] .mi-ico { background: #ff453a !important; }
-html body.ui-miuix #settingsSheet .settings-cat-row[data-settings-page="prompt"] .mi-ico { background: #ff9500 !important; }
-html body.ui-miuix #settingsSheet .settings-cat-row[data-settings-page="usage"] .mi-ico { background: #34c759 !important; }
-html body.ui-miuix #settingsSheet .settings-cat-row[data-settings-page="language"] .mi-ico { background: #5e5ce6 !important; }
-html body.ui-miuix #settingsSheet .settings-cat-row[data-settings-page="data"] .mi-ico { background: #8e8e93 !important; }
-body.ui-miuix #settingsSheet .settings-cat-row .mi-row-main b { font-size: 16.5px !important; font-weight: 550 !important; }
-body.ui-miuix #settingsSheet .settings-cat-row .mi-row-main small { font-size: 12px !important; white-space: normal; }
+/* （旧 HyperOS 设置块已并入文件末尾 v3 块） */
 
 /* 欢迎页三个提示：恢复液态玻璃底（半透明 + 模糊 + 高光边） */
 .empty { background: linear-gradient(180deg, rgba(52, 130, 255, .07), rgba(139, 92, 246, .05) 55%, transparent 88%); border-radius: 28px; }
@@ -1526,66 +1373,209 @@ body.dark .hint {
      emphasized easing cubic-bezier(.2,0,0,1)。
    只移植数值与结构，不复制 Kotlin 代码。 */
 
-/* ── Miuix：按 miuix 真实尺寸校准 ── */
+/* ── Miuix / HyperOS 设置（v3：对照小米系统设置 & KernelSU Miuix 截图重做） ──
+   实测（1440px 截图 ÷3.5 → dp）：
+   · 大标题左对齐 ~32px / 字重 500，左边距 24px；二级页 ← 箭头独占一行、大标题在下一行
+   · 卡片 #FFF / #242424，圆角 16px，左右 14px，卡间 12px，卡内无分隔线
+   · 行：左内边距 18px、标题 17px(500)、摘要 14px 灰；两行 ~72px、单行 ~60px
+   · 分类图标 34px 圆角方块（Xiaomi 调色板）+ 白色 SVG；二级页不摆图标
+   · 开关 51×29、圆点 21、起点 4、行程 22；关 #E6E6E6 / 深 #4A4A4A
+   · 首页搜索框：高 46、圆角 23、浅 #ECECEE / 深 #242424 */
 body.ui-miuix #settingsSheet.settings-page { background: #f7f7f7 !important; }
 body.dark.ui-miuix #settingsSheet.settings-page { background: #000 !important; }
+
+body.ui-miuix #settingsSheet .mi-top {
+  justify-content: flex-start !important;
+  align-items: flex-start !important;
+  background: transparent !important;
+  padding: calc(var(--safe-t) + 30px) 24px 12px !important;
+  min-height: 0 !important;
+}
+body.ui-miuix #settingsSheet .mi-back { display: none !important; }
 body.ui-miuix #settingsSheet:not(.subpage) .mi-title {
-  /* miuix Title1 = 32sp Normal（之前 650 太重，小米大标题是常规字重） */
-  font-size: 32px !important; font-weight: 400 !important; letter-spacing: 0 !important;
+  font-size: 32px !important;
+  font-weight: 500 !important;
+  letter-spacing: 0 !important;
+  line-height: 1.2 !important;
+  color: #000 !important;
 }
+body.dark.ui-miuix #settingsSheet:not(.subpage) .mi-title { color: #f2f2f2 !important; }
+body.ui-miuix #settingsSheet .mi-sub { display: none !important; }
+
+body.ui-miuix #settingsSheet.subpage .mi-top {
+  flex-direction: column !important;
+  align-items: flex-start !important;
+  gap: 4px !important;
+  padding: calc(var(--safe-t) + 8px) 24px 12px !important;
+}
+body.ui-miuix #settingsSheet.subpage .mi-back {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: 40px !important;
+  height: 40px !important;
+  margin-left: -10px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 50% !important;
+  background: transparent !important;
+  color: #000 !important;
+  font-size: 26px !important;
+  font-weight: 400 !important;
+  line-height: 1 !important;
+}
+body.dark.ui-miuix #settingsSheet.subpage .mi-back { color: #f2f2f2 !important; }
 body.ui-miuix #settingsSheet.subpage .mi-title {
-  /* miuix Title2 = 24sp */
-  font-size: 24px !important; font-weight: 400 !important; letter-spacing: 0 !important;
+  font-size: 30px !important;
+  font-weight: 500 !important;
+  letter-spacing: 0 !important;
+  line-height: 1.2 !important;
+  color: #000 !important;
 }
-body.ui-miuix #settingsSheet .mi-scroll { padding: 0 12px calc(128px + var(--safe-b)) !important; }
+body.dark.ui-miuix #settingsSheet.subpage .mi-title { color: #f2f2f2 !important; }
+
+/* 首页搜索框（HyperOS 设置页顶部同款） */
+#settingsSheet .settings-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 46px;
+  margin: 4px 0 12px;
+  padding: 0 18px;
+  border-radius: 23px;
+  background: #ececee;
+  color: #8e8e93;
+}
+body.dark #settingsSheet .settings-search { background: #242424; color: #8e8e93; }
+#settingsSheet .settings-search .icon { width: 20px; height: 20px; flex: none; stroke-width: 1.8; }
+#settingsSheet .settings-search input {
+  flex: 1 1 auto; min-width: 0; height: 100%;
+  border: 0; outline: 0; background: transparent;
+  font-family: var(--sans); font-size: 15px; color: var(--fg);
+}
+#settingsSheet .settings-search input::placeholder { color: #8e8e93; }
+
+/* 列表：卡片圆角 16、左右 14、卡间 12、无分隔线 */
+body.ui-miuix #settingsSheet .mi-scroll { padding: 0 14px calc(128px + var(--safe-b)) !important; }
 body.ui-miuix #settingsSheet .mi-card {
-  /* miuix CardDefaults.CornerRadius = 16dp；CardSegment 外边距 12dp、组间距 6dp */
-  border-radius: 16px !important; margin: 0 0 6px !important;
-  background: #ffffff !important; border: 0 !important; box-shadow: none !important;
+  background: #ffffff !important;
+  border: 0 !important;
+  border-radius: 16px !important;
+  box-shadow: none !important;
+  margin: 0 0 12px !important;
+  overflow: hidden !important;
 }
 body.dark.ui-miuix #settingsSheet .mi-card { background: #242424 !important; }
+body.ui-miuix #settingsSheet .mi-card > .mi-row:not(:last-child)::after {
+  content: none !important;
+  display: none !important;
+}
+
+/* 分组标题：灰色常规 14px */
 body.ui-miuix #settingsSheet .mi-sec {
-  /* miuix SmallTitle：subtitle 14sp Bold，InsideMargin 28/8dp，色 onBackgroundVariant */
-  font-size: 14px !important; font-weight: 700 !important;
-  color: #8c93b0 !important; padding: 8px 16px !important;
+  font-size: 14px !important;
+  font-weight: 400 !important;
+  color: #8e8e93 !important;
+  padding: 8px 18px !important;
 }
-body.dark.ui-miuix #settingsSheet .mi-sec { color: #787e96 !important; }
+body.dark.ui-miuix #settingsSheet .mi-sec { color: #8e8e93 !important; }
+
+/* 行 */
 body.ui-miuix #settingsSheet .mi-row {
-  /* BasicComponentDefaults.InsideMargin = 16dp；标题 17sp Medium + 摘要 14sp */
-  min-height: 64px !important; padding: 12px 16px !important; gap: 12px !important;
+  min-height: 60px !important;
+  padding: 14px 18px !important;
+  gap: 14px !important;
+  border-bottom: 0 !important;
 }
+body.ui-miuix #settingsSheet .mi-row-main { gap: 2px !important; }
 body.ui-miuix #settingsSheet .mi-row-main b {
-  font-size: 17px !important; font-weight: 500 !important; letter-spacing: 0 !important;
+  font-size: 17px !important;
+  font-weight: 500 !important;
+  letter-spacing: 0 !important;
+  line-height: 1.3 !important;
+  color: #000 !important;
 }
+body.dark.ui-miuix #settingsSheet .mi-row-main b { color: #f2f2f2 !important; }
 body.ui-miuix #settingsSheet .mi-row-main small {
-  /* onSurfaceVariantSummary = 0x99000000（60% 黑）/ 深色 0x80FFFFFF（50% 白） */
-  font-size: 14px !important; color: rgba(0, 0, 0, .6) !important; line-height: 1.35 !important;
+  font-size: 14px !important;
+  color: #8e8e93 !important;
+  line-height: 1.35 !important;
 }
 body.dark.ui-miuix #settingsSheet .mi-row-main small { color: rgba(255, 255, 255, .5) !important; }
-body.ui-miuix #settingsSheet .mi-card > .mi-row:not(:last-child)::after {
-  left: 16px; background: #e0e0e0 !important;
+body.ui-miuix #settingsSheet .mi-chev { color: #c7c7cc !important; font-size: 20px !important; font-weight: 300 !important; }
+body.dark.ui-miuix #settingsSheet .mi-chev { color: #5a5a5e !important; }
+
+/* 二级页不显示图标（小米二级页纯文字行）；首页分类：34px 彩色方块 + 白色图标 */
+html body.ui-miuix #settingsSheet .settings-subpage .mi-ico { display: none !important; }
+body.ui-miuix #settingsSheet .settings-subpage .mi-row { padding-left: 18px !important; }
+body.ui-miuix #settingsSheet .settings-cat-row { min-height: 68px !important; padding: 12px 18px !important; gap: 14px !important; }
+html body.ui-miuix #settingsSheet .settings-cat-row .mi-ico {
+  display: flex !important; align-items: center; justify-content: center;
+  width: 34px !important; height: 34px !important;
+  border-radius: 11px !important;
+  background: #3482ff !important;
+  color: #ffffff !important;
+  box-shadow: none !important;
+  font-size: 18px !important;
 }
-body.dark.ui-miuix #settingsSheet .mi-card > .mi-row:not(:last-child)::after { background: #393939 !important; }
-body.ui-miuix #settingsSheet .settings-subpage .mi-row { padding-left: 16px !important; }
-body.ui-miuix #settingsSheet .settings-subpage .mi-card > .mi-row:not(:last-child)::after { left: 16px; }
-/* miuix Switch：49×28，thumb 20，start 4，travel 21；开=primary 关=#E6E6E6(深#505050) */
+html body.ui-miuix #settingsSheet .settings-cat-row .mi-ico .icon { width: 20px; height: 20px; stroke-width: 2; color: #ffffff !important; }
+html body.ui-miuix #settingsSheet .settings-cat-row[data-settings-page="appearance"] .mi-ico { background: #8b7be8 !important; }
+html body.ui-miuix #settingsSheet .settings-cat-row[data-settings-page="language"] .mi-ico { background: #4ba6f7 !important; }
+html body.ui-miuix #settingsSheet .settings-cat-row[data-settings-page="model"] .mi-ico { background: #4980f7 !important; }
+html body.ui-miuix #settingsSheet .settings-cat-row[data-settings-page="capabilities"] .mi-ico { background: #61cb51 !important; }
+html body.ui-miuix #settingsSheet .settings-cat-row[data-settings-page="permission"] .mi-ico { background: #f0645a !important; }
+html body.ui-miuix #settingsSheet .settings-cat-row[data-settings-page="prompt"] .mi-ico { background: #f6b93b !important; }
+html body.ui-miuix #settingsSheet .settings-cat-row[data-settings-page="usage"] .mi-ico { background: #34b3a6 !important; }
+html body.ui-miuix #settingsSheet .settings-cat-row[data-settings-page="data"] .mi-ico { background: #9aa0a6 !important; }
+body.ui-miuix #settingsSheet .settings-cat-row .mi-row-main b { font-size: 17px !important; font-weight: 500 !important; }
+body.ui-miuix #settingsSheet .settings-cat-row .mi-row-main small { font-size: 14px !important; white-space: normal; }
+
+/* 开关：51×29，圆点 21，起点 4，行程 22 */
 body.ui-miuix #settingsSheet .mi-switch {
-  width: 49px !important; height: 28px !important; border-radius: 14px !important;
+  width: 51px !important; height: 29px !important; border-radius: 15px !important;
   background: #e6e6e6 !important;
-  transition: background-color .346s cubic-bezier(.3, 1.4, .4, 1) !important;
+  transition: background-color .32s cubic-bezier(.3, 1.2, .4, 1) !important;
 }
-body.dark.ui-miuix #settingsSheet .mi-switch { background: #505050 !important; }
+body.dark.ui-miuix #settingsSheet .mi-switch { background: #4a4a4a !important; }
 body.ui-miuix #settingsSheet .mi-switch.on { background: var(--accent) !important; }
 body.ui-miuix #settingsSheet .mi-switch::after {
-  top: 4px !important; left: 4px !important; width: 20px !important; height: 20px !important;
-  background: #ffffff !important; box-shadow: 0 1px 3px rgba(0, 0, 0, .18) !important;
-  transition: transform .346s cubic-bezier(.3, 1.4, .4, 1) !important;
+  top: 4px !important; left: 4px !important; width: 21px !important; height: 21px !important;
+  background: #ffffff !important; box-shadow: 0 1px 3px rgba(0, 0, 0, .2) !important;
+  transition: transform .32s cubic-bezier(.3, 1.2, .4, 1) !important;
 }
-body.ui-miuix #settingsSheet .mi-switch.on::after { transform: translateX(21px) !important; }
-/* 分类首页行：标题 17sp，图标块 36dp 圆角 10（HyperOS 分类图标） */
-body.ui-miuix #settingsSheet .settings-cat-row { min-height: 68px !important; padding: 12px 16px !important; }
-body.ui-miuix #settingsSheet .settings-cat-row .mi-row-main b { font-size: 17px !important; font-weight: 500 !important; }
-body.ui-miuix #settingsSheet .settings-cat-row .mi-row-main small { font-size: 13px !important; }
+body.ui-miuix #settingsSheet .mi-switch.on::after { transform: translateX(22px) !important; }
+
+/* 强调色行（沿用旧结构约束） */
+body.ui-miuix #settingsSheet .mi-row.accent-row .mi-row-main { flex: 1 1 0; min-width: 0; }
+body.ui-miuix #settingsSheet .mi-row.accent-row .mi-acts { flex: 1 1 100%; margin-top: 10px; }
+
+/* 「界面风格」两颗胶囊都必须可见可点 */
+body.ui-miuix #settingsSheet #uiStyleRow .mi-acts {
+  display: flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+}
+body.ui-miuix #settingsSheet #uiStyleRow .mi-pill {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  min-width: 62px !important;
+  padding: 7px 12px !important;
+  border: 1px solid var(--line) !important;
+  border-radius: 12px !important;
+  background: transparent !important;
+  color: var(--fg2) !important;
+  font-size: 14px !important;
+  transition: background var(--ui-dur) var(--ui-ease),
+              color var(--ui-dur) var(--ui-ease),
+              border-color var(--ui-dur) var(--ui-ease);
+}
+body.ui-miuix #settingsSheet #uiStyleRow .mi-pill.on {
+  background: var(--accent) !important;
+  border-color: var(--accent) !important;
+  color: #ffffff !important;
+  font-weight: 500 !important;
+}
 
 /* ── Material 3：按 M3 规范校准 ── */
 body.ui-material #settingsSheet.settings-page { background: var(--bg) !important; }

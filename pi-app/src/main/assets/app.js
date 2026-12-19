@@ -9465,6 +9465,25 @@ var slashCache = { at: 0, prompts: [], skills: [] };
     var home = document.createElement('div');
     home.id = 'settingsHome';
     home.className = 'settings-home';
+    // 首页搜索框（HyperOS 设置页顶部同款）：按文字筛选分类行
+    var sbox = document.createElement('label');
+    sbox.className = 'settings-search';
+    sbox.innerHTML = '<svg class="icon" aria-hidden="true"><use href="#i-search"></use></svg>' +
+      '<input id="settingsSearchInput" placeholder="搜索设置项" autocomplete="off" spellcheck="false">';
+    home.appendChild(sbox);
+    var sinp = sbox.querySelector('input');
+    sinp.addEventListener('input', function () {
+      var q = String(sinp.value || '').trim().toLowerCase();
+      Array.prototype.forEach.call(home.querySelectorAll('.settings-cat-card'), function (card) {
+        var any = false;
+        Array.prototype.forEach.call(card.querySelectorAll('.settings-cat-row'), function (row) {
+          var hit = !q || String(row.textContent || '').toLowerCase().indexOf(q) >= 0;
+          row.classList.toggle('hidden', !hit);
+          if (hit) any = true;
+        });
+        card.classList.toggle('hidden', !any);
+      });
+    });
     // 分组卡片（像小米设置的多个白卡分组）：核心能力 / 外观语言 / 提示词与数据
     var CARD_GROUPS = [['appearance', 'language'], ['model', 'capabilities', 'permission', 'prompt'], ['usage', 'data']];
     var CAT_ICONS = { appearance: 'i-sun', model: 'i-cpu', capabilities: 'i-toggle', permission: 'i-shield',
