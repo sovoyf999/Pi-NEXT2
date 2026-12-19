@@ -17,7 +17,7 @@
         "tools/verify-pi-runtime.mjs": "b7350cb145ec76da4311fdb9a8a4a84526d23cbc73005c5c4387fc252d127ae0",
         "tools/verify-keyboard-pos.mjs": "a37ca7133f307fb82d2265cf972a931635e5a55dbdc28476c262a9768374d0a6",
         "tools/verify-ask-unit.test.mjs": "fdf5b8b91829c8f4a97b575c9b579cdbe7bd279e08fbdcca9f3c091b1abc3f00",
-        "tools/verify-pi-runtime.test.mjs": "54a1aa935bb4a19242e79ad04e880335bd1fa243d81fbad49f49c5981404c72b",
+        "tools/verify-pi-runtime.test.mjs": "8cdc556aca463ea609ab00686b6be78f5a1f4cb05af408e3fea01017f2325de6",
         "tools/verify-keyboard-pos.test.mjs": "c39731307552594eac57e1a0450f947a18cdf2270216987da462f3ce07ca2cf7",
         "tools/verify-governance-unit.mjs": "a3b00fbee5bc8e632f115c2102fd0009895cdc628d0ced4b3ae23a3864d50da5",
         "tools/verify-governance-unit.test.mjs": "c3339ab874b6c05e7aa2c3d969c4f9d456b5c4fc5d57e0f8f09bf00f69375298",

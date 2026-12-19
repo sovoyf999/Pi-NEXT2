@@ -274,7 +274,7 @@ scenario("access_chip_parses_text",
     const p = path.join(d, "pi-app/src/main/assets/app.js");
     const c = fs.readFileSync(p, "utf8");
     const next = c.replace(
-      "var on = true, deny = false;\n      try { if (bridge && bridge.getApproveTools) on = !!bridge.getApproveTools(); } catch (e) {}\n      try { if (bridge && bridge.getPermissionDeny) deny = !!bridge.getPermissionDeny(); } catch (e) {}\n      var next = deny ? true : !on;",
+      "$('accessChip').addEventListener('click', function () { openPermSheet(); });",
       "var txt = $('accessChip').textContent;\n      var deny = txt.indexOf('拒绝') >= 0;\n      var on = deny ? true : (txt.indexOf('开') < 0);\n      var next = on;",
     );
     fs.writeFileSync(p, next);
