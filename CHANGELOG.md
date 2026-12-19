@@ -15,6 +15,13 @@
 
 ---
 
+## 1.7.2 — versionCode 108
+
+主题：修「干净安装后一个内置技能都没有」。
+
+- **内置技能在聊天路径也播种**：`ensureBuiltinSkills()` 此前只在 Shell（TUI）拉起时调用，聊天走的是 RPC 模式，这条路径从来没播种过 —— 所以删掉重装后 `~/.pi/agent/skills` 是空的，界面上技能数为 0。现在 RPC 启动前同样播种，两条拉起路径行为一致。
+- **门禁补强**：`verify-builtin-skills` 现在要求 `ensureBuiltinSkills()` 至少被调用两次（TUI + RPC），并新增一条自测（只留 TUI 调用时必须变红）。
+
 ## 1.7.1 — versionCode 107
 
 主题：Pi 内置治理技能、设置搜索覆盖二级菜单、删除无用的界面动效开关。

@@ -42,6 +42,13 @@ for (const id of SKILLS) {
 
 const svc = read("pi-app/src/main/java/dev/pidesktop/PiService.java");
 must(svc.includes("ensureBuiltinSkills"), "PiService.java: 缺少 ensureBuiltinSkills 内置技能播种");
+// 播种必须两条拉起路径都调用：TUI（Shell 模式）与 RPC（聊天）。只挂 TUI 时，
+// 干净安装后聊天界面的技能列表是空的 —— 用户看到的「一个技能都没有」就是这么来的。
+{
+  const calls = (svc.match(/^\s*ensureBuiltinSkills\(\);\s*$/gm) || []).length;
+  must(calls >= 2,
+    `PiService.java: ensureBuiltinSkills() 只被调用 ${calls} 次；TUI 与 RPC 两条拉起路径都要播种`);
+}
 
 const disc = read("pi-app/src/main/assets/pi-discipline.js");
 for (const id of ["ssot-engineering", "ssot-branch-pr-labels", "ssot-ci-concurrency",
