@@ -43,3 +43,23 @@ jobs:
         uses: github/codeql-action/analyze@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
         with:
           category: "/language:${{ matrix.language }}"
+
+  # Aggregator-Only：分支保护只锁 codeql-gate，不锁 Analyze (<language>) 分片名。
+  codeql-gate:
+    name: codeql-gate
+    needs: analyze
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Aggregate CodeQL shards
+        env:
+          ANALYZE_RESULT: ${{ needs.analyze.result }}
+        run: |
+          set -eu
+          echo "analyze=$ANALYZE_RESULT"
+          if [ "$ANALYZE_RESULT" != "success" ]; then
+            echo "::error::CodeQL analyze 未成功（$ANALYZE_RESULT）"
+            exit 1
+          fi
+          echo "codeql-gate OK"

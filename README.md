@@ -431,8 +431,8 @@ node tools/verify-schedule-unit.test.mjs
 
 | 工作流 | 何时跑 | 管什么 |
 | --- | --- | --- |
-| `ci.yml` | push / PR 到 `main` | 代码对不对：9 个脚本语法、两个单测、五个门禁自测、`gcc -fsyntax-only`、actionlint、治理门禁、防篡改门禁；外加一个 `android-build` 作业真跑 `assembleRelease`（JDK 21 + `platforms;android-37.0` + `build-tools;37.0.0`） |
-| `codeql.yml` | push / PR 到 `main`，外加每周一 | CodeQL 扫描（javascript-typescript / java-kotlin / python / actions 四种语言，`build-mode: none`） |
+| `ci.yml` | push / PR 到 `main` | 先由 `scripts/ci_router.py` 分流（纯文档 PR 走 Fast-Path，未知路径与 `main` push 一律 fail-closed 走全量）；代码对不对：脚本语法、单测、门禁自测、`gcc -fsyntax-only`、actionlint、治理门禁、防篡改门禁；`android-build` 真跑 `assembleRelease`（JDK 21 + `platforms;android-37.0` + `build-tools;37.0.0`）；末尾 `ci-gate` 聚合全部结果 |
+| `codeql.yml` | push / PR 到 `main`，外加每周一 | CodeQL 扫描（javascript-typescript / java-kotlin / python / actions 四种语言，`build-mode: none`），末尾 `codeql-gate` 聚合成一个必需检查 |
 | `pr-governance.yml` | PR 事件（开、改、同步、重开、打标签、转正式） | 这个 PR 该不该进（英文 Conventional 标题、中文摘要 + Summary、Verification 勾选清单、关联 Issue、半径、新鲜度、外发） |
 | `release.yml` | 发布 Release 时 | 校验 tag 的提交是 `origin/main` 的祖先、Release 说明含 SHA-256 与当前 `versionName` |
 | `scorecard.yml` | push 到 `main`、每周一、分支保护规则变更 | OpenSSF Scorecard 打分，结果进 Security 页 |
@@ -476,14 +476,15 @@ Kotlin 插件报「找不到」，而该版本在仓库里明明是 200）。`as
 
 ## 第三方组件
 
-Pi 为 GPL-3.0-or-later 许可。运行时包含 Node.js、bash、git（GPLv2）、curl（MIT）、jq（MIT）、ripgrep、fd、
+Pi 为 AGPL-3.0-or-later 许可。运行时包含 Node.js、bash、git（GPLv2）、curl（MIT）、jq（MIT）、ripgrep、fd、
 Python、ffmpeg 及依赖。界面包含 xterm.js（MIT）、marked（MIT）、DOMPurify
 （Apache-2.0 / MPL-2.0）、miuix（Apache-2.0，设置页设计参数来源）与 OFL 字体。
 详见 [THIRD-PARTY.md](THIRD-PARTY.md)、`assets/licenses/` 与 `assets/fonts/`。
 
 ## 许可证
 
-原创代码自 v1.7.0 起使用 [GPL-3.0-or-later](LICENSE)（v1.6.0 及更早版本为 MIT）。
-改许可的原因：按用户要求引入 GPL-3.0 的 KernelSU-Style-UI-Kit 设计参考并移植
-miuix（Apache-2.0）的设置页参数，GPL 与 MIT 单向兼容，整项目转为 GPL 才能合法并入。
+原创代码自 v1.7.0 起使用 [AGPL-3.0-or-later](LICENSE)（v1.6.0 及更早版本为 MIT）。
+v1.7.0 开发线先以 GPL-3.0-or-later 发布，现已改为 AGPL：第 13 条把 copyleft 延伸到
+通过网络与本程序交互的用户，正对应「本机运行时向其他应用/设备开放 HTTP/RPC 端点」的形态；
+同时仍可合法并入 GPL-3.0 的 KernelSU-Style-UI-Kit 设计参考与 miuix（Apache-2.0）设置页参数。
 第三方组件保留各自许可证。

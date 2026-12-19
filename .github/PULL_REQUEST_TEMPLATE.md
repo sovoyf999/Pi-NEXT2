@@ -2,20 +2,30 @@
 PR 标题必须是英文 Conventional Commits：
   <type>(scope): <English description>
   例：fix(ui): keep the login save button above the dock
-正文顶部先写原生中文摘要（## 简体中文），再写英文 Summary。
+正文结构：顶部折叠的中文摘要（<details><summary>简体中文</summary>）+ 英文正文
++ Tracking（Closes #N / Refs: #N / Tracking: none）+ Verification 勾选清单。
+旧的 `## 简体中文` 标题已废弃，门禁会拒绝。
 -->
 
-## 简体中文
+<details>
+<summary>简体中文</summary>
 
-<!-- 用中文写清动机、做法、影响范围与验证结论。 -->
+### 摘要
+- 说明本 PR 解决的问题、核心改动及影响范围。
+
+### 验证
+- 列出实际执行的本地门禁命令与结果。
+
+</details>
 
 ## Summary
 
-<!-- English summary: motivation, approach, impact and verification. -->
+- What changed and why.
 
-## Related Issues
+## Tracking
 
-<!-- 必须至少引用一个同仓 Issue：Closes #123 / Refs #123 / Issue URL -->
+<!-- Use exactly one of: Closes #N / Refs: #N / Tracking: none -->
+Tracking: none
 
 ## Verification
 

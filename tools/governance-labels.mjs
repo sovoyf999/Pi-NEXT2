@@ -21,6 +21,10 @@ export const LABELS = [
   { name: "allow-core-edit", color: "f9d0c4", description: "允许修改信任边界核心实现" },
   { name: "large-pr-approved", color: "d4c5f9", description: "已批准的爆炸半径豁免" },
   { name: "stale-base-ok", color: "d4c5f9", description: "已批准的基础分支落后豁免" },
+  // 领域风险层：用真实风险替代机械行数阈值（不再加 size:XL 这类标签）。
+  { name: "review:security", color: "5319e7", description: "涉及认证、权限、CI 工作流或安全边界" },
+  { name: "review:ci", color: "006b75", description: "修改 CI 路由、缓存或合并自动化" },
+  { name: "impact:breaking", color: "e11d21", description: "破坏性 API/ABI/schema 或行为变更" },
 ];
 
 export function renderShell(repo = "sovoyf999/pi-desktop") {

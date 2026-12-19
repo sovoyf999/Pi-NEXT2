@@ -27,6 +27,8 @@
 - **用量页顶栏重做**：大标题 + 副标题 + 精简操作；从设置页点「用量与花费」不再先关设置再切两次底栏，也不再先用空数据重画导致闪烁；额度卡不再随 usageBody 每次变化反复整块重建。
 - **状态行防遮挡**：状态文字负责省略，思考/权限确认 chip 固定可见，不再被挤掉。
 - **品牌细节**：顶栏加入 Pi 标识，用户气泡带暖色强调，发送键品牌渐变；修复其他 UI 小问题。
+- **许可改为 AGPL-3.0-or-later**：本开发线先以 GPL-3.0-or-later 发布，现改为 AGPL（第 13 条把 copyleft 覆盖到通过网络使用本程序的用户，对应本机运行时向其他应用/设备开放 HTTP/RPC 端点的形态）；`LICENSE`、README 中英双语、`THIRD-PARTY.md` 同步更新，第三方组件仍保留各自许可。
+- **治理改造（SSOT 落地）**：PR 模板与 `scripts/pr_governance.py` 迁移到 `<details><summary>简体中文</summary>` 折叠格式并补负向单测；新增 Docs Fast-Path / 未知路径 Fail-Closed 的 `ci_router.py` 与单测、`ci-gate` 与 `codeql-gate` 聚合门禁；CI 加 npm 缓存并合并重复 `npm ci`；新增 `.gitattributes`（`eol=lf`）、`review:*` / `impact:*` 标签与 `.github/tavern-experts.md` 领域专家配置。
 
 ## 1.6.0 — versionCode 105
 

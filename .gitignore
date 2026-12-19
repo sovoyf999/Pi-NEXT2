@@ -21,3 +21,7 @@ __pycache__/
 
 # TS toolchain（锁文件要提交，node_modules 不进仓库）
 node_modules/
+
+# 本地 IDE / 代理工作区
+.claude/
+.pi/locks/

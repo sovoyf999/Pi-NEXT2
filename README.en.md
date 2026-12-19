@@ -487,8 +487,8 @@ Nine workflows under `.github/workflows/`, each with its own trigger:
 
 | Workflow | Trigger | What it covers |
 | --- | --- | --- |
-| `ci.yml` | push / PR to `main` | Whether the code is right: syntax for 9 scripts, the two unit tests, five gate self-tests, `gcc -fsyntax-only`, actionlint, the governance gate, the anti-tamper gate; plus an `android-build` job that really runs `assembleRelease` (JDK 21 + `platforms;android-37.0` + `build-tools;37.0.0`) |
-| `codeql.yml` | push / PR to `main`, plus weekly | CodeQL scan (javascript-typescript / java-kotlin / python / actions, `build-mode: none`) |
+| `ci.yml` | push / PR to `main` | `scripts/ci_router.py` routes first (docs-only PRs take the fast path; unknown paths and `main` pushes fail closed to the full lane), then: script syntax, unit tests, gate self-tests, `gcc -fsyntax-only`, actionlint, the governance gate, the anti-tamper gate; an `android-build` job really runs `assembleRelease` (JDK 21 + `platforms;android-37.0` + `build-tools;37.0.0`); a final `ci-gate` aggregates every result |
+| `codeql.yml` | push / PR to `main`, plus weekly | CodeQL scan (javascript-typescript / java-kotlin / python / actions, `build-mode: none`), with a `codeql-gate` job aggregating the matrix into one required check |
 | `pr-governance.yml` | PR events (open, edit, sync, reopen, label, ready) | Whether the PR should land (English Conventional title, 简体中文 + Summary, Verification checklist, Related Issues, blast radius, freshness, outbound leaks) |
 | `release.yml` | when a Release is published | Verifies the tag's commit is an ancestor of `origin/main` and that the release body carries the SHA-256 and current `versionName` |
 | `scorecard.yml` | push to `main`, weekly, branch-protection changes | OpenSSF Scorecard, results on the Security tab |
@@ -541,14 +541,17 @@ compile errors.
 
 ## Third-party components
 
-Pi is GPL-3.0-or-later licensed. The runtime also contains Node.js, bash, git (GPLv2), curl (MIT), jq (MIT),
+Pi is AGPL-3.0-or-later licensed. The runtime also contains Node.js, bash, git (GPLv2), curl (MIT), jq (MIT),
 ripgrep, fd, Python, ffmpeg and their dependencies. The UI includes xterm.js (MIT), marked (MIT),
 DOMPurify (Apache-2.0 / MPL-2.0), miuix (Apache-2.0, source of the settings design tokens) and OFL fonts.
 See [THIRD-PARTY.md](THIRD-PARTY.md), `assets/licenses/` and `assets/fonts/`.
 
 ## License
 
-Original code is released under [GPL-3.0-or-later](LICENSE) starting with v1.7.0
-(v1.6.0 and earlier were MIT). The relicense lets the project incorporate the GPL-3.0
-KernelSU-Style-UI-Kit design reference and port miuix (Apache-2.0) settings metrics.
+Original code is released under [AGPL-3.0-or-later](LICENSE) starting with v1.7.0
+(v1.6.0 and earlier were MIT). The v1.7.0 line was first published as GPL-3.0-or-later and is
+now AGPL: section 13 extends the copyleft to users who interact with the program over a network,
+which matches a local runtime that exposes HTTP/RPC endpoints to other apps and devices, while
+still permitting the GPL-3.0 KernelSU-Style-UI-Kit design reference and miuix (Apache-2.0)
+settings metrics to be incorporated.
 Bundled third-party components keep their own licenses.

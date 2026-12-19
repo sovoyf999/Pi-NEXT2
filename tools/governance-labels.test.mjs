@@ -7,7 +7,8 @@ function t(name, fn) { try { fn(); n++; console.log("PASS " + name); } catch (e)
 t("label set covers split, lanes, status, track and existing exemptions", () => {
   const names = new Set(LABELS.map((l) => l.name));
   for (const x of ["human:architecture", "agent:ready", "lane:agent-1", "lane:agent-2", "lane:agent-3",
-    "status:in-progress", "status:blocked", "track:docs-tests", "allow-gate-edit", "allow-core-edit"]) {
+    "status:in-progress", "status:blocked", "track:docs-tests", "allow-gate-edit", "allow-core-edit",
+    "review:security", "review:ci", "impact:breaking"]) {
     assert.ok(names.has(x), `missing ${x}`);
   }
   for (const l of LABELS) {

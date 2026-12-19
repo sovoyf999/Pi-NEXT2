@@ -3,9 +3,14 @@
 
 Checks, on the pull_request event payload:
   * English Conventional Commits title
-  * top-of-body native Chinese summary (## 简体中文) followed by English Summary
-  * ## Verification checkbox list
-  * ## Related Issues with at least one same-repo issue reference
+  * top-of-body collapsible Simplified Chinese summary
+    ``<details><summary>简体中文</summary>...</details>`` followed by an English main body
+  * ``## Tracking`` with exactly one of ``Closes #N`` / ``Refs: #N`` / ``Tracking: none``
+    (``## Related Issues`` is still accepted as the legacy alias)
+  * ``## Verification`` checkbox list
+
+The legacy ``## 简体中文`` heading is rejected on purpose: keeping both formats would
+mean the gate never proves which one is canonical (SSOT anti-drift).
 """
 from __future__ import annotations
 
@@ -27,6 +32,14 @@ ISSUE_URL_RE = re.compile(
     re.IGNORECASE,
 )
 CJK_RE = re.compile(r"[㐀-䶿一-鿿]")
+LEGACY_CN_HEADING_RE = re.compile(r"^##\s*简体中文\s*$", re.MULTILINE)
+DETAILS_BLOCK_RE = re.compile(r"<details\b[^>]*>(.*?)</details>", re.IGNORECASE | re.DOTALL)
+SUMMARY_CN_RE = re.compile(
+    r"<summary>\s*简体中文\s*</summary>(.*)", re.IGNORECASE | re.DOTALL
+)
+TRACKING_OK_RE = re.compile(
+    r"^(?:Closes\s+#\d+|Refs:\s*#\d+|Tracking:\s*none)$", re.IGNORECASE
+)
 
 
 def strip_html_comments(text: str) -> str:
@@ -48,6 +61,21 @@ def parse_sections(body: str) -> tuple[dict[str, str], list[str]]:
         elif current is not None:
             sections[current].append(line)
     return {name: "\n".join(lines).strip() for name, lines in sections.items()}, order
+
+
+def chinese_block(body: str) -> str | None:
+    """Return the top collapsible Chinese summary, or None when missing."""
+    text = strip_html_comments(body or "").lstrip()
+    if not text.lower().startswith("<details"):
+        return None
+    match = DETAILS_BLOCK_RE.match(text)
+    if not match:
+        return None
+    inner = match.group(1)
+    cn = SUMMARY_CN_RE.search(inner)
+    if not cn:
+        return None
+    return cn.group(1).replace("</summary>", "").strip()
 
 
 def _has_issue_reference(text: str, repo: str | None) -> bool:
@@ -73,14 +101,25 @@ def validate_pr(pr: dict[str, Any], repo: str | None = None) -> list[str]:
         errors.append("PR 标题必须是英文 Conventional Commits（不得含中文或非 ASCII 字符）")
 
     body = str(pr.get("body") or "")
-    sections, order = parse_sections(body)
-    if not order or order[0] != "简体中文":
-        errors.append("PR 正文顶部必须首先是 `## 简体中文` 原生中文摘要")
-    elif not sections.get("简体中文", "").strip():
-        errors.append("`## 简体中文` 摘要不能为空")
-    elif not CJK_RE.search(sections.get("简体中文", "")):
-        errors.append("`## 简体中文` 摘要必须使用中文")
+    clean = strip_html_comments(body)
 
+    if LEGACY_CN_HEADING_RE.search(clean):
+        errors.append(
+            "旧的 `## 简体中文` 标题已废弃：请改用顶部 "
+            "`<details><summary>简体中文</summary>...</details>` 折叠块"
+        )
+    else:
+        cn = chinese_block(body)
+        if cn is None:
+            errors.append(
+                "PR 正文顶部必须是 `<details><summary>简体中文</summary>...</details>` 折叠中文摘要"
+            )
+        elif not cn:
+            errors.append("折叠块里的简体中文摘要不能为空")
+        elif not CJK_RE.search(cn):
+            errors.append("折叠块里的摘要必须使用中文")
+
+    sections, order = parse_sections(body)
     summary = sections.get("Summary")
     if summary is None:
         errors.append("缺少 `## Summary` 英文摘要")
@@ -88,8 +127,6 @@ def validate_pr(pr: dict[str, Any], repo: str | None = None) -> list[str]:
         errors.append("`## Summary` 不能为空")
     elif CJK_RE.search(summary):
         errors.append("`## Summary` 必须使用英文")
-    elif "简体中文" in order and "Summary" in order and order.index("简体中文") > order.index("Summary"):
-        errors.append("`## 简体中文` 必须位于 `## Summary` 之前")
 
     verification = sections.get("Verification")
     if verification is None:
@@ -97,11 +134,24 @@ def validate_pr(pr: dict[str, Any], repo: str | None = None) -> list[str]:
     elif not CHECKBOX_RE.search(verification):
         errors.append("`## Verification` 至少需要一条 `- [ ]` / `- [x]` 勾选清单项")
 
-    related = sections.get("Related Issues")
-    if related is None:
-        errors.append("缺少 `## Related Issues` 章节")
-    elif not _has_issue_reference(related, repo):
-        errors.append("`## Related Issues` 必须包含至少一个同仓 Issue 引用（#N 或 Issue URL）")
+    tracking = sections.get("Tracking")
+    if tracking is not None:
+        value = " ".join(tracking.split())
+        if not value:
+            errors.append("`## Tracking` 不能为空：写 `Closes #N`、`Refs: #N` 或 `Tracking: none`")
+        elif not TRACKING_OK_RE.match(value):
+            errors.append(
+                "`## Tracking` 只能是 `Closes #N`、`Refs: #N` 或 `Tracking: none`"
+                "（不要写成 `Tracking: #N`）"
+            )
+    else:
+        related = sections.get("Related Issues")
+        if related is None:
+            errors.append(
+                "缺少 `## Tracking` 章节（`Closes #N` / `Refs: #N` / `Tracking: none`）"
+            )
+        elif not _has_issue_reference(related, repo):
+            errors.append("`## Related Issues` 必须包含至少一个同仓 Issue 引用（#N 或 Issue URL）")
 
     return errors
 
@@ -133,7 +183,10 @@ def main(argv: list[str] | None = None) -> int:
         for error in errors:
             print(f"  - {error}", file=sys.stderr)
         return 1
-    print("pr governance metadata OK: English conventional title, 简体中文 + Summary, Verification checklist, Related Issues")
+    print(
+        "pr governance metadata OK: English conventional title, "
+        "collapsible 简体中文 + Summary, Tracking, Verification checklist"
+    )
     return 0
 
 
