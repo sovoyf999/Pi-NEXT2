@@ -4470,12 +4470,13 @@ body.native-shell #composerWrap::after { display: none !important; }
    bottom 由 JS 按 visualViewport 实时算，这里不要再抢。 */
 body.kbd-open.native-shell #composerWrap { bottom: var(--composer-bottom, 6px) !important; }
 
-/* tool-approval chip + status row: glass instead of a flat pill */
-#statusLine .access-chip, .access-chip {
-  background: color-mix(in srgb, var(--fg) 8%, transparent) !important;
-  -webkit-backdrop-filter: blur(18px) saturate(1.6);
-  backdrop-filter: blur(18px) saturate(1.6);
-  border: .5px solid color-mix(in srgb, var(--fg) 10%, transparent) !important;
+/* 状态行内的 chip 是纯文字，不再各自带一层玻璃（卡内套玻璃会显脏）。
+   卡外的 .access-chip（如权限面板）保留淡底。 */
+#composer #statusLine .access-chip, #composer #statusLine .think-chip {
+  background: transparent !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  border: 0 !important;
 }
 #statusLine { gap: 8px; }
 
@@ -4484,19 +4485,22 @@ body.kbd-open.native-shell #composerWrap { bottom: var(--composer-bottom, 6px) !
 #drawer .dw-actions { display: flex; gap: 8px; }
 #drawer .dw-actions button { min-height: 38px; }
 
-/* the status row (就绪 / 思考强度 / 工具确认) gets its own frosted bar */
-body.native-shell #statusLine {
-  margin: 0 2px 6px;
-  padding: 6px 10px;
-  border-radius: 14px;
-  background: color-mix(in srgb, var(--bg) 42%, transparent) !important;
-  -webkit-backdrop-filter: blur(24px) saturate(1.7);
-  backdrop-filter: blur(24px) saturate(1.7);
-  border: .5px solid color-mix(in srgb, var(--fg) 9%, transparent);
+/* 状态行（就绪 / 思考强度 / 工具确认）住在输入卡内部：同一张卡的下半截。
+   之前它单独浮一条磨砂玻璃，和输入卡之间隔一条缝，用户说「非常突兀」。
+   现在只留一条极淡的分隔线，背景/圆角/模糊全部交给外面的 #composer。 */
+body.native-shell #composer > #statusLine {
+  margin: 2px 0 0;
+  padding: 4px 2px 2px;
+  border-radius: 0;
+  background: transparent !important;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  border: 0;
+  border-top: .5px solid color-mix(in srgb, var(--fg) 7%, transparent);
 }
-body.dark.native-shell #statusLine {
-  background: color-mix(in srgb, var(--bg2) 52%, transparent) !important;
-  border-color: color-mix(in srgb, #fff 10%, transparent);
+body.dark.native-shell #composer > #statusLine {
+  background: transparent !important;
+  border-top-color: color-mix(in srgb, #fff 8%, transparent);
 }
 
 /* drawer footer: fixed, frosted, never overlaps the list */
@@ -4615,9 +4619,13 @@ body.light.native-shell #topbar { background: rgba(250,250,252,.96) !important; 
 body.dark.native-shell #topbar { background: rgba(16,17,20,.95) !important; }
 body.light.native-shell #ctxBar { background: rgba(250,250,252,.92) !important; }
 body.dark.native-shell #ctxBar { background: rgba(16,17,20,.90) !important; }
-body.native-shell #statusLine .access-chip,
 body.native-shell .access-chip {
   background: color-mix(in srgb, var(--bg) 84%, transparent) !important;
+}
+/* 卡内状态 chip 例外：透明纯文字，跟状态行融为一体 */
+body.native-shell #composer #statusLine .access-chip,
+body.native-shell #composer #statusLine .think-chip {
+  background: transparent !important;
 }
 
 /* One thinking card per turn; each model iteration is a labelled round. */
@@ -4782,23 +4790,24 @@ body.dark.native-shell #composer { background: rgba(24, 25, 28, .95) !important;
 .aw-foot { display: flex; justify-content: flex-end; margin-top: 12px; }
 
 /* ── conversation shortcuts / drawer state ─────────────────────────
-   Blue means a task is running. Idle rows stay neutral so the running
-   one is obvious at a glance. */
-.dw-item.on { background: color-mix(in srgb, var(--fg) 7%, transparent) !important; }
-.dw-item.on .dw-item-txt b { color: var(--fg) !important; }
+   选中 = 淡灰底 + 标题加粗 + 固定位置的小 ✓（强调色，无底色无光圈）。
+   运行中 = 淡强调色底 + 旋转点。两者可叠加，互不抢位。
+   旧版的大蓝勾会随插入位置忽左忽右，左侧还有 3px 蓝弧 —— 都删了。 */
+.dw-item.on { background: color-mix(in srgb, var(--fg) 6%, transparent) !important; }
+.dw-item.on .dw-item-txt b { color: var(--fg) !important; font-weight: 650 !important; }
 .dw-item.on .dw-item-dot:not(.spin) { background: var(--fg2); opacity: .85; box-shadow: none !important; }
-.dw-item.running { background: color-mix(in srgb, var(--accent) 8%, transparent) !important; }
+.dw-item.running { background: color-mix(in srgb, var(--accent) 7%, transparent) !important; }
 .dw-item.running .dw-item-txt b { color: var(--accent) !important; }
-/* A running row is blue either way; only the check mark distinguishes the
-   one that is actually open. Keep it visible over both backgrounds. */
+.dw-item.on.running { background: color-mix(in srgb, var(--accent) 10%, transparent) !important; }
+/* 勾常驻 dot 右侧的固定槽位：未选中时是空占位（宽度不变），选中时显示 ✓。 */
 .dw-item-check {
-  flex: none; width: 18px; height: 18px; border-radius: 50%;
+  flex: none; width: 14px; height: 14px;
   display: inline-flex; align-items: center; justify-content: center;
-  font-size: 12px; font-weight: 700; line-height: 1;
-  color: #fff; background: var(--accent); opacity: 1;
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 25%, transparent);
+  font-size: 11px; font-weight: 700; line-height: 1;
+  color: var(--accent); background: transparent;
+  margin-inline-start: -4px;
 }
-.dw-item.on:not(.running) { border-left: 3px solid var(--accent); padding-left: 7px; }
+.dw-item-check:empty { visibility: hidden; }
 .dw-item-dot.spin {
   position: relative; width: 8px; height: 8px; border-radius: 50%;
   /* .thinking is also the thinking-card class, whose dark background rule

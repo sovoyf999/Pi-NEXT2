@@ -128,6 +128,16 @@ final class WebBridge {
         });
     }
 
+    /** 界面语言切换时下发底栏四个标签（"|" 分隔）。原生 Compose 绘制，DOM 翻译够不着。 */
+    @JavascriptInterface
+    public void dockLabels(final String joined) {
+        host.runOnUiThread(new Runnable() {
+            @Override public void run() {
+                if (host.dock != null) host.dock.setLabels(joined == null ? "" : joined);
+            }
+        });
+    }
+
     @JavascriptInterface
     public void dockTheme(final boolean dark) {
         host.runOnUiThread(new Runnable() {

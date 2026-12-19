@@ -1017,7 +1017,8 @@ body.light {
 .tool-group .tg-now { color: var(--fg3); font-family: var(--sans); }
 .tool-group .tool-group-body { padding: 8px; gap: 8px; }
 
-/* 输入区：干净的圆角白卡，状态行移到卡片下方 */
+/* 输入区：一张卡 = 输入行 + 状态行。状态行不再单独浮一条玻璃，
+   它是同一张卡的下半截，中间只有一条极淡的分隔线。 */
 #composerWrap { padding: 6px 12px calc(8px + var(--safe-b)); }
 #composer {
   background: var(--bg2) !important;
@@ -1026,7 +1027,7 @@ body.light {
   box-shadow: 0 2px 10px rgba(0,0,0,.03) !important;
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
-  padding: 8px 10px 8px 12px !important;
+  padding: 8px 10px 4px 12px !important;
   max-width: 780px;
 }
 .composer-row { align-items: flex-end; gap: 8px; }
@@ -1034,17 +1035,21 @@ body.light {
 #voiceBtn { display: none !important; }
 #input { font-family: var(--sans); font-size: 15px; line-height: 1.55; padding: 7px 0; min-height: 34px; }
 #sendKeys .send-key { width: 36px; height: 36px; }
-#composerWrap > #statusLine, body.native-shell #statusLine {
+#composer > #statusLine, body.native-shell #composer > #statusLine {
   display: flex !important;
   align-items: center;
   gap: 8px;
-  max-width: 780px;
-  margin: 6px auto 0;
-  padding: 0 6px !important;
-  min-height: 18px;
+  width: 100%;
+  margin: 2px 0 0 !important;
+  padding: 4px 2px 2px !important;
+  min-height: 20px;
   background: transparent !important;
   border: 0 !important;
+  border-top: .5px solid color-mix(in srgb, var(--fg) 7%, transparent) !important;
+  border-radius: 0 !important;
   box-shadow: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
   color: var(--fg3) !important;
   font-family: var(--sans) !important;
   font-size: 11px !important;
@@ -1052,10 +1057,10 @@ body.light {
   overflow-y: hidden;
   scrollbar-width: none;
 }
-#composerWrap > #statusLine::-webkit-scrollbar { display: none; }
+#composer > #statusLine::-webkit-scrollbar { display: none; }
 #statusLine .status-spacer { flex: 1 1 auto; }
 #statusLine .think-chip, #statusLine .access-chip,
-#composerWrap #statusLine .think-chip, #composerWrap #statusLine .access-chip {
+#composer #statusLine .think-chip, #composer #statusLine .access-chip {
   border: 0 !important;
   background: transparent !important;
   padding: 0 2px !important;
@@ -1220,23 +1225,23 @@ body.ui-material .msg.user .bubble {
 .tool[open] { border-color: color-mix(in srgb, var(--accent) 26%, var(--line)) !important; }
 
 /* 状态行：状态文字负责省略，权限/思考 chip 永远固定可见，不再被挤出去 */
-#composerWrap > #statusLine,
-body.native-shell #statusLine {
+#composer > #statusLine,
+body.native-shell #composer > #statusLine {
   overflow: hidden !important;
   flex-wrap: nowrap !important;
   gap: 8px !important;
 }
-#composerWrap > #statusLine #statusText {
+#composer > #statusLine #statusText {
   flex: 1 1 0% !important;
   min-width: 0 !important;
   overflow: hidden !important;
   text-overflow: ellipsis !important;
   white-space: nowrap !important;
 }
-#composerWrap > #statusLine .status-spacer { display: none !important; }
-#composerWrap > #statusLine #thinkChip,
-#composerWrap > #statusLine #accessChip,
-#composerWrap > #statusLine #queueMode { flex: 0 0 auto !important; }
+#composer > #statusLine .status-spacer { display: none !important; }
+#composer > #statusLine #thinkChip,
+#composer > #statusLine #accessChip,
+#composer > #statusLine #queueMode { flex: 0 0 auto !important; }
 
 /* 用量页：大标题 + 清爽工具行 */
 #usagePage { background: var(--bg) !important; }
@@ -1507,3 +1512,158 @@ body.dark .hint {
   border-color: rgba(255, 255, 255, .10) !important;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, .10), 0 8px 22px rgba(0, 0, 0, .30) !important;
 }
+
+/* ================= miuix / M3 参数移植（local4） =================
+   来源与许可见 THIRD-PARTY.md「Design references」：
+   - miuix (Apache-2.0)：Switch 49×28 / thumb 20 / start 4 / travel 21，
+     行内边距 16dp，标题 17sp Medium，摘要 14sp @60% ink，
+     卡片圆角 16dp、外边距 12dp，分组间距 6dp，
+     大标题 32sp Normal，小节标题 14sp Bold @28/8dp，
+     浅色 surface #F7F7F7 / card #FFFFFF / divider #E0E0E0，
+     深色 surface #000000 / card #242424 / divider #393939。
+   - Material 3：列表行 56dp、分组列表内角 12dp / 外角 28dp、
+     Switch 52×32 / thumb 24(on) 16(off)、标题 22sp、
+     emphasized easing cubic-bezier(.2,0,0,1)。
+   只移植数值与结构，不复制 Kotlin 代码。 */
+
+/* ── Miuix：按 miuix 真实尺寸校准 ── */
+body.ui-miuix #settingsSheet.settings-page { background: #f7f7f7 !important; }
+body.dark.ui-miuix #settingsSheet.settings-page { background: #000 !important; }
+body.ui-miuix #settingsSheet:not(.subpage) .mi-title {
+  /* miuix Title1 = 32sp Normal（之前 650 太重，小米大标题是常规字重） */
+  font-size: 32px !important; font-weight: 400 !important; letter-spacing: 0 !important;
+}
+body.ui-miuix #settingsSheet.subpage .mi-title {
+  /* miuix Title2 = 24sp */
+  font-size: 24px !important; font-weight: 400 !important; letter-spacing: 0 !important;
+}
+body.ui-miuix #settingsSheet .mi-scroll { padding: 0 12px calc(128px + var(--safe-b)) !important; }
+body.ui-miuix #settingsSheet .mi-card {
+  /* miuix CardDefaults.CornerRadius = 16dp；CardSegment 外边距 12dp、组间距 6dp */
+  border-radius: 16px !important; margin: 0 0 6px !important;
+  background: #ffffff !important; border: 0 !important; box-shadow: none !important;
+}
+body.dark.ui-miuix #settingsSheet .mi-card { background: #242424 !important; }
+body.ui-miuix #settingsSheet .mi-sec {
+  /* miuix SmallTitle：subtitle 14sp Bold，InsideMargin 28/8dp，色 onBackgroundVariant */
+  font-size: 14px !important; font-weight: 700 !important;
+  color: #8c93b0 !important; padding: 8px 16px !important;
+}
+body.dark.ui-miuix #settingsSheet .mi-sec { color: #787e96 !important; }
+body.ui-miuix #settingsSheet .mi-row {
+  /* BasicComponentDefaults.InsideMargin = 16dp；标题 17sp Medium + 摘要 14sp */
+  min-height: 64px !important; padding: 12px 16px !important; gap: 12px !important;
+}
+body.ui-miuix #settingsSheet .mi-row-main b {
+  font-size: 17px !important; font-weight: 500 !important; letter-spacing: 0 !important;
+}
+body.ui-miuix #settingsSheet .mi-row-main small {
+  /* onSurfaceVariantSummary = 0x99000000（60% 黑）/ 深色 0x80FFFFFF（50% 白） */
+  font-size: 14px !important; color: rgba(0, 0, 0, .6) !important; line-height: 1.35 !important;
+}
+body.dark.ui-miuix #settingsSheet .mi-row-main small { color: rgba(255, 255, 255, .5) !important; }
+body.ui-miuix #settingsSheet .mi-card > .mi-row:not(:last-child)::after {
+  left: 16px; background: #e0e0e0 !important;
+}
+body.dark.ui-miuix #settingsSheet .mi-card > .mi-row:not(:last-child)::after { background: #393939 !important; }
+body.ui-miuix #settingsSheet .settings-subpage .mi-row { padding-left: 16px !important; }
+body.ui-miuix #settingsSheet .settings-subpage .mi-card > .mi-row:not(:last-child)::after { left: 16px; }
+/* miuix Switch：49×28，thumb 20，start 4，travel 21；开=primary 关=#E6E6E6(深#505050) */
+body.ui-miuix #settingsSheet .mi-switch {
+  width: 49px !important; height: 28px !important; border-radius: 14px !important;
+  background: #e6e6e6 !important;
+  transition: background-color .346s cubic-bezier(.3, 1.4, .4, 1) !important;
+}
+body.dark.ui-miuix #settingsSheet .mi-switch { background: #505050 !important; }
+body.ui-miuix #settingsSheet .mi-switch.on { background: var(--accent) !important; }
+body.ui-miuix #settingsSheet .mi-switch::after {
+  top: 4px !important; left: 4px !important; width: 20px !important; height: 20px !important;
+  background: #ffffff !important; box-shadow: 0 1px 3px rgba(0, 0, 0, .18) !important;
+  transition: transform .346s cubic-bezier(.3, 1.4, .4, 1) !important;
+}
+body.ui-miuix #settingsSheet .mi-switch.on::after { transform: translateX(21px) !important; }
+/* 分类首页行：标题 17sp，图标块 36dp 圆角 10（HyperOS 分类图标） */
+body.ui-miuix #settingsSheet .settings-cat-row { min-height: 68px !important; padding: 12px 16px !important; }
+body.ui-miuix #settingsSheet .settings-cat-row .mi-row-main b { font-size: 17px !important; font-weight: 500 !important; }
+body.ui-miuix #settingsSheet .settings-cat-row .mi-row-main small { font-size: 13px !important; }
+
+/* ── Material 3：按 M3 规范校准 ── */
+body.ui-material #settingsSheet.settings-page { background: var(--bg) !important; }
+body.ui-material #settingsSheet .mi-title {
+  /* M3 TopAppBar small = title-large 22sp Regular */
+  font-size: 22px !important; font-weight: 400 !important; letter-spacing: 0 !important;
+}
+body.ui-material #settingsSheet .mi-top { padding: calc(var(--safe-t) + 8px) 16px 8px !important; min-height: 56px; }
+body.ui-material #settingsSheet .mi-back { width: 40px !important; height: 40px !important; }
+body.ui-material #settingsSheet .mi-scroll { padding: 0 16px calc(128px + var(--safe-b)) !important; }
+/* M3 分组列表：组内首行上圆角 12、末行下圆角 12，组间 2dp 缝、组间大间隔 24dp */
+body.ui-material #settingsSheet .mi-card {
+  background: var(--ui-surface) !important; border-radius: 12px !important;
+  margin: 0 0 24px !important; box-shadow: none !important; border: 0 !important;
+  overflow: hidden !important;
+}
+body.ui-material #settingsSheet .mi-sec {
+  /* M3 list subheader：label-large 14sp Medium，色 primary */
+  font-size: 14px !important; font-weight: 500 !important;
+  color: var(--accent) !important; padding: 8px 16px !important;
+}
+body.ui-material #settingsSheet .mi-row {
+  /* M3 two-line list item = 72dp，leading 16dp，标题 body-large 16sp */
+  min-height: 72px !important; padding: 12px 16px !important; gap: 16px !important;
+  border-bottom: 0 !important; position: relative;
+}
+body.ui-material #settingsSheet .mi-card > .mi-row:not(:last-child)::after {
+  content: ""; position: absolute; left: 16px; right: 16px; bottom: 0; height: 1px;
+  background: var(--ui-divider); pointer-events: none;
+}
+body.ui-material #settingsSheet .mi-row-main b { font-size: 16px !important; font-weight: 400 !important; }
+body.ui-material #settingsSheet .mi-row-main small { font-size: 14px !important; color: var(--fg2) !important; line-height: 1.35 !important; }
+body.ui-material #settingsSheet .mi-chev { color: var(--fg3) !important; font-size: 20px !important; }
+/* M3 Switch：52×32，track 全圆角；off thumb 16 带 2dp 边距、on thumb 24 带 4dp 边距 */
+body.ui-material #settingsSheet .mi-switch {
+  width: 52px !important; height: 32px !important; border-radius: 16px !important;
+  background: var(--bg4) !important;
+  border: 2px solid var(--fg3) !important;
+  transition: background-color .24s cubic-bezier(.2, 0, 0, 1), border-color .24s cubic-bezier(.2, 0, 0, 1) !important;
+}
+body.ui-material #settingsSheet .mi-switch.on { background: var(--accent) !important; border-color: var(--accent) !important; }
+body.ui-material #settingsSheet .mi-switch::after {
+  top: 6px !important; left: 6px !important; width: 16px !important; height: 16px !important;
+  background: var(--fg3) !important; box-shadow: none !important;
+  transition: transform .24s cubic-bezier(.2, 0, 0, 1), width .24s cubic-bezier(.2, 0, 0, 1), height .24s cubic-bezier(.2, 0, 0, 1), background-color .24s cubic-bezier(.2, 0, 0, 1) !important;
+}
+body.ui-material #settingsSheet .mi-switch.on::after {
+  transform: translateX(20px) !important; width: 24px !important; height: 24px !important;
+  top: 2px !important; left: 2px !important; background: var(--on-accent, #fff) !important;
+}
+/* M3 按压：state-layer 淡色而不是整行变色 */
+body.ui-material #settingsSheet .mi-row:active { background: color-mix(in srgb, var(--fg) 8%, transparent) !important; }
+
+/* ── 动画统一（emil-design-eng）：一套缓动、按压反馈、无 transition:all ── */
+/* 统一 token：进场 ease-out 强曲线，屏内移动 ease-in-out，禁用 ease-in 进场 */
+:root, body {
+  --ease-out: cubic-bezier(.23, 1, .32, 1);
+  --ease-in-out: cubic-bezier(.77, 0, .175, 1);
+  --ease-drawer: cubic-bezier(.32, .72, 0, 1);
+  --press-scale: .97;
+  --press-dur: 140ms;
+}
+/* 所有可点元素统一的按压反馈（transform-only，GPU 合成） */
+.mi-row, .mi-pill, .lang-pill, .dw-tool, .dw-item, .dw-new, .plus-tile,
+.ext-row.tappable, .settings-cat-row, .perm-opt, .hint, .dock-item {
+  transition: transform var(--press-dur) var(--ease-out), background-color .18s var(--ease-out) !important;
+}
+.mi-row:active, .mi-pill:active, .lang-pill:active, .dw-tool:active, .dw-new:active,
+.plus-tile:active, .ext-row.tappable:active, .settings-cat-row:active, .perm-opt:active,
+.hint:active { transform: scale(var(--press-scale)); }
+/* 弹层进场统一 220ms ease-out（高频面板更快），退场 160ms */
+#plusSheet:not(.hidden), #extSheet:not(.hidden), #permSheet:not(.hidden),
+#modelSheet:not(.hidden), #sessionSheet:not(.hidden) {
+  animation-duration: .22s !important; animation-timing-function: var(--ease-out) !important;
+}
+#configSheet:not(.hidden), #updateSheet:not(.hidden), #storageSheet:not(.hidden),
+#helpSheet:not(.hidden), #gitSheet:not(.hidden) {
+  animation-duration: .26s !important; animation-timing-function: var(--ease-out) !important;
+}
+/* 抽屉跟手曲线（iOS drawer curve） */
+#drawer:not(.hidden) { animation-timing-function: var(--ease-drawer) !important; }

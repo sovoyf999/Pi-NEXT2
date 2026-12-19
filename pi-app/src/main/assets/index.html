@@ -139,20 +139,21 @@ var ac=localStorage.getItem('pi.accent')||'';var am=/^#?([0-9a-f]{6})([0-9a-f]{2
           <button id="sendBtn" class="send-key send-main" title="发送" aria-label="发送" disabled>↑</button>
         </div>
       </div>
-    </div>
-    <div id="statusLine">
-      <canvas id="curveLoader" width="36" height="36" aria-hidden="true"></canvas>
-      <span id="statusDot"></span>
-      <span id="statusText">连接中</span>
-      <span id="statusTimer" class="hidden"></span>
-      <span id="modelName"></span>
-      <button id="thinkChip" class="think-chip" title="思考强度: Auto">思考 Auto</button>
-      <span class="status-spacer"></span>
-      <button id="accessChip" class="access-chip" title="工具确认: 开">确认 开</button>
-      <span id="queueMode" class="queue-mode hidden" role="group" aria-label="运行中发送方式">
-        <button type="button" class="qm-opt" data-qm="steer" aria-pressed="false" title="插入当前轮：发送后立刻插入正在跑的这一轮"><svg class="icon"><use href="#i-steer"></use></svg><span>插入</span></button>
-        <button type="button" class="qm-opt" data-qm="followUp" aria-pressed="false" title="排队下一轮：本轮结束后再发送"><svg class="icon"><use href="#i-queue"></use></svg><span>排队</span></button>
-      </span>
+      <!-- 状态行是输入卡的一部分：同一张卡、同一条边，不再单独浮一条玻璃 -->
+      <div id="statusLine">
+        <canvas id="curveLoader" width="36" height="36" aria-hidden="true"></canvas>
+        <span id="statusDot"></span>
+        <span id="statusText">连接中</span>
+        <span id="statusTimer" class="hidden"></span>
+        <span id="modelName"></span>
+        <button id="thinkChip" class="think-chip" title="思考强度: Auto">思考 Auto</button>
+        <span class="status-spacer"></span>
+        <button id="accessChip" class="access-chip" title="工具确认: 开">确认 开</button>
+        <span id="queueMode" class="queue-mode hidden" role="group" aria-label="运行中发送方式">
+          <button type="button" class="qm-opt" data-qm="steer" aria-pressed="false" title="插入当前轮：发送后立刻插入正在跑的这一轮"><svg class="icon"><use href="#i-steer"></use></svg><span>插入</span></button>
+          <button type="button" class="qm-opt" data-qm="followUp" aria-pressed="false" title="排队下一轮：本轮结束后再发送"><svg class="icon"><use href="#i-queue"></use></svg><span>排队</span></button>
+        </span>
+      </div>
     </div>
     <input id="attachInput" type="file" accept="*/*" multiple class="hidden">
     <div id="composerHint">Enter 发送 · Shift+Enter 换行</div>

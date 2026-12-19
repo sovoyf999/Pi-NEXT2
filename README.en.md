@@ -256,7 +256,7 @@ and the bundled Node / Pi runtime must execute as the app UID from `files/usr`. 
 pi-app/src/main
 ├─ java/dev/pidesktop/
 │  ├─ MainActivity.java      full-screen WebView + AndroidBridge
-│  ├─ WebBridge.java         bridge contract (185 @JavascriptInterface methods), delegating to MainActivity
+│  ├─ WebBridge.java         bridge contract (186 @JavascriptInterface methods), delegating to MainActivity
 │  ├─ PiService.java         foreground service, up to 5 RPC session slots + PTY
 │  ├─ MediaServer.kt       loopback HTTP serving workspace media over Range
 │  ├─ RuntimeInstaller.kt  assets/usr.zip → files/usr (STAMP-gated)
@@ -270,7 +270,7 @@ pi-app/src/main
 │  └─ Pty.java               JNI declarations
 ├─ jni/pty.c                 forkpty + execve + TIOCSWINSZ + SIGWINCH
 └─ assets/
-   ├─ index.html app.js app.css      chat UI (~13.9k lines JS / 6.4k lines CSS)
+   ├─ index.html app.js app.css      chat UI (~14.0k lines JS / 6.4k lines CSS)
    ├─ miuix-settings.js/.css         settings page
    ├─ extras.js glass-editor.js accent-wheel.js
    ├─ pi-permission.js               tool-confirmation extension (Pi side)
@@ -541,12 +541,14 @@ compile errors.
 
 ## Third-party components
 
-Pi is MIT-licensed. The runtime also contains Node.js, bash, git (GPLv2), curl (MIT), jq (MIT),
+Pi is GPL-3.0-or-later licensed. The runtime also contains Node.js, bash, git (GPLv2), curl (MIT), jq (MIT),
 ripgrep, fd, Python, ffmpeg and their dependencies. The UI includes xterm.js (MIT), marked (MIT),
-DOMPurify (Apache-2.0 / MPL-2.0) and OFL fonts. See [THIRD-PARTY.md](THIRD-PARTY.md),
-`assets/licenses/` and `assets/fonts/`.
+DOMPurify (Apache-2.0 / MPL-2.0), miuix (Apache-2.0, source of the settings design tokens) and OFL fonts.
+See [THIRD-PARTY.md](THIRD-PARTY.md), `assets/licenses/` and `assets/fonts/`.
 
 ## License
 
-Original code in this repository is released under the [MIT License](LICENSE). Bundled third-party
-components keep their own licenses.
+Original code is released under [GPL-3.0-or-later](LICENSE) starting with v1.7.0
+(v1.6.0 and earlier were MIT). The relicense lets the project incorporate the GPL-3.0
+KernelSU-Style-UI-Kit design reference and port miuix (Apache-2.0) settings metrics.
+Bundled third-party components keep their own licenses.

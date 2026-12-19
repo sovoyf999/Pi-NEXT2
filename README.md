@@ -218,7 +218,7 @@ Pi Desktop 反过来——运行时、文件、会话、密钥全部在设备本
 pi-app/src/main
 ├─ java/dev/pidesktop/
 │  ├─ MainActivity.java      全屏 WebView + AndroidBridge
-│  ├─ WebBridge.java         桥接契约（185 个 @JavascriptInterface 方法），逐个委托给 MainActivity
+│  ├─ WebBridge.java         桥接契约（186 个 @JavascriptInterface 方法），逐个委托给 MainActivity
 │  ├─ PiService.java         前台服务，最多 5 个独立 RPC 会话槽 + PTY
 │  ├─ MediaServer.kt       回环 HTTP，按 Range 提供工作区媒体
 │  ├─ RuntimeInstaller.kt  assets/usr.zip → files/usr（STAMP 门控）
@@ -232,7 +232,7 @@ pi-app/src/main
 │  └─ Pty.java               JNI 声明
 ├─ jni/pty.c                 forkpty + execve + TIOCSWINSZ + SIGWINCH
 └─ assets/
-   ├─ index.html app.js app.css      聊天界面（约 13.9k 行 JS / 6.4k 行 CSS）
+   ├─ index.html app.js app.css      聊天界面（约 14.0k 行 JS / 6.4k 行 CSS）
    ├─ miuix-settings.js/.css          设置页
    ├─ extras.js glass-editor.js accent-wheel.js
    ├─ pi-permission.js                工具确认扩展（Pi 侧）
@@ -476,11 +476,14 @@ Kotlin 插件报「找不到」，而该版本在仓库里明明是 200）。`as
 
 ## 第三方组件
 
-Pi 为 MIT 许可。运行时包含 Node.js、bash、git（GPLv2）、curl（MIT）、jq（MIT）、ripgrep、fd、
+Pi 为 GPL-3.0-or-later 许可。运行时包含 Node.js、bash、git（GPLv2）、curl（MIT）、jq（MIT）、ripgrep、fd、
 Python、ffmpeg 及依赖。界面包含 xterm.js（MIT）、marked（MIT）、DOMPurify
-（Apache-2.0 / MPL-2.0）与 OFL 字体。详见 [THIRD-PARTY.md](THIRD-PARTY.md)、
-`assets/licenses/` 与 `assets/fonts/`。
+（Apache-2.0 / MPL-2.0）、miuix（Apache-2.0，设置页设计参数来源）与 OFL 字体。
+详见 [THIRD-PARTY.md](THIRD-PARTY.md)、`assets/licenses/` 与 `assets/fonts/`。
 
 ## 许可证
 
-原创代码使用 [MIT License](LICENSE)。第三方组件保留各自许可证。
+原创代码自 v1.7.0 起使用 [GPL-3.0-or-later](LICENSE)（v1.6.0 及更早版本为 MIT）。
+改许可的原因：按用户要求引入 GPL-3.0 的 KernelSU-Style-UI-Kit 设计参考并移植
+miuix（Apache-2.0）的设置页参数，GPL 与 MIT 单向兼容，整项目转为 GPL 才能合法并入。
+第三方组件保留各自许可证。

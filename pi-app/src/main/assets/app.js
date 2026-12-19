@@ -4208,13 +4208,14 @@
     var bar = $('ctxText');
     var right = $('ctxRight');
     var fmt = fmtTokensCN;
-    var text = '上下文 —';
+    // 复合文案用模板整句翻译（{a}/{b} 占位），别只翻词头 leaving 半句中文。
+    var text = trText('上下文 —');
     if (cu && cu.contextWindow) {
-      text = '上下文 ' + fmt(cu.tokens) + ' / ' + fmt(cu.contextWindow) + ' · ' + Math.round(Number(cu.percent) || 0) + '%';
+      text = trTpl('上下文 {a} / {b} · {p}%', { a: fmt(cu.tokens), b: fmt(cu.contextWindow), p: Math.round(Number(cu.percent) || 0) });
     }
     if (bar) bar.textContent = text;
     if (right) {
-      right.textContent = '今日 ' + fmt(dayTotal) + ' · 本次 ' + fmt(sessionCum);
+      right.textContent = trTpl('今日 {a} · 本次 {b}', { a: fmt(dayTotal), b: fmt(sessionCum) });
     }
     // 同步原生灵动的上下文进度（0~100），函数由原生侧注入
     var pct = 0;
@@ -4899,10 +4900,11 @@
     var pad = function (n) { return n < 10 ? '0' + n : '' + n; };
     var startToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
     var day = 86400000;
-    if (t >= startToday) return '今天 ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
-    if (t >= startToday - day) return '昨天 ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
-    if (t >= startToday - 6 * day) return (d.getMonth() + 1) + '月' + d.getDate() + '日';
-    return d.getFullYear() + '年' + (d.getMonth() + 1) + '月' + d.getDate() + '日';
+    var hm = pad(d.getHours()) + ':' + pad(d.getMinutes());
+    if (t >= startToday) return trTpl('今天 {t}', { t: hm });
+    if (t >= startToday - day) return trTpl('昨天 {t}', { t: hm });
+    if (t >= startToday - 6 * day) return trTpl('{m}月{d}日', { m: d.getMonth() + 1, d: d.getDate() });
+    return trTpl('{y}年{m}月{d}日', { y: d.getFullYear(), m: d.getMonth() + 1, d: d.getDate() });
   }
   function renderDrawerRecent() {
     var box = $('drawerRecent');
@@ -4921,12 +4923,12 @@
     if (count) {
       var rc = 0;
       for (var ri = 0; ri < SLOT_MAX; ri++) if (slotBusy(slots[ri])) rc++;
-      count.textContent = totalMatches ? ((rc ? rc + ' 在跑 · ' : '') + totalMatches) : '';
+      count.textContent = totalMatches ? (rc ? trTpl('{n} 在跑 · {t}', { n: rc, t: totalMatches }) : String(totalMatches)) : '';
     }
     if (!arr.length) {
       var empty = document.createElement('div');
       empty.className = 'dw-empty';
-      empty.textContent = q ? '没有匹配的对话' : '还没有对话';
+      empty.textContent = trText(q ? '没有匹配的对话' : '还没有对话');
       box.appendChild(empty);
       return;
     }
@@ -4975,26 +4977,25 @@
       var txt = document.createElement('span');
       txt.className = 'dw-item-txt';
       var nm = document.createElement('b');
-      nm.textContent = sessionDisplayName(it) || '未命名对话';
+      nm.textContent = sessionDisplayName(it) || trText('未命名对话');
       var meta = document.createElement('small');
       var kb = Math.max(1, Math.round((it.size || 0) / 1024));
       meta.textContent = drawerWhen(it.time) + ' · ' + kb + ' KB';
       txt.appendChild(nm); txt.appendChild(meta);
-      if (it.path === S.sessionFile) {
-        // The blue "running" background looks identical whether the row is
-        // selected or not. A check mark stays visible in both states.
-        var check = document.createElement('span');
-        check.className = 'dw-item-check';
-        check.textContent = '✓';
-        check.setAttribute('aria-label', '当前会话');
-        b.appendChild(check);
-      }
+      // 选中态 = 左侧圆点变实心强调色 + 标题加粗，位置永远不变。
+      // 之前的大蓝勾有时插在 chev 前、有时插在 dot 前，忽左忽右；左侧还有一条
+      // 3px 蓝弧，用户说特别丑。现在勾常驻在圆点位置（替换 dot 的内容），
+      // 未选中时就是普通灰点，选中时同一个位置变成 ✓，不再跳动。
+      var check = document.createElement('span');
+      check.className = 'dw-item-check';
+      check.setAttribute('aria-label', '当前会话');
+      if (it.path === S.sessionFile) check.textContent = '✓';
       var chev = document.createElement('span');
       chev.className = 'dw-item-chev';
       chev.textContent = '⋯';
       chev.setAttribute('role', 'button');
       chev.setAttribute('aria-label', '会话操作');
-      b.appendChild(dot); b.appendChild(txt); b.appendChild(chev);
+      b.appendChild(dot); b.appendChild(check); b.appendChild(txt); b.appendChild(chev);
       var pressTimer = 0, longFired = false, sx = 0, sy = 0;
       function menu() { if (longFired) return; longFired = true; try { if (navigator.vibrate) navigator.vibrate(8); } catch (e) {} openSessionMenu(it); }
       function startPress(ev) {
@@ -5030,7 +5031,7 @@
       if (pinnedRows.length) {
         var ph = document.createElement('div');
         ph.className = 'dw-group';
-        ph.textContent = '置顶';
+        ph.textContent = trText('置顶');
         box.appendChild(ph);
         pinnedRows.forEach(function (it) { placed[it.path] = 1; box.appendChild(makeRow(it)); });
       }
@@ -5045,7 +5046,7 @@
       if (!rows.length) return;
       var head = document.createElement('div');
       head.className = 'dw-group';
-      head.textContent = g.label;
+      head.textContent = trText(g.label);
       box.appendChild(head);
       rows.forEach(function (it) { box.appendChild(makeRow(it)); });
     });
@@ -5053,7 +5054,7 @@
       var more = document.createElement('button');
       more.type = 'button';
       more.className = 'dw-more';
-      more.textContent = '显示更多（还有 ' + (totalMatches - arr.length) + ' 条）';
+      more.textContent = trTpl('显示更多（还有 {n} 条）', { n: totalMatches - arr.length });
       more.addEventListener('click', function () {
         drawerLimit += 120;
         renderDrawerRecent();
@@ -5166,15 +5167,16 @@
       var check = row.querySelector('.dw-item-check');
       if (isOn && !check) {
         // A slot switch may change the selected session without rebuilding
-        // the list. Add/remove the visible check in place so it still works.
+        // the list. Add the mark at its fixed slot (right after the dot).
         check = document.createElement('span');
         check.className = 'dw-item-check';
-        check.textContent = '✓';
         check.setAttribute('aria-label', '当前会话');
-        row.insertBefore(check, row.querySelector('.dw-item-chev'));
-      } else if (!isOn && check) {
-        check.remove();
+        var dotEl = row.querySelector('.dw-item-dot');
+        if (dotEl && dotEl.nextSibling) row.insertBefore(check, dotEl.nextSibling);
+        else row.insertBefore(check, row.querySelector('.dw-item-txt'));
       }
+      // 勾常驻同一位置：选中显示 ✓，未选中清空（占位不变，标题不会左右跳）。
+      if (check) check.textContent = isOn ? '✓' : '';
     });
     var runningPaths = Object.create(null), fallbackSlot = Object.create(null);
     for (var si = 0; si < SLOT_MAX; si++) {
@@ -5199,7 +5201,7 @@
       if (dot) dot.classList.toggle('spin', running);
     });
     var count = $('drawerCount');
-    if (count && rows.length) count.textContent = (rc ? rc + ' 在跑 · ' : '') + rows.length;
+    if (count && rows.length) count.textContent = rc ? trTpl('{n} 在跑 · {t}', { n: rc, t: rows.length }) : String(rows.length);
   }
   function openDrawer() {
     drawerLimit = 120;
@@ -7569,13 +7571,24 @@
   }
   function fmtTokensCN(n) {
     n = Number(n) || 0;
+    // 非中文界面用 k/M/B：万/亿在外文里就是残留中文。
+    var code = 'zh-CN';
+    try { code = uiLangCode(); } catch (e) {}
+    if (code !== 'zh-CN' && code !== 'zh-TW' && code !== 'ja') {
+      if (n >= 1000000000) return (n / 1000000000).toFixed(n >= 10000000000 ? 0 : 1).replace(/\.0$/, '') + 'B';
+      if (n >= 1000000) return (n / 1000000).toFixed(n >= 10000000 ? 0 : 1).replace(/\.0$/, '') + 'M';
+      if (n >= 1000) return (n / 1000).toFixed(n >= 10000 ? 0 : 1).replace(/\.0$/, '') + 'k';
+      return String(Math.round(n));
+    }
+    var wanUnit = code === 'ja' ? '万' : (code === 'zh-TW' ? '萬' : '万');
+    var yiUnit = code === 'zh-TW' ? '億' : '亿';
     if (n >= 100000000) {
       var yi = n / 100000000;
-      return (yi >= 10 ? yi.toFixed(0) : yi.toFixed(2).replace(/\.?0+$/, '')) + '亿';
+      return (yi >= 10 ? yi.toFixed(0) : yi.toFixed(2).replace(/\.?0+$/, '')) + yiUnit;
     }
     if (n >= 10000) {
       var wan = n / 10000;
-      return (wan >= 100 ? wan.toFixed(0) : wan.toFixed(1).replace(/\.0$/, '')) + '万';
+      return (wan >= 100 ? wan.toFixed(0) : wan.toFixed(1).replace(/\.0$/, '')) + wanUnit;
     }
     return String(Math.round(n));
   }
@@ -7863,19 +7876,30 @@
   }
 
   var CONFIG_NAME = 'mcp.json';
-  function openConfigEditor(name, title, hint) {
+  // 从设置页进编辑器时记住来处：关掉编辑器要回到设置页，而不是被甩回主界面。
+  var CONFIG_RETURN = null;
+  function openConfigEditor(name, title, hint, from) {
     CONFIG_NAME = name || 'mcp.json';
+    CONFIG_RETURN = from || null;
     $('configTitle').textContent = title || 'Pi 配置';
     $('configHint').textContent = hint || '';
     var d = {};
-    try { d = JSON.parse(bridge.readPiConfig(CONFIG_NAME) || '{}'); } catch (e) { d = {}; }
-    if (!d.ok) { toast(d.error || '读取失败'); return; }
-    $('configText').value = d.content || '';
+    try { d = JSON.parse(bridge.readPiConfig(CONFIG_NAME) || '{}'); } catch (e) { d = { ok: false, error: e.message }; }
+    // 读失败也要把编辑器打开（空内容 + 错误提示）：调用方已经关了设置页，
+    // 这里直接 return 会让用户「点开就退回主界面」，正是实机报的 bug。
+    $('configText').value = (d && d.content) || '';
+    if (!d || !d.ok) toast((d && d.error) || '读取失败，可先编辑再保存');
     closePlus();
     showSheetLayer($('configSheet'), $('configScrim'));
   }
   function closeConfigEditor() {
     hideSheetLayer($('configSheet'), $('configScrim'));
+    var back = CONFIG_RETURN;
+    CONFIG_RETURN = null;
+    if (back === 'settings') {
+      // 回到设置页原来的子页（提示词与记忆），不是设置首页。
+      setTimeout(function () { try { openSettings('prompt'); } catch (e) {} }, 60);
+    }
   }
   function saveConfigEditor() {
     var body = $('configText').value;
@@ -8881,7 +8905,7 @@ var slashCache = { at: 0, prompts: [], skills: [] };
     toast: function (m) { toast(m); },
     openModel: function () { closeSettings(); openSheet(); },
     openProvider: function () { closeSettings(); openLogin('key'); },
-    openConfig: function (n, ti, h) { closeSettings(); openConfigEditor(n, ti, h); },
+    openConfig: function (n, ti, h) { closeSettings(); openConfigEditor(n, ti, h, 'settings'); },
     openWelcome: function () { closeSettings(); openWelcome(true); },
     closeSettingsOverlay: function () { closeSettings(); },
     openDiagnostics: function () { closeSettings(); openDiagnostics(); },
@@ -9140,6 +9164,14 @@ var slashCache = { at: 0, prompts: [], skills: [] };
     var map = data && data[code];
     return (map && map[zh]) || zh;
   }
+  // 复合文案模板：整句进字典（'今日 {a} · 本次 {b}'），占位符回填。
+  // 只翻词头会留下半句中文 —— 这正是用户截图里的残留。
+  function trTpl(zh, vars) {
+    var t = trText(zh);
+    return t.replace(/\{(\w+)\}/g, function (m, k) {
+      return Object.prototype.hasOwnProperty.call(vars, k) ? String(vars[k]) : m;
+    });
+  }
   var THINK_TXT = {
     'en': ['Thinking · {n} chars', 'Thinking · {n} chars'], 'zh-TW': ['思考過程 {n} 字', '思考中 · {n} 字'],
     'ja': ['思考プロセス {n} 字', '思考中 · {n} 字'], 'ko': ['생각 과정 {n}자', '생각 중 · {n}자'],
@@ -9170,7 +9202,11 @@ var slashCache = { at: 0, prompts: [], skills: [] };
     'settingsSheet', 'plusSheet', 'extSheet', 'modelSheet', 'sessionSheet', 'loginSheet', 'searchSheet',
     'librarySheet', 'permSheet', 'permConfirm', 'usagePage', 'projectSheet', 'bookmarkSheet', 'schedSheet',
     'lineageSheet', 'storageSheet', 'noticeSheet', 'outlineSheet', 'taskSheet', 'updateSheet', 'gitSheet',
-    'compSheet', 'convertSheet', 'sysSheet', 'loginCodeBox', 'skillSheet', 'mcpSheet', 'toast'];
+    'compSheet', 'convertSheet', 'sysSheet', 'loginCodeBox', 'skillSheet', 'mcpSheet', 'toast',
+    // 第二批：之前漏掉的弹层/页面 —— 切外文后它们整块留在中文。
+    'filesPage', 'termPage', 'configSheet', 'diagSheet', 'thinkSheet', 'forkSheet', 'helpSheet',
+    'artifactSheet', 'extuiSheet', 'dlgBox', 'accentWheelSheet', 'glassEditor', 'miuixSettingsRoot',
+    'skillEditSheet', 'mcpEditSheet', 'mcpLogSheet'];
   var UI_SKIP_TAGS = { SCRIPT: 1, STYLE: 1, TEXTAREA: 1, CODE: 1, PRE: 1, NOSCRIPT: 1 };
   var uiTextSrc = new WeakMap();
   var uiAttrSrc = new WeakMap();
@@ -9194,6 +9230,8 @@ var slashCache = { at: 0, prompts: [], skills: [] };
     if (!key) return;
     var hit = map[key];
     if (!hit) {
+      // 外文→外文：上一语言翻过、这一语言没有词条 —— 必须还原中文原文，
+      // 否则旧译文就永远留在那里（用户截图里的「残留」正是这条路径）。
       if (rec && raw === rec.out) { node.nodeValue = rec.orig; uiTextSrc.delete(node); }
       return;
     }
@@ -9219,7 +9257,11 @@ var slashCache = { at: 0, prompts: [], skills: [] };
       }
       var src = rec ? rec.orig : raw;
       var hit = map[String(src).trim()];
-      if (!hit) continue;
+      if (!hit) {
+        // 外文→外文缺词条：还原中文原文，别把上一语言的译文留在属性里。
+        if (rec && raw === rec.out) { el.setAttribute(name, rec.orig); delete store[name]; }
+        continue;
+      }
       var out = hit;
       if (raw !== out) el.setAttribute(name, out);
       store[name] = { orig: src, out: out };
@@ -9299,6 +9341,39 @@ var slashCache = { at: 0, prompts: [], skills: [] };
     } catch (e) {}
     return uiObserver;
   }
+  // 动态拼出来的文案（版本号、上下文统计、抽屉日期、原生底栏标签）不在
+  // DOM 字典的覆盖范围里，切语言时必须各自重刷一遍，否则就是用户看到的残留。
+  function refreshDynamicI18n() {
+    try { if (window.piRefreshVersionLabels) window.piRefreshVersionLabels(); } catch (e) {}
+    try { renderStats(); } catch (e) {}
+    try { if (!$('drawer').classList.contains('hidden')) renderDrawerRecent(); } catch (e) {}
+    try { syncDrawerRunningMarks(); } catch (e) {}
+    try { updateThinkChip(); } catch (e) {}
+    try { applyAccessChip(); } catch (e) {}
+    try { if (typeof renderUpdateInfo === 'function') renderUpdateInfo(); } catch (e) {}
+    try { syncDockLabels(); } catch (e) {}
+  }
+  // 原生底栏的四个标签由 Compose 绘制，DOM 翻译够不着：按当前语言整组下发。
+  var DOCK_LABELS = {
+    'zh-CN': ['对话', '用量', '收藏', '设置'],
+    'zh-TW': ['對話', '用量', '收藏', '設定'],
+    'en': ['Chat', 'Usage', 'Saved', 'Settings'],
+    'ja': ['チャット', '使用量', '保存', '設定'],
+    'ko': ['대화', '사용량', '저장', '설정'],
+    'fr': ['Chat', 'Usage', 'Favoris', 'Réglages'],
+    'ru': ['Чат', 'Расход', 'Избранное', 'Настройки'],
+    'es': ['Chat', 'Uso', 'Guardados', 'Ajustes'],
+    'ar': ['محادثة', 'الاستخدام', 'المحفوظات', 'الإعدادات']
+  };
+  function syncDockLabels() {
+    var labels = DOCK_LABELS[uiLangCode()] || DOCK_LABELS['zh-CN'];
+    try { if (bridge && bridge.dockLabels) bridge.dockLabels(labels.join('|')); } catch (e) {}
+    // HTML 底栏（原生不可用时的兜底）同步更新
+    try {
+      var items = document.querySelectorAll('#dock .dock-item .dock-label');
+      for (var i = 0; i < items.length && i < labels.length; i++) items[i].textContent = labels[i];
+    } catch (e) {}
+  }
   function applyUiLang() {
     var lang = uiLang();
     try { document.documentElement.setAttribute('lang', lang); } catch (e) {}
@@ -9307,15 +9382,13 @@ var slashCache = { at: 0, prompts: [], skills: [] };
     try { renderVoiceLangPills(); renderUiLangPills(); } catch (e) {}
     if (uiLangCode() === 'zh-CN') {
       try { translateAllChrome(); } catch (e) {}
-      try { if (typeof renderUpdateInfo === 'function') renderUpdateInfo(); } catch (e) {}
+      try { refreshDynamicI18n(); } catch (e) {}
       if (uiObserver) { try { uiObserver.disconnect(); } catch (e) {} uiObserver = null; }
       return;
     }
     ensureI18n(function () {
       try { translateAllChrome(); } catch (e) {}
-      try { if (typeof renderUpdateInfo === 'function') renderUpdateInfo(); } catch (e) {}
-      try { if (typeof updateThinkChip === 'function') updateThinkChip(); } catch (e) {}
-      try { if (typeof applyAccessChip === 'function') applyAccessChip(); } catch (e) {}
+      try { refreshDynamicI18n(); } catch (e) {}
       try { ensureUiObserver(); } catch (e) {}
     });
   }
@@ -9454,7 +9527,7 @@ var slashCache = { at: 0, prompts: [], skills: [] };
           lb.addEventListener('click', function () {
             try { localStorage.setItem('pi.uiLang', lg.tag); } catch (e) {}
             applyUiLang();
-            toast('界面语言已切换为 ' + lg.name);
+            toast(trTpl('界面语言已切换为 {lang}', { lang: lg.name }));
           });
           igrid.appendChild(lb);
         });
@@ -9479,7 +9552,7 @@ var slashCache = { at: 0, prompts: [], skills: [] };
             try { localStorage.setItem('pi.voiceLang', lg.tag); } catch (e) {}
             try { if (bridge && bridge.setPiPref) bridge.setPiPref('voice_lang', lg.tag); } catch (e) {}
             renderVoiceLangPills();
-            toast('语音输入语言已切换为 ' + lg.name);
+            toast(trTpl('语音输入语言已切换为 {lang}', { lang: lg.name }));
           });
           grid.appendChild(lb);
         });
@@ -12899,7 +12972,7 @@ var slashCache = { at: 0, prompts: [], skills: [] };
     $('configScrim').addEventListener('click', closeConfigEditor);
     $('configClose').addEventListener('click', closeConfigEditor);
     $('configSave').addEventListener('click', saveConfigEditor);
-    $('plusScrim').addEventListener('click', closePlus);    $('plusScrim').addEventListener('click', closePlus);
+    $('plusScrim').addEventListener('click', closePlus);
     $('plusClose').addEventListener('click', closePlus);
     $('plusAttach').addEventListener('click', function () {
       closePlus();
@@ -13226,10 +13299,10 @@ var slashCache = { at: 0, prompts: [], skills: [] };
     var thinkDefaultSel = $('thinkDefault');
     if (thinkDefaultSel) thinkDefaultSel.addEventListener('change', function (e) { savePiPref('think_default', e.target.value || ''); toast('默认思考强度已保存'); });
     $('applyPiSettings').addEventListener('click', function () { closeSettings(); restartRpc(); toast('正在按新设置重启 Pi…'); });
-    $('editAppendPrompt').addEventListener('click', function () { closeSettings(); openConfigEditor('APPEND_SYSTEM.md', '追加提示词', '写在这里的话会追加到 Pi 的系统提示词，对每轮生效。'); });
-    $('editAgents').addEventListener('click', function () { closeSettings(); openConfigEditor('AGENTS.md', '全局 AGENTS.md', 'Pi 的用户级长期说明，放在 ~/.pi/agent/AGENTS.md。'); });
+    $('editAppendPrompt').addEventListener('click', function () { closeSettings(); openConfigEditor('APPEND_SYSTEM.md', '追加提示词', '写在这里的话会追加到 Pi 的系统提示词，对每轮生效。', 'settings'); });
+    $('editAgents').addEventListener('click', function () { closeSettings(); openConfigEditor('AGENTS.md', '全局 AGENTS.md', 'Pi 的用户级长期说明，放在 ~/.pi/agent/AGENTS.md。', 'settings'); });
     var editMemoryBtn = $('editMemory');
-    if (editMemoryBtn) editMemoryBtn.addEventListener('click', function () { closeSettings(); openConfigEditor('MEMORY.md', '长期记忆', '放在 ~/.pi/agent/MEMORY.md。每轮作为参考数据注入；留空即关闭。'); });
+    if (editMemoryBtn) editMemoryBtn.addEventListener('click', function () { closeSettings(); openConfigEditor('MEMORY.md', '长期记忆', '放在 ~/.pi/agent/MEMORY.md。每轮作为参考数据注入；留空即关闭。', 'settings'); });
     $('openGithub').addEventListener('click', function () { try { bridge.openUrl('https://github.com/sovoyf999/pi-desktop'); } catch (e) {} });
     Array.prototype.forEach.call(document.querySelectorAll('[data-accent]'), function (b) {
       b.addEventListener('click', function () { applyAccent(b.getAttribute('data-accent')); toast('强调色已切换'); });
@@ -13805,9 +13878,14 @@ var slashCache = { at: 0, prompts: [], skills: [] };
     try {
       var ver = bridge.versionName ? bridge.versionName() : '';
       if (ver) {
-        var dv = $('drawerVersion'); if (dv) dv.textContent = '本地运行 · v' + ver;
-        var sv = $('settingsVersion'); if (sv) sv.textContent = 'Pi Desktop ' + ver;
-        var av = $('aboutVersion'); if (av) av.textContent = ver + ' · 本地执行 · 不上传文件';
+        // 复合文案（「本地运行 · v1.7.0」）整句进字典，不能只翻词头 ——
+        // 翻一半正是「切成外文还剩中文」的来源之一。切语言时重刷。
+        window.piRefreshVersionLabels = function () {
+          var dv = $('drawerVersion'); if (dv) dv.textContent = trText('本地运行 · v' + ver);
+          var sv = $('settingsVersion'); if (sv) sv.textContent = 'Pi Desktop ' + ver;
+          var av = $('aboutVersion'); if (av) av.textContent = ver + ' · ' + trText('本地执行 · 不上传文件');
+        };
+        window.piRefreshVersionLabels();
       }
     } catch (e) {}
     var showOnboarding = false;

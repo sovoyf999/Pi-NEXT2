@@ -161,9 +161,10 @@ try {
 
     const sc = path.join(d, "pi-app/src/main/assets/ui-style.css");
     const scOrig = fs.readFileSync(sc, "utf8");
-    const scNext = scOrig.replace(/(#composerWrap\s*>\s*#statusLine\s*#statusText\s*\{[^}]*?)white-space: nowrap !important;/,
+    // 状态行已并入输入卡（#composer > #statusLine）；旧选择器 #composerWrap > … 也兼容。
+    const scNext = scOrig.replace(/(#(?:composer|composerWrap)\s*>\s*#statusLine\s*#statusText\s*\{[^}]*?)white-space: nowrap !important;/g,
       "$1white-space: normal !important;\n  display: -webkit-box !important;\n  -webkit-line-clamp: 2 !important;");
-    assert.ok(scNext !== scOrig, "负例准备失败：ui-style.css 里找不到 #composerWrap > #statusLine #statusText 的 nowrap");
+    assert.ok(scNext !== scOrig, "负例准备失败：ui-style.css 里找不到状态行 #statusText 的 nowrap");
     fs.writeFileSync(sc, scNext);
 
     const r = run(d);
