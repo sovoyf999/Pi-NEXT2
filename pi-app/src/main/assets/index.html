@@ -81,6 +81,7 @@ var us=localStorage.getItem('pi.uiStyle')==='material'?'material':'miuix';docume
 <div id="app">
   <header id="topbar" class="lg-glass">
     <button id="menuBtn" class="icon-btn" aria-label="菜单"><svg class="icon"><use href="#i-menu"></use></svg></button>
+    <span class="tb-mark" aria-hidden="true"><svg class="icon pi-mark"><use href="#i-pi-mark"></use></svg></span>
     <div class="titles">
       <div id="title">Pi</div>
       <div id="subtitle">workspace</div>
@@ -516,16 +517,21 @@ var us=localStorage.getItem('pi.uiStyle')==='material'?'material':'miuix';docume
     </div>
   </div>
 
-  <section id="usagePage" class="page hidden">
-    <header class="subbar">
-      <button id="usageBack" class="icon-btn" aria-label="返回">‹</button>
-      <div id="usageTitle" class="subbar-title">用量</div>
-      <button id="usageExport" class="chip">导出 CSV</button>
-      <button id="usageRefresh" class="chip">刷新</button>
-      <button id="usageClosePage" class="icon-btn" aria-label="关闭"><svg class="icon"><use href="#i-x"></use></svg></button>
+  <section id="usagePage" class="page page-usage hidden">
+    <header class="page-head">
+      <button id="usageBack" class="icon-btn page-back" aria-label="返回">‹</button>
+      <div class="page-title-wrap">
+        <div id="usageTitle" class="page-title">用量</div>
+        <div class="page-sub">tokens · 缓存 · 花费</div>
+      </div>
+      <button id="usageExport" class="chip">导出</button>
+      <button id="usageRefresh" class="icon-btn" title="刷新" aria-label="刷新"><svg class="icon"><use href="#i-refresh"></use></svg></button>
+      <button id="usageClosePage" class="icon-btn" title="返回对话" aria-label="关闭"><svg class="icon"><use href="#i-x"></use></svg></button>
     </header>
-    <div id="quotaCards" class="quota-cards"></div>
-    <div id="usageBody" class="usage-body"></div>
+    <div class="usage-scroll" id="usageScroll">
+      <div id="quotaCards" class="quota-cards"></div>
+      <div id="usageBody" class="usage-body"></div>
+    </div>
   </section>
 
   <div id="outlineScrim" class="hidden sheet-scrim"></div>
@@ -857,6 +863,37 @@ var us=localStorage.getItem('pi.uiStyle')==='material'?'material':'miuix';docume
 
   <div id="miuixSettingsRoot" class="hidden"></div>
 
+  <div id="permScrim" class="hidden sheet-scrim"></div>
+  <div id="permSheet" class="app-sheet hidden" role="dialog" aria-label="权限确认">
+    <div class="sheet-handle"></div>
+    <div class="sheet-head">
+      <div class="sheet-title">权限确认</div>
+      <button id="permClose" class="icon-btn" aria-label="关闭"><svg class="icon"><use href="#i-x"></use></svg></button>
+    </div>
+    <div class="perm-lead">选择 Pi 在改文件、跑命令、联网前要不要先问你。切换后重启 Pi 生效。</div>
+    <div class="perm-list" id="permList">
+      <button class="perm-opt" type="button" data-perm="deny"><b>全部拒绝</b><span>任何工具都不执行，只能聊天和看历史</span></button>
+      <button class="perm-opt" type="button" data-perm="safe"><b>只读规划</b><span>只读文件、搜索和出计划；改文件、跑命令直接拒绝</span></button>
+      <button class="perm-opt" type="button" data-perm="ask"><b>逐项确认</b><span>读文件不问；改文件、跑命令、联网前先问你</span></button>
+      <button class="perm-opt" type="button" data-perm="auto"><b>自动接受编辑</b><span>改文件不问，跑命令还要问</span></button>
+      <button class="perm-opt danger" type="button" data-perm="allow"><b>全部放行</b><span>什么都不问。Pi 可以不经你同意删文件、跑任意命令</span></button>
+    </div>
+    <div class="perm-foot">凭据文件（API Key、SSH 私钥、.env）始终禁止读取；随时可以改回更安全的档位。</div>
+  </div>
+  <div id="permConfirmScrim" class="hidden sheet-scrim"></div>
+  <div id="permConfirm" class="app-sheet hidden" role="alertdialog" aria-label="确认全部放行">
+    <div class="sheet-handle"></div>
+    <div class="sheet-head"><div class="sheet-title danger">全部放行？</div></div>
+    <div class="perm-confirm-body">
+      <p>开启后，Pi 执行<strong>任何命令、修改或删除文件、联网请求</strong>都不会再弹确认，也不再给你反悔的机会。</p>
+      <p>只有在你完全信任当前模型和任务内容时才开启；建议任务结束后切回「逐项确认」。</p>
+      <div class="perm-confirm-acts">
+        <button id="permConfirmCancel" class="mi-pill">取消</button>
+        <button id="permConfirmOk" class="mi-pill danger">我了解风险，确认放行</button>
+      </div>
+    </div>
+  </div>
+
   <div id="settingsScrim" class="hidden"></div>
   <div id="settingsSheet" class="settings-page hidden">
     <header class="mi-top">
@@ -908,13 +945,7 @@ var us=localStorage.getItem('pi.uiStyle')==='material'?'material':'miuix';docume
 
       <div class="mi-sec">权限</div>
       <div class="mi-card">
-        <div class="mi-row"><span class="mi-ico"><svg class="icon"><use href="#i-shield"></use></svg></span><span class="mi-row-main"><b>权限等级</b><small>全部拒绝 / 安全放行 / 逐项确认 / 全部放行</small></span></div>
-        <div class="mi-row mi-actions-row" id="setPermLevels">
-          <button class="mi-pill" data-perm="deny">全部拒绝</button>
-          <button class="mi-pill" data-perm="safe">安全放行</button>
-          <button class="mi-pill" data-perm="ask">逐项确认</button>
-          <button class="mi-pill" data-perm="allow">全部放行</button>
-        </div>
+        <button class="mi-row" id="openPermSheet"><span class="mi-ico"><svg class="icon"><use href="#i-shield"></use></svg></span><span class="mi-row-main"><b>权限确认档位</b><small id="permLevelLabel">逐项确认</small></span><span class="mi-chev">›</span></button>
         <div class="mi-row"><span class="mi-ico"><svg class="icon"><use href="#i-shield"></use></svg></span><span class="mi-row-main"><b>工具确认</b><small>总开关；关闭等于全部放行</small></span><button class="mi-switch" id="approveTools" data-pref="approve_tools">开</button></div>
         <div class="mi-row"><span class="mi-ico">⌘</span><span class="mi-row-main"><b>bash 前确认</b><small>每次执行命令前询问</small></span><button class="mi-switch" data-pref="approve_bash">开</button></div>
         <div class="mi-row"><span class="mi-ico"><svg class="icon"><use href="#i-pencil"></use></svg></span><span class="mi-row-main"><b>编辑前确认</b><small>每次修改文件前询问</small></span><button class="mi-switch" data-pref="approve_edit">开</button></div>
@@ -941,7 +972,7 @@ var us=localStorage.getItem('pi.uiStyle')==='material'?'material':'miuix';docume
         <div class="mi-row"><span class="mi-ico">Aa</span><span class="mi-row-main"><b>聊天字号</b><small>12–22 px</small></span><span class="mi-acts"><button class="mi-pill" id="fontMinus">A−</button><span id="setFont" class="mi-val">15</span><button class="mi-pill" id="fontPlus">A+</button></span></div>
         <div class="mi-row"><span class="mi-ico">▤</span><span class="mi-row-main"><b>紧凑模式</b><small>缩小消息和卡片间距</small></span><button class="mi-switch" id="compactMode">关</button></div>
         <div class="mi-row"><span class="mi-ico">Aa</span><span class="mi-row-main"><b>界面字号</b><small>整个界面的缩放</small></span><span class="mi-acts"><button class="mi-pill" id="uiScaleSmall">小</button><button class="mi-pill" id="uiScaleNormal">标准</button><button class="mi-pill" id="uiScaleBig">大</button></span></div>
-        <div class="mi-row"><span class="mi-ico">◌</span><span class="mi-row-main"><b>界面动效</b><small>侧栏、菜单、翻页动画</small></span><span class="mi-acts"><button class="mi-pill" id="motionAuto">跟随系统</button><button class="mi-pill" id="motionOn">开</button><button class="mi-pill" id="motionOff">关</button></span></div>
+        <div class="mi-row"><span class="mi-ico">◌</span><span class="mi-row-main"><b>界面动效</b><small>侧栏、菜单、翻页动画</small></span><span class="mi-acts"><button class="mi-pill" id="motionAuto">跟随系统</button><button class="mi-pill" id="motionOn">开</button></span></div>
         <div class="mi-row"><span class="mi-ico">⏎</span><span class="mi-row-main"><b>回车键</b><small id="enterHint">Enter 发送 · Shift+Enter 换行</small></span><span class="mi-acts"><button class="mi-pill" id="enterSend">发送</button><button class="mi-pill" id="enterNewline">换行</button></span></div>
       </div>
 

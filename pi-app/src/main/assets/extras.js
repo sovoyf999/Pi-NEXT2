@@ -9,16 +9,38 @@
     // 全部拒绝：扩展里 PI_APPROVE_DENY=1 直接 block 所有工具
     deny: { approve_deny: '1', deny_bash: '0', deny_edit: '0', deny_write: '0',
       approve_tools: '1', approve_bash: '1', approve_edit: '1', approve_write: '1' },
-    // 安全放行：read 允许，bash/edit/write 直接 block（不是自动放行）
+    // 只读规划：read 允许，bash/edit/write 直接 block（不是自动放行）
     safe: { approve_deny: '0', deny_bash: '1', deny_edit: '1', deny_write: '1',
       approve_tools: '1', approve_bash: '1', approve_edit: '1', approve_write: '1' },
     // 逐项确认：每次 bash/edit/write 都问，read 直接放行
     ask: { approve_deny: '0', deny_bash: '0', deny_edit: '0', deny_write: '0',
       approve_tools: '1', approve_bash: '1', approve_edit: '1', approve_write: '1' },
-    // 全部放行：不弹确认
+    // 自动接受编辑：edit/write 不问，bash 仍然询问
+    auto: { approve_deny: '0', deny_bash: '0', deny_edit: '0', deny_write: '0',
+      approve_tools: '1', approve_bash: '1', approve_edit: '0', approve_write: '0' },
+    // 全部放行：不弹确认（UI 会单独弹风险确认）
     allow: { approve_deny: '0', deny_bash: '0', deny_edit: '0', deny_write: '0',
       approve_tools: '0', approve_bash: '0', approve_edit: '0', approve_write: '0' }
   };
+  var LEVEL_META = [
+    { id: 'deny', label: '全部拒绝', short: '拒绝', desc: '任何工具都不执行，只能聊天和看历史' },
+    { id: 'safe', label: '只读规划', short: '只读', desc: '只读文件、搜索和出计划；改文件、跑命令直接拒绝' },
+    { id: 'ask', label: '逐项确认', short: '逐项', desc: '读文件不问；改文件、跑命令、联网前先问你' },
+    { id: 'auto', label: '自动接受编辑', short: '自动', desc: '改文件不问，跑命令还要问' },
+    { id: 'allow', label: '全部放行', short: '放行', desc: '什么都不问。Pi 可以不经你同意删文件、跑任意命令' }
+  ];
+  function levelFromSettings(settings) {
+    var s = settings || {};
+    function isOn(v) { return v === true || v === '1' || v === 1 || v === 'true'; }
+    function isOff(v) { return v === false || v === '0' || v === 0 || v === 'false'; }
+    if (isOn(s.approve_deny)) return 'deny';
+    if (isOn(s.deny_bash) || isOn(s.deny_edit) || isOn(s.deny_write)) return 'safe';
+    var askOn = !isOff(s.approve_tools);
+    if (!askOn) return 'allow';
+    if (isOff(s.approve_bash) && isOff(s.approve_edit) && isOff(s.approve_write)) return 'allow';
+    if (!isOff(s.approve_bash) && isOff(s.approve_edit) && isOff(s.approve_write)) return 'auto';
+    return 'ask';
+  }
 
   function androidBridge() {
     return window.AndroidBridge || null;
@@ -75,13 +97,22 @@
     } catch (e) {}
   }
 
+  function metaById(id) {
+    for (var i = 0; i < LEVEL_META.length; i++) if (LEVEL_META[i].id === id) return LEVEL_META[i];
+    return LEVEL_META[2];
+  }
   function syncAccessChip(on, deny) {
     try {
+      var lv = levelFromSettings(readSettings());
+      var meta = metaById(lv);
       var chip = document.getElementById('accessChip');
       if (chip) {
-        chip.textContent = deny ? '工具确认 拒绝' : ('工具确认 ' + (on ? '开' : '关'));
-        chip.classList.toggle('off', !on && !deny);
+        chip.textContent = '确认·' + meta.short;
+        chip.title = '权限确认: ' + meta.label + '（' + meta.desc + '）';
+        chip.classList.toggle('off', lv === 'allow' || lv === 'deny');
       }
+      var lab = document.getElementById('permLevelLabel');
+      if (lab) lab.textContent = meta.label + ' · ' + meta.desc;
       var at = document.getElementById('approveTools');
       if (at) {
         at.classList.toggle('on', !!on && !deny);
@@ -89,6 +120,9 @@
       }
     } catch (e) {}
   }
+  window.piPermissionLevelsInfo = function () { return LEVEL_META; };
+  window.piCurrentPermissionLevel = function () { return levelFromSettings(readSettings()); };
+  window.piPermissionMeta = function (id) { return metaById(id); };
 
   // level: 'deny' | 'safe' | 'allow' | 'auto'
   // Returns { approve_tools, approve_bash, approve_edit, approve_write } booleans
@@ -106,6 +140,16 @@
     });
     syncAccessChip(applied.approve_tools === true && applied.approve_deny !== true,
       applied.approve_deny === true);
+    var meta = metaById(level);
+    try {
+      var chip = document.getElementById('accessChip');
+      if (chip) {
+        chip.textContent = '确认·' + meta.short;
+        chip.title = '权限确认: ' + meta.label + '（' + meta.desc + '）';
+      }
+      var lab = document.getElementById('permLevelLabel');
+      if (lab) lab.textContent = meta.label + ' · ' + meta.desc;
+    } catch (e) {}
     return applied;
   };
 

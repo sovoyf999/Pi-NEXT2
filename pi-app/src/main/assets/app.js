@@ -1691,6 +1691,80 @@
     return el;
   }
 
+  function interruptKey() {
+    return 'pi.interrupt.dismissed.' + String(S.sessionFile || 'current');
+  }
+  function addInterruptCard(info) {
+    info = info || {};
+    try { if (localStorage.getItem(interruptKey())) return null; } catch (e) {}
+    var old = $('interruptCard');
+    if (old && old.parentNode) old.parentNode.removeChild(old);
+    var card = document.createElement('div');
+    card.className = 'interrupt-card';
+    card.id = 'interruptCard';
+    var head = document.createElement('div');
+    head.className = 'ic-head';
+    head.innerHTML = '<span class="ic-dot" aria-hidden="true"></span>';
+    var ht = document.createElement('b');
+    ht.textContent = info.title || '上一轮被中断';
+    head.appendChild(ht);
+    card.appendChild(head);
+    var body = document.createElement('div');
+    body.className = 'ic-body';
+    var msg = document.createElement('p');
+    msg.textContent = info.message
+      || '这一轮没跑完，已完成进度已保留。可以点「继续」让 Pi 从中断处接着执行。';
+    body.appendChild(msg);
+    var prompt = String(info.prompt || S.lastUserText || '').trim();
+    if (prompt) {
+      var quote = document.createElement('blockquote');
+      quote.className = 'ic-quote';
+      quote.textContent = prompt.length > 320 ? prompt.slice(0, 317) + '…' : prompt;
+      body.appendChild(quote);
+    }
+    var missing = info.missing || [];
+    if (missing.length) {
+      var warn = document.createElement('div');
+      warn.className = 'ic-warn';
+      warn.textContent = '中断时有 ' + missing.length + ' 项操作状态未知（' +
+        missing.slice(0, 4).join('、') + (missing.length > 4 ? ' 等' : '') +
+        '），继续前请先核对结果。';
+      body.appendChild(warn);
+    }
+    card.appendChild(body);
+    var acts = document.createElement('div');
+    acts.className = 'ic-acts';
+    var go = document.createElement('button');
+    go.type = 'button';
+    go.className = 'ic-btn primary';
+    go.textContent = '继续';
+    go.addEventListener('click', function () {
+      card.remove();
+      try { localStorage.removeItem(interruptKey()); } catch (e) {}
+      var text = '上一轮被中断了。请先核对已经完成的结果，再从中断处继续刚才的任务，不要重复已完成的步骤。';
+      if (input) {
+        input.value = text;
+        try { autoGrow(); updateSendBtn(); } catch (e) {}
+        try { submit(); } catch (e) { sendWith(text, [], { images: [], notes: [] }); }
+      } else {
+        sendWith(text, [], { images: [], notes: [] });
+      }
+    });
+    var skip = document.createElement('button');
+    skip.type = 'button';
+    skip.className = 'ic-btn';
+    skip.textContent = '忽略';
+    skip.addEventListener('click', function () {
+      try { localStorage.setItem(interruptKey(), '1'); } catch (e) {}
+      card.remove();
+    });
+    acts.appendChild(go);
+    acts.appendChild(skip);
+    card.appendChild(acts);
+    chat.appendChild(card);
+    return card;
+  }
+
   function addBootNotice(text) {
     if (!S.bootNotice) {
       S.bootNotice = document.createElement('div');
@@ -1887,6 +1961,8 @@
     } catch (e) {}
   }
   function addUser(text, images) {
+    S.lastUserText = String(text || '');
+    try { localStorage.removeItem(interruptKey()); } catch (e) {}
     var el = document.createElement('div');
     el.className = 'msg user';
     el.innerHTML = '<div class="bubble"><div class="bubble-text"></div><div class="bubble-imgs"></div></div>';
@@ -2746,13 +2822,24 @@
       setEmptyVisible(true);
     }
     var missing = missingToolCalls(messages || []);
-    if (missing.length) {
-      var rn = document.createElement('div');
-      rn.className = 'notice recovery-note';
-      var names = missing.slice(0, 4).join('、');
-      rn.textContent = '上次回合有 ' + missing.length + ' 个工具没有返回结果（' + names +
-        (missing.length > 4 ? ' 等' : '') + '），可能是在工具执行中进程被中断。对话内容已保留，可以直接让 Pi 继续。';
-      chat.appendChild(rn);
+    var interrupted = missing.length > 0;
+    var lastUserPrompt = '';
+    var lastRealRole = '';
+    /** @type {any} */
+    var lastAssistant = null;
+    (messages || []).forEach(function (m) {
+      if (!m || !m.role || m.role === 'system' || m.role === 'toolResult') return;
+      lastRealRole = m.role;
+      if (m.role === 'user') lastUserPrompt = contentText(m.content);
+      if (m.role === 'assistant') lastAssistant = m;
+    });
+    if (!interrupted) {
+      if (lastRealRole === 'user') interrupted = true;
+      else if (lastAssistant && /aborted|interrupted/i.test(String(lastAssistant.stopReason || ''))) interrupted = true;
+    }
+    if (interrupted) {
+      S.lastUserText = lastUserPrompt || S.lastUserText || '';
+      addInterruptCard({ prompt: lastUserPrompt, missing: missing });
     }
     if (folded > 0) {
       var fn = document.createElement('div');
@@ -3736,6 +3823,9 @@
           if (bridge && bridge.dockRefresh) setTimeout(function () { bridge.dockRefresh(); }, 350);
         } catch (e) {}
         setStatus('live', ev.aborted ? '已停止' : '就绪');
+        if (slot === activeSlot && ev.aborted) {
+          try { addInterruptCard({ title: '本轮已停止', message: '这一轮没有跑完。已完成的内容已保留，可以点「继续」让 Pi 从中断处接着执行。' }); } catch (e) {}
+        }
         if (slot === activeSlot) notifyWork(ev.aborted ? '已停止' : '已就绪', true);
         sendCmd('get_state');
         sendCmd('get_session_stats');
@@ -5249,6 +5339,17 @@
 
   // ---------------- sessions ----------------
   var THEME_KEY = 'pi.theme';
+  function permLevelMeta(id) {
+    try { if (window.piPermissionMeta) return window.piPermissionMeta(id); } catch (e) {}
+    var table = {
+      deny: { label: '全部拒绝', short: '拒绝' },
+      safe: { label: '只读规划', short: '只读' },
+      ask: { label: '逐项确认', short: '逐项' },
+      auto: { label: '自动接受编辑', short: '自动' },
+      allow: { label: '全部放行', short: '放行' }
+    };
+    return table[id] || table.ask;
+  }
   function applyAccessChip() {
     var b = $('accessChip');
     if (!b) return;
@@ -5256,12 +5357,51 @@
     try { if (bridge && bridge.getApproveTools) on = !!bridge.getApproveTools(); } catch (e) {}
     try { if (bridge && bridge.getPermissionDeny) deny = !!bridge.getPermissionDeny(); } catch (e) {}
     // 同 thinkChip：状态行只有一行，chip 上留短值，完整含义进 title。
-    var short = deny ? '确认 拒绝' : ('确认 ' + (on ? '开' : '关'));
-    b.textContent = short;
-    b.title = deny ? '工具确认: 全部拒绝' : ('工具确认: ' + (on ? '开' : '关'));
-    b.classList.toggle('off', !on && !deny);
+    var generic = deny ? '确认 拒绝' : ('确认 ' + (on ? '开' : '关'));
+    var lv = null;
+    try { if (window.piCurrentPermissionLevel) lv = window.piCurrentPermissionLevel(); } catch (e) {}
+    var meta = lv ? permLevelMeta(lv) : null;
+    b.textContent = meta ? ('确认·' + meta.short) : generic;
+    b.title = meta ? ('权限确认: ' + meta.label) : (deny ? '工具确认: 全部拒绝' : ('工具确认: ' + (on ? '开' : '关')));
+    b.classList.toggle('off', (meta ? (lv === 'allow' || lv === 'deny') : (!on && !deny)));
     var at = $('approveTools');
     if (at) { at.classList.toggle('on', on && !deny); at.textContent = deny ? '拒绝' : (on ? '开' : '关'); }
+    var lab = $('permLevelLabel');
+    if (lab && meta) lab.textContent = meta.label;
+  }
+  function closePermSheet() {
+    hideSheetLayer($('permSheet'), $('permScrim'));
+  }
+  function renderPermSheet() {
+    var list = $('permList');
+    if (!list) return;
+    var lv = 'ask';
+    try { if (window.piCurrentPermissionLevel) lv = window.piCurrentPermissionLevel(); } catch (e) {}
+    Array.prototype.forEach.call(list.querySelectorAll('.perm-opt'), function (b) {
+      var on = b.getAttribute('data-perm') === lv;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-checked', on ? 'true' : 'false');
+    });
+  }
+  function openPermSheet() {
+    renderPermSheet();
+    showSheetLayer($('permSheet'), $('permScrim'));
+  }
+  function applyPermLevel(id) {
+    if (id === 'allow') {
+      var cur = 'ask';
+      try { if (window.piCurrentPermissionLevel) cur = window.piCurrentPermissionLevel(); } catch (e) {}
+      if (cur !== 'allow') {
+        showSheetLayer($('permConfirm'), $('permConfirmScrim'));
+        return;
+      }
+    }
+    try { if (window.piSetPermissionLevel) window.piSetPermissionLevel(id); } catch (e) {}
+    applyAccessChip();
+    renderPermSheet();
+    var meta = permLevelMeta(id);
+    closePermSheet();
+    toast('权限已切换为「' + meta.label + '」，重启 Pi 生效');
   }
 
   function resolveThemeLight(mode) {
@@ -5928,17 +6068,17 @@
   function currentMotion() {
     var v = null;
     try { v = localStorage.getItem(MOTION_KEY); } catch (e) {}
-    return v === 'on' || v === 'off' ? v : 'system';
+    return v === 'on' ? 'on' : 'system';
   }
   function systemReduced() {
     try { return !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches); } catch (e) { return false; }
   }
   function applyMotion(mode) {
-    mode = mode === 'on' || mode === 'off' ? mode : 'system';
+    mode = mode === 'on' ? 'on' : 'system';
     try { localStorage.setItem(MOTION_KEY, mode); } catch (e) {}
     var off = mode === 'off' || (mode === 'system' && systemReduced());
     document.body.classList.toggle('no-motion', off);
-    [['motionAuto', 'system'], ['motionOn', 'on'], ['motionOff', 'off']].forEach(function (p) {
+    [['motionAuto', 'system'], ['motionOn', 'on']].forEach(function (p) {
       var b = $(p[0]);
       if (b) b.classList.toggle('on', mode === p[1]);
     });
@@ -7508,8 +7648,11 @@
     host.appendChild(note);
   }
 
+  var usageReqSeq = 0;
   function loadUsage() {
+    var seq = ++usageReqSeq;
     sendCmd('get_session_stats', {}, function (r) {
+      if (seq !== usageReqSeq) return;
       if (r.success) renderUsage(r.data || {});
       else toast('读取统计失败：' + (r.error || ''));
     });
@@ -7528,12 +7671,20 @@
     // settings 页关闭后底栏会自动回 chat，这里要再切回 usage，否则底栏和页面不同步。
     setDock('usage', true);
     var page = $('usagePage');
-    if (page) {
-      page.classList.remove('hidden');
-      renderUsage({});
-      loadUsage();
-      loadUsageHistory();
+    if (!page) return;
+    var wasHidden = page.classList.contains('hidden');
+    page.classList.remove('hidden');
+    // 不要先 renderUsage({}) 清空再等回包：先清后填会让整个页面闪一下（特别是从设置页
+    // 点进来时还会多一次底栏回弹）。保留上一次内容，回包到了再整体替换。
+    if (wasHidden && !$('usageBody').children.length) {
+      var load = $('usageBody');
+      var ph = document.createElement('div');
+      ph.className = 'usage-loading';
+      ph.textContent = '正在读取用量…';
+      load.appendChild(ph);
     }
+    loadUsage();
+    loadUsageHistory();
     try { if (window.piRefreshQuota) window.piRefreshQuota(); } catch (e) {}
   }
 
@@ -8344,6 +8495,7 @@ var slashCache = { at: 0, prompts: [], skills: [] };
       'schedSheet', 'lineageSheet', 'extSheet', 'diagSheet', 'filesPage', 'termPage', 'drawer',
       'librarySheet', 'artifactSheet', 'accentWheelSheet', 'outlineSheet', 'noticeSheet', 'storageSheet', 'helpSheet',
       'taskSheet', 'updateSheet', 'gitSheet', 'compSheet', 'convertSheet', 'sysSheet',
+      'permSheet', 'permConfirm',
       'skillSheet', 'skillEditSheet', 'mcpSheet', 'mcpEditSheet', 'mcpLogSheet'];
     // 收藏页、项目页与用量页是 dock 的 tab 页，不是临时浮层：它们的 id 刻意不在这里，
     // 否则点进去 dock 会被 hide，回不到别的 tab。showSheetLayer 里也做了同样的放行。
@@ -8488,7 +8640,8 @@ var slashCache = { at: 0, prompts: [], skills: [] };
         convertSheet: 1, convertScrim: 1, sysSheet: 1, sysScrim: 1,
         schedSheet: 1, schedScrim: 1, extSheet: 1, searchSheet: 1,
         librarySheet: 1, libraryScrim: 1, taskSheet: 1, updateSheet: 1,
-        configSheet: 1, helpSheet: 1, forkSheet: 1, forkScrim: 1 };
+        configSheet: 1, helpSheet: 1, forkSheet: 1, forkScrim: 1,
+        permSheet: 1, permScrim: 1, permConfirm: 1, permConfirmScrim: 1 };
       var dockTimer = 0;
       new MutationObserver(function (records) {
         for (var i = 0; i < records.length; i++) {
@@ -8863,6 +9016,175 @@ var slashCache = { at: 0, prompts: [], skills: [] };
     } catch (e) {}
   }
 
+  // ---------------- 设置二级菜单 ----------------
+  var VOICE_LANGS = [
+    { tag: 'zh-CN', name: '简体中文', sub: 'Chinese' },
+    { tag: 'en-US', name: 'English', sub: '英语' },
+    { tag: 'fr-FR', name: 'Français', sub: '法语' },
+    { tag: 'ru-RU', name: 'Русский', sub: '俄语' },
+    { tag: 'es-ES', name: 'Español', sub: '西班牙语' },
+    { tag: 'ar-SA', name: 'العربية', sub: '阿拉伯语' }
+  ];
+  var SETTINGS_GROUPS = [
+    { id: 'appearance', title: '外观与交互', sub: '主题、强调色、字号、动效、回车键', keys: ['外观'] },
+    { id: 'model', title: '模型与对话', sub: '模型、接口、思考强度、子代理、上下文压缩与消息队列', keys: ['模型与思考', '上下文压缩', '消息队列与默认工具'] },
+    { id: 'capabilities', title: '能力与扩展', sub: '工具开关、技能、MCP 服务器、第三方扩展', keys: ['能力'] },
+    { id: 'permission', title: '权限与确认', sub: '确认档位、bash / 编辑 / 写入确认、全部放行风险', keys: ['权限'] },
+    { id: 'prompt', title: '提示词与记忆', sub: '追加提示词、全局 AGENTS.md、长期记忆', keys: ['提示词'] },
+    { id: 'usage', title: '用量与后台', sub: '电池优化白名单、每日用量上限、用量与花费', keys: ['后台与电池'] },
+    { id: 'language', title: '语言与语音', sub: '语音输入语言（联合国六种官方语言）', keys: [] },
+    { id: 'data', title: '数据与关于', sub: '工作区、重启、存储与清理、备份恢复、更新与帮助', keys: ['数据与关于'] }
+  ];
+  function voiceLang() {
+    var v = '';
+    try { v = localStorage.getItem('pi.voiceLang') || ''; } catch (e) {}
+    if (!v) {
+      try {
+        var s = bridge && bridge.getPiSettings ? JSON.parse(bridge.getPiSettings() || '{}') : {};
+        v = s.voice_lang || '';
+      } catch (e) {}
+    }
+    for (var i = 0; i < VOICE_LANGS.length; i++) if (VOICE_LANGS[i].tag === v) return v;
+    try { return (navigator.language || 'zh-CN'); } catch (e) { return 'zh-CN'; }
+  }
+  function renderVoiceLangPills() {
+    var cur = voiceLang();
+    Array.prototype.forEach.call(document.querySelectorAll('[data-voice-lang]'), function (b) {
+      b.classList.toggle('on', b.getAttribute('data-voice-lang') === cur);
+    });
+  }
+  function setupSettingsNav() {
+    var sheet = $('settingsSheet');
+    if (!sheet || sheet._piNavReady) return;
+    var scroll = sheet.querySelector('.mi-scroll');
+    if (!scroll) return;
+    sheet._piNavReady = true;
+    var titleEl = sheet.querySelector('.mi-title');
+    var subEl = sheet.querySelector('.mi-sub');
+    var origSub = subEl ? subEl.textContent : 'Pi Desktop';
+    var foot = scroll.querySelector('.mi-foot');
+    var nodes = Array.prototype.slice.call(scroll.children).filter(function (n) {
+      return n !== foot && n.id !== 'settingsHome' && n.id !== 'settingsPages';
+    });
+    var buckets = {};
+    SETTINGS_GROUPS.forEach(function (g) { buckets[g.id] = []; });
+    var curKey = '';
+    var keyMap = {};
+    SETTINGS_GROUPS.forEach(function (g) { g.keys.forEach(function (k) { keyMap[k] = g.id; }); });
+    var fallback = [];
+    nodes.forEach(function (n) {
+      if (n.classList && n.classList.contains('mi-sec')) curKey = String(n.textContent || '').trim();
+      if (n.classList && n.classList.contains('mi-sec') && keyMap[curKey]) {
+        buckets[keyMap[curKey]].push(n);
+        n._piBucket = keyMap[curKey];
+        return;
+      }
+      if (n._piBucket) { buckets[n._piBucket].push(n); return; }
+      if (curKey && keyMap[curKey]) {
+        n._piBucket = keyMap[curKey];
+        buckets[keyMap[curKey]].push(n);
+      } else {
+        fallback.push(n);
+      }
+    });
+    var home = document.createElement('div');
+    home.id = 'settingsHome';
+    home.className = 'settings-home';
+    var catCard = document.createElement('div');
+    catCard.className = 'mi-card';
+    SETTINGS_GROUPS.forEach(function (g) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'mi-row settings-cat-row';
+      b.setAttribute('data-settings-page', g.id);
+      var main = document.createElement('span');
+      main.className = 'mi-row-main';
+      var bb = document.createElement('b'); bb.textContent = g.title;
+      var sm = document.createElement('small'); sm.textContent = g.sub;
+      main.appendChild(bb); main.appendChild(sm);
+      var ch = document.createElement('span'); ch.className = 'mi-chev'; ch.textContent = '›';
+      b.appendChild(main); b.appendChild(ch);
+      catCard.appendChild(b);
+    });
+    home.appendChild(catCard);
+    if (fallback.length) {
+      var fc = document.createElement('div');
+      fc.className = 'mi-card';
+      fallback.forEach(function (n) { fc.appendChild(n); });
+      home.appendChild(fc);
+    }
+    var pages = document.createElement('div');
+    pages.id = 'settingsPages';
+    SETTINGS_GROUPS.forEach(function (g) {
+      var p = document.createElement('div');
+      p.className = 'settings-subpage hidden';
+      p.setAttribute('data-page', g.id);
+      (buckets[g.id] || []).forEach(function (n) { p.appendChild(n); });
+      if (g.id === 'language') {
+        var sec = document.createElement('div'); sec.className = 'mi-sec'; sec.textContent = '语音输入语言';
+        var card = document.createElement('div'); card.className = 'mi-card';
+        var row = document.createElement('div'); row.className = 'mi-row';
+        var main = document.createElement('span'); main.className = 'mi-row-main';
+        var b = document.createElement('b'); b.textContent = '联合国六种官方语言';
+        var small = document.createElement('small'); small.textContent = '切换后下次语音输入使用该语言识别（需系统语音服务支持）';
+        main.appendChild(b); main.appendChild(small); row.appendChild(main);
+        card.appendChild(row);
+        var grid = document.createElement('div'); grid.className = 'lang-grid';
+        VOICE_LANGS.forEach(function (lg) {
+          var lb = document.createElement('button');
+          lb.type = 'button'; lb.className = 'lang-pill'; lb.setAttribute('data-voice-lang', lg.tag);
+          var nm = document.createElement('span'); nm.textContent = lg.name;
+          var sb = document.createElement('small'); sb.textContent = lg.sub + ' · ' + lg.tag;
+          lb.appendChild(nm); lb.appendChild(sb);
+          lb.addEventListener('click', function () {
+            try { localStorage.setItem('pi.voiceLang', lg.tag); } catch (e) {}
+            try { if (bridge && bridge.setPiPref) bridge.setPiPref('voice_lang', lg.tag); } catch (e) {}
+            renderVoiceLangPills();
+            toast('语音输入语言已切换为 ' + lg.name);
+          });
+          grid.appendChild(lb);
+        });
+        card.appendChild(grid);
+        p.appendChild(sec); p.appendChild(card);
+      }
+      pages.appendChild(p);
+    });
+    scroll.insertBefore(pages, scroll.firstChild);
+    scroll.insertBefore(home, scroll.firstChild);
+    if (foot) scroll.appendChild(foot);
+    function pageById(id) {
+      for (var i = 0; i < SETTINGS_GROUPS.length; i++) if (SETTINGS_GROUPS[i].id === id) return SETTINGS_GROUPS[i];
+      return null;
+    }
+    function showPage(id) {
+      var g = pageById(id);
+      Array.prototype.forEach.call(pages.children, function (p) {
+        p.classList.toggle('hidden', !g || p.getAttribute('data-page') !== g.id);
+      });
+      home.classList.toggle('hidden', !!g);
+      if (titleEl) titleEl.textContent = g ? g.title : '设置';
+      if (subEl) subEl.textContent = g ? g.sub : origSub;
+      scroll.scrollTop = 0;
+      sheet._piSettingsPage = g ? g.id : '';
+      try { refreshOldSettings(); } catch (e) {}
+      if (g && g.id === 'language') renderVoiceLangPills();
+    }
+    home.addEventListener('click', function (ev) {
+      var b = ev.target && ev.target.closest ? ev.target.closest('[data-settings-page]') : null;
+      if (b) showPage(b.getAttribute('data-settings-page'));
+    });
+    sheet._piShowSettingsPage = showPage;
+  }
+  function settingsGoBack() {
+    var sheet = $('settingsSheet');
+    if (!sheet) return false;
+    if (sheet._piSettingsPage && sheet._piShowSettingsPage) {
+      sheet._piShowSettingsPage('');
+      return true;
+    }
+    return false;
+  }
+
   function openSettings(section) {
     closeDrawer();
     closeProjectSheet(true);
@@ -8870,6 +9192,7 @@ var slashCache = { at: 0, prompts: [], skills: [] };
     closeUsage(true);
     document.body.classList.add('settings-open');
     document.body.classList.remove('settings-picker-open');
+    try { setupSettingsNav(); } catch (e) {}
     setDock('settings', true);
     // Show the page first so its entrance animation owns the first frame;
     // the heavy settings refresh runs a beat later instead of blocking it.
@@ -8881,6 +9204,10 @@ var slashCache = { at: 0, prompts: [], skills: [] };
       ss.classList.remove('hidden');
     }
     setTimeout(function () {
+      try {
+        var ss2 = $('settingsSheet');
+        if (ss2 && ss2._piShowSettingsPage) ss2._piShowSettingsPage(section && SETTINGS_GROUPS.some(function (g) { return g.id === section; }) ? section : '');
+      } catch (e) {}
       // The original MIUI-style settings page is the one users know; the newer
       // generated settings screen stays loaded only for its pickers.
       $('setModel').textContent = S.model ? (S.model.name || S.model.id) : '未选择';
@@ -12510,27 +12837,50 @@ var slashCache = { at: 0, prompts: [], skills: [] };
     $('extuiScrim').addEventListener('click', function () { respondExt({ cancelled: true }); });
     Array.prototype.forEach.call(document.querySelectorAll('[data-pref]'), function (b) {
       b.addEventListener('click', function () {
+        var pref = b.getAttribute('data-pref');
         var on = !switchOn(b);
+        // 关掉总开关等于「全部放行」，必须走风险确认，不能一键静默关闭。
+        if (pref === 'approve_tools' && !on) {
+          showSheetLayer($('permConfirm'), $('permConfirmScrim'));
+          return;
+        }
         setSwitch(b, on);
-        savePiPref(b.getAttribute('data-pref'), on);
+        savePiPref(pref, on);
         applyAccessChip();
-        toast((on ? '已开启：' : '已关闭：') + b.getAttribute('data-pref') + '，重启 Pi 生效');
+        toast((on ? '已开启：' : '已关闭：') + pref + '，重启 Pi 生效');
       });
     });
-    $('accessChip').addEventListener('click', function () {
-      // 从文案反推状态太脆（chip 文案一改就错）。直接读当前值再取反。
-      var on = true, deny = false;
-      try { if (bridge && bridge.getApproveTools) on = !!bridge.getApproveTools(); } catch (e) {}
-      try { if (bridge && bridge.getPermissionDeny) deny = !!bridge.getPermissionDeny(); } catch (e) {}
-      var next = deny ? true : !on;
-      savePiPref('approve_deny', false);
-      savePiPref('approve_tools', next);
-      var s = $('approveTools'); if (s) setSwitch(s, next);
-      applyAccessChip();
-      toast('工具确认已' + (next ? '打开' : '关闭') + '，重启 Pi 生效');
+    $('accessChip').addEventListener('click', function () { openPermSheet(); });
+    if ($('permClose')) $('permClose').addEventListener('click', closePermSheet);
+    if ($('permScrim')) $('permScrim').addEventListener('click', closePermSheet);
+    if ($('permList')) $('permList').addEventListener('click', function (ev) {
+      var b = ev.target && ev.target.closest ? ev.target.closest('.perm-opt') : null;
+      if (!b) return;
+      applyPermLevel(b.getAttribute('data-perm') || 'ask');
     });
-    $('allowAll').addEventListener('click', function () { setAllApprovals(false); });
-    $('approveAll').addEventListener('click', function () { setAllApprovals(true); });
+    if ($('permConfirmCancel')) $('permConfirmCancel').addEventListener('click', function () {
+      hideSheetLayer($('permConfirm'), $('permConfirmScrim'));
+    });
+    if ($('permConfirmScrim')) $('permConfirmScrim').addEventListener('click', function () {
+      hideSheetLayer($('permConfirm'), $('permConfirmScrim'));
+    });
+    if ($('permConfirmOk')) $('permConfirmOk').addEventListener('click', function () {
+      hideSheetLayer($('permConfirm'), $('permConfirmScrim'));
+      try { if (window.piSetPermissionLevel) window.piSetPermissionLevel('allow'); } catch (e) {}
+      applyAccessChip();
+      renderPermSheet();
+      closePermSheet();
+      toast('已切换为「全部放行」：请谨慎使用，任务结束后建议切回逐项确认');
+    });
+    if ($('openPermSheet')) $('openPermSheet').addEventListener('click', openPermSheet);
+    $('allowAll').addEventListener('click', function () {
+      showSheetLayer($('permConfirm'), $('permConfirmScrim'));
+    });
+    $('approveAll').addEventListener('click', function () {
+      try { if (window.piSetPermissionLevel) window.piSetPermissionLevel('ask'); } catch (e) {}
+      applyAccessChip();
+      toast('已设为逐项确认，重启 Pi 生效');
+    });
     var thinkDefaultSel = $('thinkDefault');
     if (thinkDefaultSel) thinkDefaultSel.addEventListener('change', function (e) { savePiPref('think_default', e.target.value || ''); toast('默认思考强度已保存'); });
     $('applyPiSettings').addEventListener('click', function () { closeSettings(); restartRpc(); toast('正在按新设置重启 Pi…'); });
@@ -12558,7 +12908,7 @@ var slashCache = { at: 0, prompts: [], skills: [] };
     $('projectClose').addEventListener('click', function () { closeProjectSheet(); });
     $('drawerSettings').addEventListener('click', openSettings);
     $('settingsScrim').addEventListener('click', function () { closeSettings(); });
-    $('settingsClose').addEventListener('click', function () { closeSettings(); });
+    $('settingsClose').addEventListener('click', function () { if (!settingsGoBack()) closeSettings(); });
     window.piCloseAccentWheel = function () {
       var el = $('accentWheelSheet');
       if (!el || el.classList.contains('hidden')) return false;
@@ -12666,7 +13016,7 @@ var slashCache = { at: 0, prompts: [], skills: [] };
       if (b) b.addEventListener('click', function () { applyUiScale(n, true); refreshUiScalePills(); });
     }
     bindScale('uiScaleSmall', 90); bindScale('uiScaleNormal', 100); bindScale('uiScaleBig', 110);
-    [['motionAuto', 'system'], ['motionOn', 'on'], ['motionOff', 'off']].forEach(function (m) {
+    [['motionAuto', 'system'], ['motionOn', 'on']].forEach(function (m) {
       var b = $(m[0]);
       if (b) b.addEventListener('click', function () { applyMotion(m[1]); });
     });
@@ -12682,7 +13032,7 @@ var slashCache = { at: 0, prompts: [], skills: [] };
       }, 800);
     });
     var usageRow = $('openUsageRow');
-    if (usageRow) usageRow.addEventListener('click', function () { closeSettings(); openUsage(); });
+    if (usageRow) usageRow.addEventListener('click', function () { openUsage(); });
     $('setProvider').addEventListener('click', function () { closeSettings(); openLogin('key'); });
     $('setNewSession').addEventListener('click', function () { closeSettings(); newSession(); });
     $('fontMinus').addEventListener('click', function () { applyChatFont(currentChatFont() - 1); });
@@ -13021,7 +13371,7 @@ var slashCache = { at: 0, prompts: [], skills: [] };
     if (open('storageSheet')) { closeStorage(); return true; }
     if (open('helpSheet')) { closeHelp(); return true; }
     if (open('miuixSettingsRoot')) { closeSettings(); return true; }
-    if (open('settingsSheet')) { closeSettings(); return true; }
+    if (open('settingsSheet')) { if (!settingsGoBack()) closeSettings(); return true; }
     if (open('plusSheet')) { closePlus(); return true; }
     if (open('searchSheet')) { closeSearch(); return true; }
     if (open('librarySheet')) { closeLibrary(); return true; }

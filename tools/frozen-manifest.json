@@ -67,8 +67,8 @@
         ".github/CODEOWNERS": "d7adccd2facc8cd0390c5efb8f33587bd9fea36c289876ec9f2f52ad55ab07e0",
         ".pi/gate.json": "3566371d72b9ebff7b46715a961b1908cfe2e2e23da2133bdabde05d4d247e31",
         ".pi/board.md": "d368698428ab012455726f3b5aabe2b9ab367d265060ed8c7fee56711c864f97",
-        "AGENTS.md": "983e00a07abf55e3f79759fd6aeb041ecdc06043e7730d3df7efc66776e7ca14",
-        "SECURITY.md": "5b471eda53070f2d8685537895f0c0a8c5742fcac0b451d9a0f2fed2684d2c32",
+        "AGENTS.md": "6bc21921ba01aadce92439ed5af13aacd2b496797393013eac85aa3752f0ec70",
+        "SECURITY.md": "3afec694da184ca89f7f4c2290b9a5d0c22af77d81b6e821a76500fd5a038f4b",
         "permission-extension.js": "6fed1eb65ed1c6971c415c68a42e98ebe4188d906ce454459e062204d5d1f3a5",
         "pi-app/src/main/assets/pi-permission.js": "6fed1eb65ed1c6971c415c68a42e98ebe4188d906ce454459e062204d5d1f3a5"
       }
