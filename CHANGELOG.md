@@ -15,6 +15,15 @@
 
 ---
 
+## 1.7.1 — versionCode 107
+
+主题：Pi 内置治理技能、设置搜索覆盖二级菜单、删除无用的界面动效开关。
+
+- **Pi 内置 5 个治理/评审技能**：APK 自带 `ssot-engineering`、`ssot-branch-pr-labels`、`ssot-ci-concurrency`、`ssot-hooks-sandbox-frontend`、`tavern-review`，首次启动播种到 `~/.pi/agent/skills/`；Pi 的系统提示词同步补上「按需加载内置技能」与「机械门禁」两条纪律。
+- **删除「界面动效」设置项**：整个开关从设置页移除（此前保留的跟随系统 / 开两档也没有实际价值），动效继续尊重系统的「减少动态效果」设置。
+- **设置搜索可搜二级菜单**：搜索框现在会检索每个设置子页里的条目，结果列出「所属分类 · 说明」，点一下直接跳到对应子页并高亮该行。
+- **应用内许可说明更新**：关于页改为 AGPL-3.0-or-later，并修正内置组件的许可证列表（xterm.js / marked 为 MIT，DOMPurify 为 Apache-2.0 / MPL-2.0，OFL 字体）。
+
 ## 1.7.0 — versionCode 106
 
 主题：交互收口、权限确认重做、中断可续跑、语音语言与设置二级菜单。

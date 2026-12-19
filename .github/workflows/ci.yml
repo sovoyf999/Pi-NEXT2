@@ -119,6 +119,7 @@ jobs:
           node tools/sync-issue-checklist.test.mjs
           node tools/verify-ask-unit.mjs
           node tools/verify-workflow-unit.mjs
+          node tools/verify-builtin-skills.mjs
           node tools/verify-backup-unit.mjs
           node tools/verify-git-unit.mjs
           node tools/verify-schedule-unit.mjs
@@ -235,6 +236,7 @@ jobs:
           node tools/verify-fermix.test.mjs
           node tools/verify-fmx-abi.test.mjs
           node tools/verify-doc-tavern.test.mjs
+          node tools/verify-builtin-skills.test.mjs
 
       - name: JNI C syntax check
         # 纯文档 PR 走 Fast-Path：这些需要编译/真浏览器/类型推断的步骤跳过。

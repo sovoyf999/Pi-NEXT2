@@ -598,7 +598,6 @@
   function getParallelLimit() { return parallelLimit; }
 
   function curveReduced() {
-    try { if (document.body.classList.contains('no-motion')) return true; } catch (e) {}
     try { return !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches); } catch (e) { return false; }
   }
   function curveDraw(phase) {
@@ -6155,28 +6154,7 @@
     try { localStorage.setItem(COMPACT_KEY, on ? '1' : '0'); } catch (e) {}
     setSwitch($('compactMode'), !!on);
   }
-  var MOTION_KEY = 'pi.motion';
   var ENTER_NEWLINE_KEY = 'pi.enterNewline';
-  function currentMotion() {
-    var v = null;
-    try { v = localStorage.getItem(MOTION_KEY); } catch (e) {}
-    return v === 'on' ? 'on' : 'system';
-  }
-  function systemReduced() {
-    try { return !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches); } catch (e) { return false; }
-  }
-  function applyMotion(mode) {
-    mode = mode === 'on' ? 'on' : 'system';
-    try { localStorage.setItem(MOTION_KEY, mode); } catch (e) {}
-    var off = mode === 'off' || (mode === 'system' && systemReduced());
-    document.body.classList.toggle('no-motion', off);
-    [['motionAuto', 'system'], ['motionOn', 'on']].forEach(function (p) {
-      var b = $(p[0]);
-      if (b) b.classList.toggle('on', mode === p[1]);
-    });
-    if (off) { try { curveStop(); } catch (e) {} }
-    else { try { if (statusLine && statusLine.classList.contains('busy')) curveStart(); } catch (e) {} }
-  }
   function enterSends() {
     try { return localStorage.getItem(ENTER_NEWLINE_KEY) !== '1'; } catch (e) { return true; }
   }
@@ -9082,7 +9060,6 @@ var slashCache = { at: 0, prompts: [], skills: [] };
           budgetBox.appendChild(b);
         });
       }
-      try { applyMotion(currentMotion()); } catch (e) {}
       try { applyEnterMode(!enterSends()); } catch (e) {}
       try { refreshUiScalePills(); } catch (e) {}
       try {
@@ -9507,9 +9484,19 @@ var slashCache = { at: 0, prompts: [], skills: [] };
     sbox.innerHTML = '<svg class="icon" aria-hidden="true"><use href="#i-search"></use></svg>' +
       '<input id="settingsSearchInput" placeholder="搜索设置项" autocomplete="off" spellcheck="false">';
     home.appendChild(sbox);
+    var sres = document.createElement('div');
+    sres.id = 'settingsSearchResults';
+    sres.className = 'settings-search-results hidden';
+    home.appendChild(sres);
     var sinp = sbox.querySelector('input');
-    sinp.addEventListener('input', function () {
+    function settingsRowText(row) {
+      var b = row.querySelector('b');
+      var s = row.querySelector('small');
+      return String((b ? b.textContent : '') + ' ' + (s ? s.textContent : '')).toLowerCase();
+    }
+    function runSettingsSearch() {
       var q = String(sinp.value || '').trim().toLowerCase();
+      // 一级菜单：按分类行文字过滤卡片。
       Array.prototype.forEach.call(home.querySelectorAll('.settings-cat-card'), function (card) {
         var any = false;
         Array.prototype.forEach.call(card.querySelectorAll('.settings-cat-row'), function (row) {
@@ -9519,7 +9506,60 @@ var slashCache = { at: 0, prompts: [], skills: [] };
         });
         card.classList.toggle('hidden', !any);
       });
-    });
+      // 二级菜单：把每个二级页里的 .mi-row 也纳入搜索，命中项点一下直接跳过去。
+      sres.innerHTML = '';
+      sres.classList.toggle('hidden', !q);
+      if (!q) return;
+      var pagesEl = $('settingsPages');
+      if (!pagesEl) return;
+      var shown = 0;
+      var subpages = pagesEl.querySelectorAll('.settings-subpage');
+      SETTINGS_GROUPS.forEach(function (g) {
+        var page = null;
+        for (var si = 0; si < subpages.length; si++) {
+          if (subpages[si].getAttribute('data-page') === g.id) { page = subpages[si]; break; }
+        }
+        if (!page) return;
+        Array.prototype.forEach.call(page.querySelectorAll('.mi-row'), function (row) {
+          if (shown >= 40) return;
+          if (row.classList.contains('mi-actions-row')) return;
+          var text = settingsRowText(row);
+          if (!text.trim() || text.indexOf(q) < 0) return;
+          var b = row.querySelector('b');
+          var sm = row.querySelector('small');
+          var item = document.createElement('button');
+          item.type = 'button';
+          item.className = 'mi-row settings-search-hit';
+          var main = document.createElement('span');
+          main.className = 'mi-row-main';
+          var bb = document.createElement('b'); bb.textContent = b ? b.textContent : '';
+          var ss = document.createElement('small');
+          ss.textContent = g.title + (sm && sm.textContent ? ' · ' + sm.textContent : '');
+          main.appendChild(bb); main.appendChild(ss);
+          var ch = document.createElement('span'); ch.className = 'mi-chev'; ch.textContent = '›';
+          item.appendChild(main); item.appendChild(ch);
+          item.addEventListener('click', function () {
+            sinp.value = '';
+            runSettingsSearch();
+            showPage(g.id);
+            setTimeout(function () {
+              try { row.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) { try { row.scrollIntoView(); } catch (e2) {} }
+              row.classList.add('search-hit');
+              setTimeout(function () { row.classList.remove('search-hit'); }, 1800);
+            }, 60);
+          });
+          sres.appendChild(item);
+          shown++;
+        });
+      });
+      if (!shown) {
+        var empty = document.createElement('div');
+        empty.className = 'settings-search-empty';
+        empty.textContent = trText('没有找到设置项');
+        sres.appendChild(empty);
+      }
+    }
+    sinp.addEventListener('input', runSettingsSearch);
     // 分组卡片（像小米设置的多个白卡分组）：核心能力 / 外观语言 / 提示词与数据
     var CARD_GROUPS = [['appearance', 'language'], ['model', 'capabilities', 'permission', 'prompt'], ['usage', 'data']];
     var CAT_ICONS = { appearance: 'i-sun', model: 'i-cpu', capabilities: 'i-toggle', permission: 'i-shield',
@@ -13555,10 +13595,6 @@ var slashCache = { at: 0, prompts: [], skills: [] };
       if (b) b.addEventListener('click', function () { applyUiScale(n, true); refreshUiScalePills(); });
     }
     bindScale('uiScaleSmall', 90); bindScale('uiScaleNormal', 100); bindScale('uiScaleBig', 110);
-    [['motionAuto', 'system'], ['motionOn', 'on']].forEach(function (m) {
-      var b = $(m[0]);
-      if (b) b.addEventListener('click', function () { applyMotion(m[1]); });
-    });
     var esBtn = $('enterSend'), enBtn = $('enterNewline');
     if (esBtn) esBtn.addEventListener('click', function () { applyEnterMode(false); });
     if (enBtn) enBtn.addEventListener('click', function () { applyEnterMode(true); });
@@ -14054,7 +14090,6 @@ var slashCache = { at: 0, prompts: [], skills: [] };
     applyAccent(currentAccent());
     applyChatFont(currentChatFont());
     try { applyCompact(localStorage.getItem(COMPACT_KEY) === '1'); } catch (e) {}
-    try { applyMotion(currentMotion()); } catch (e) {}
     try { applyUiLang(); } catch (e) {}
     try { applyEnterMode(!enterSends()); } catch (e) {}
     try { refreshUiScalePills(); } catch (e) {}

@@ -29,6 +29,8 @@ export const DISCIPLINE = [
   "6. 报错要如实：工具返回错误时引用报错原文再分析；不要编造「已完成」「测试通过」。",
   "7. 回复要短：结束时给结论、改了哪些文件、怎么验证的。",
   "8. 不做重复只读调用：同一轮里完全相同参数的 bash/read/grep/find/ls 连续第 4 次会收到提示；先换方法或说明卡在哪。",
+  "9. 治理与评审按需加载内置技能：改仓库、动 CI/PR/标签/Hook 或做方案评审时，先读 ~/.pi/agent/skills/ 下的 ssot-engineering、ssot-branch-pr-labels、ssot-ci-concurrency、ssot-hooks-sandbox-frontend、tavern-review 对应全文；不要把规则硬背进上下文，也不要自己另起一套。",
+  "10. 机械门禁优于口头承诺：不得用 .skip / #[ignore] / || true / 放宽断言让门禁变绿；改门禁必须同时补它自己的测试，并贴真实命令输出。",
 ].join("\n");
 
 /** 只允许出现的「空参数」占位，避免 undefined 之类的键顺序问题。 */

@@ -484,6 +484,7 @@ export default function register(pi) {
         state,
         "结束前必须完成认领任务的全部 - [ ] 待办，并跑过 .pi/gate.json / AGENTS.md 声明的门禁；不得改门禁本身来放行。",
         "human:architecture / agent:ready 分权；并发使用 lane:1..3 与 .pi/locks 隔离；docs-tests 轨道不得触碰 pi-app 核心源码。",
+        "评审/审计类任务按酒馆 v5.0：先跑 Stage 0 确定性探针，再让每个激活角色在独立子代理里盲审，最后冷仲裁单选一个方向给二元 Pass/Fail（详见内置技能 tavern-review）。",
       ].join("\n");
       return { systemPrompt: String((event && event.systemPrompt) || "") + "\n\n" + note };
     } catch {

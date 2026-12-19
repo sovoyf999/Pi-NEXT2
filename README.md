@@ -190,7 +190,7 @@ Pi Desktop 反过来——运行时、文件、会话、密钥全部在设备本
 
 - 浅色 / 深色 / 跟随系统；强调色预设 + 色相轮盘 + HEX + 不透明度；
 - 液态玻璃面板（模糊、透镜、颜色、不透明度可调）；
-- 聊天字号 12–22px、界面缩放三档、紧凑模式、界面动效（跟随系统 / 开 / 关）、回车键行为。
+- 聊天字号 12–22px、界面缩放三档、紧凑模式、回车键行为；设置首页搜索会同时检索一级分类和二级页里的所有条目，点结果直接跳到对应设置。
 
 ---
 
@@ -340,6 +340,7 @@ node tools/verify-ui-style.mjs           # Miuix / Material 两套风格 × 浅�
 node tools/verify-fermix.mjs             # Fermix 接入：构建脚本/兼容头/pin/合规登记
 node tools/verify-fmx-abi.mjs           # Fermix JNI 试点：黄金 ABI 头快照 + 宿主契约测试（ASan/UBSan）
 node tools/verify-doc-tavern.mjs         # Doc Tavern 四角色评审套件：角色档案/评分标准/流程/模板齐全
+node tools/verify-builtin-skills.mjs     # 内置技能：6 个 SKILL.md 的 frontmatter、播种逻辑与提示词指向
 
 # 门禁自测：证明上面十二个在失效时真的会红，而不是永远打印 OK
 node tools/verify-governance.test.mjs

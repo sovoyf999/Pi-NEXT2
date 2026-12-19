@@ -1227,7 +1227,6 @@ body.native-shell #composer > #statusLine {
 }
 .lang-pill small { color: var(--fg3); font-size: 11px; }
 .lang-pill.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 9%, var(--bg3)); }
-body.no-motion .settings-subpage { animation: none !important; }
 
 /* ===== 扩展面板重做：统计概览 + 分组卡片（对标能力页的直观布局） ===== */
 .ext-overview { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; padding: 4px 14px 10px; }
@@ -1454,6 +1453,29 @@ body.dark #settingsSheet .settings-search { background: #242424; color: #8e8e93;
   font-family: var(--sans); font-size: 15px; color: var(--fg);
 }
 #settingsSheet .settings-search input::placeholder { color: #8e8e93; }
+
+/* 搜索结果：一级分类之外，二级页里的每个设置行也会出现在这里 */
+#settingsSheet .settings-search-results {
+  margin: -4px 0 12px;
+  background: #ffffff;
+  border-radius: 16px;
+  overflow: hidden;
+}
+body.dark #settingsSheet .settings-search-results { background: #242424; }
+#settingsSheet .settings-search-results .settings-search-hit { width: 100%; border: 0; background: transparent; }
+#settingsSheet .settings-search-results .settings-search-hit small { color: var(--fg3); }
+#settingsSheet .settings-search-empty {
+  padding: 16px 18px;
+  color: var(--fg3);
+  font-size: 14px;
+}
+#settingsSheet .mi-row.search-hit {
+  animation: settingsHit 1.8s var(--ease-out, cubic-bezier(.23,1,.32,1));
+}
+@keyframes settingsHit {
+  0%, 100% { background: transparent; }
+  12%, 55% { background: color-mix(in srgb, var(--accent) 14%, transparent); }
+}
 
 /* 列表：卡片圆角 16、左右 14、卡间 12、无分隔线 */
 body.ui-miuix #settingsSheet .mi-scroll { padding: 0 14px calc(128px + var(--safe-b)) !important; }

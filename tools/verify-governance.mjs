@@ -199,6 +199,7 @@ const GATES = [
   "verify-fermix",
   "verify-fmx-abi",
   "verify-doc-tavern",
+  "verify-builtin-skills",
   "verify-webfetch-unit",
   "verify-system-unit",
   "verify-component-unit",

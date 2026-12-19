@@ -5164,15 +5164,6 @@ body.native-shell .hint {
 .session-menu button:active { background: color-mix(in srgb, var(--fg) 7%, transparent); }
 .session-menu button.danger { color: var(--err); }
 
-/* motion preference: keep final states, remove the travel time */
-body.no-motion *, body.no-motion *::before, body.no-motion *::after {
-  animation-duration: .001ms !important;
-  animation-delay: 0ms !important;
-  animation-iteration-count: 1 !important;
-  transition-duration: .001ms !important;
-  scroll-behavior: auto !important;
-}
-
 .usage-grid { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; }
 .usage-export {
   margin: 12px 0 4px; align-self: flex-start;

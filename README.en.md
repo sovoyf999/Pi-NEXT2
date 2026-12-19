@@ -221,8 +221,8 @@ and the bundled Node / Pi runtime must execute as the app UID from `files/usr`. 
 
 - Light / dark / follow system; accent presets plus a hue wheel with HEX and opacity;
 - Liquid-glass panels (blur, lens, colour, opacity adjustable);
-- Chat font size 12–22 px, three UI scale steps, compact mode, UI motion (system / on / off),
-  Enter-key behaviour.
+- Chat font size 12–22 px, three UI scale steps, compact mode and Enter-key behaviour; the settings
+  search covers both top-level categories and every item inside sub-pages, and jumps straight there.
 
 ---
 
@@ -382,6 +382,7 @@ node tools/verify-ui-style.mjs           # Miuix / Material styles x light/dark,
 node tools/verify-fermix.mjs             # Fermix integration: build script / compat header / pin / compliance
 node tools/verify-fmx-abi.mjs           # Fermix JNI pilot: golden ABI header + host contract test (ASan/UBSan)
 node tools/verify-doc-tavern.mjs         # Doc Tavern four-role review kit: personas / rubric / SOP / template present
+node tools/verify-builtin-skills.mjs     # bundled skills: frontmatter, seeding and prompt pointers for the 6 SKILL.md files
 
 # Gate self-tests: prove the twelve above actually fail when they should
 node tools/verify-governance.test.mjs
