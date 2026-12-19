@@ -550,7 +550,7 @@ See [THIRD-PARTY.md](THIRD-PARTY.md), `assets/licenses/` and `assets/fonts/`.
 ## License
 
 Original code is released under [AGPL-3.0-or-later](LICENSE) starting with v1.7.0
-(v1.6.0 and earlier were MIT). The v1.7.0 line was first published as GPL-3.0-or-later and is
+(v1.6.0 and earlier were MIT); copyright and relicensing notes live in [NOTICE.md](NOTICE.md). The v1.7.0 line was first published as GPL-3.0-or-later and is
 now AGPL: section 13 extends the copyleft to users who interact with the program over a network,
 which matches a local runtime that exposes HTTP/RPC endpoints to other apps and devices, while
 still permitting the GPL-3.0 KernelSU-Style-UI-Kit design reference and miuix (Apache-2.0)
