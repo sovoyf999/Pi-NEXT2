@@ -156,8 +156,11 @@ try {
     const d = makeRepo(); dirs.push(d);
     const p = path.join(d, "pi-app/src/main/assets/ui-style.css");
     const c = fs.readFileSync(p, "utf8");
-    const next = c.replace(/body\.ui-miuix #settingsSheet \.mi-title \{[\s\S]*?\n\}/,
-      "body.ui-miuix #settingsSheet .mi-title { font-size: 20px !important; }");
+    // 真实生效值由 :not(.subpage) 的更具体规则决定，必须连它一起改。
+    const next = c.replace(
+      /body\.ui-miuix #settingsSheet:not\(\.subpage\) \.mi-title \{[\s\S]*?\n\}/,
+      "body.ui-miuix #settingsSheet:not(.subpage) .mi-title { font-size: 20px !important; }\n"
+    );
     assert.ok(next !== c, "负例准备失败：找不到 Miuix 的大标题规则");
     fs.writeFileSync(p, next);
     const r = run(d);

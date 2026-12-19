@@ -17,7 +17,10 @@
 <body class="light native-shell">
 <script>(function(){try{var t=localStorage.getItem('pi.theme')||'system';var dark=t==='dark'||(t==='system'&&window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches);document.body.classList.toggle('dark',dark);document.body.classList.toggle('light',!dark);document.documentElement.classList.toggle('m-theme-dark',dark);document.documentElement.style.backgroundColor=dark?'#111214':'#f2f3f5';
 // 界面风格也要在首帧前定下来，否则会先闪一下默认风格。
-var us=localStorage.getItem('pi.uiStyle')==='material'?'material':'miuix';document.body.classList.add('ui-'+us);document.body.setAttribute('data-ui-style',us);}catch(e){}})();</script>
+var us=localStorage.getItem('pi.uiStyle')==='material'?'material':'miuix';document.body.classList.add('ui-'+us);document.body.setAttribute('data-ui-style',us);
+// 强调色：保存过的颜色要在首帧前画上，否则会先按 CSS 默认色画一帧，再被 app.js 改掉。
+// 没保存过时不写内联 —— CSS 默认值已与 app.js 的默认色（#0071e3）一致；写了内联会盖住层叠，CSS 变量门禁就测不到真值。
+var ac=localStorage.getItem('pi.accent')||'';var am=/^#?([0-9a-f]{6})([0-9a-f]{2})?$/i.exec(ac);if(am){ac='#'+am[1]+(am[2]||'');var n=parseInt(am[1],16),r=(n>>16)&255,g=(n>>8)&255,b=n&255;function ch(v){v/=255;return v<=.03928?v/12.92:Math.pow((v+.055)/1.055,2.4)}var lum=.2126*ch(r)+.7152*ch(g)+.0722*ch(b);document.body.style.setProperty('--accent',ac);document.body.style.setProperty('--on-accent',lum>.179?'#101215':'#ffffff');document.body.style.setProperty('--accent-text',ac);}}catch(e){}})();</script>
 
 <svg id="icon-sprite" width="0" height="0" aria-hidden="true" style="position:absolute;overflow:hidden">
   <symbol id="i-pi-mark" viewBox="0 0 800 800"><path fill="#F09082" d="M165.29 165.29H517.36V400H400V282.65H165.29Z"/><path fill="#4D9ABF" d="M165.29 282.65H282.65V400H400V517.36H282.65V634.72H165.29Z"/><path fill="#F1BE58" d="M517.36 400H634.72V634.72H517.36Z"/></symbol>
@@ -37,6 +40,7 @@ var us=localStorage.getItem('pi.uiStyle')==='material'?'material':'miuix';docume
   <symbol id="i-toggle" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="5" rx="2.5"/><circle cx="17.5" cy="7" r="1.4"/><rect x="3" y="14.5" width="18" height="5" rx="2.5"/><circle cx="6.5" cy="17" r="1.4"/></symbol>
   <!-- 大纲：右侧带层级的列表，与「时间线」的竖线节点区分开 -->
   <symbol id="i-outline" viewBox="0 0 24 24"><path d="M4 6h16M8 12h12M11 18h9"/><path d="M4 12h.01M7 18h.01"/></symbol>
+  <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.2 3 14.8 0 18M12 3c-3 3.2-3 14.8 0 18"/></symbol>
   <!-- 关于：圆圈里的 i，与「库」的书本区分开 -->
   <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5"/><path d="M12 7.6h.01"/></symbol>
   <symbol id="i-apps" viewBox="0 0 24 24"><rect x="4" y="4" width="6.5" height="6.5" rx="1.6"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.6"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.6"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.6"/></symbol>

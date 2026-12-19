@@ -108,6 +108,7 @@ export default [
       "pi-app/src/main/assets/pi-webfetch.js",
       "pi-app/src/main/assets/pi-shizuku.js",
       "pi-app/src/main/assets/pi-websearch.js",
+      "pi-app/src/main/assets/i18n-data.js",
     ],
   },
   js.configs.recommended,

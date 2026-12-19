@@ -483,7 +483,7 @@ public class MainActivity extends ComponentActivity implements PiService.Listene
     private String voiceLanguageTag() {
         try {
             String v = getSharedPreferences("pi_settings", MODE_PRIVATE).getString("voice_lang", "");
-            if (v != null && v.matches("^(zh-CN|en-US|fr-FR|ru-RU|es-ES|ar-SA)$")) return v;
+            if (v != null && v.matches("^(zh-CN|zh-TW|en-US|ja-JP|ko-KR|fr-FR|ru-RU|es-ES|ar-SA)$")) return v;
         } catch (Throwable ignored) { }
         return Locale.getDefault().toLanguageTag();
     }

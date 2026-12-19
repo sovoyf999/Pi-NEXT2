@@ -11,7 +11,7 @@
       "body": {
         "--bg": "#0e0f11",
         "--fg": "#f1f2f4",
-        "--accent": "#4c8dff",
+        "--accent": "#0071e3",
         "--sans": "\"MiSans\", \"Mi Sans\", \"Pi Sans\", \"Pi Hei\", system-ui, sans-serif",
         "--chat-font": "15px",
         "--dur-2": "220ms",
@@ -55,7 +55,7 @@
       "body": {
         "--bg": "#ffffff",
         "--fg": "#1c1c1a",
-        "--accent": "#c25f3f",
+        "--accent": "#0071e3",
         "--sans": "\"MiSans\", \"Mi Sans\", \"Pi Sans\", \"Pi Hei\", system-ui, sans-serif",
         "--chat-font": "15px",
         "--dur-2": "220ms",

@@ -771,8 +771,10 @@ body.dark {
   --fg: #f2f3f5;
   --fg2: #b6b8bc;
   --fg3: #7c7f84;
-  --accent: #4c8dff;
-  --accent-dim: #3a74d8;
+  /* 与 app.js 的 currentAccent() 默认值一致：首帧不闪，且深色下按下的按钮是更深的同色。 */
+  --accent: #0071e3;
+  --accent-dim: #0060c4;
+  --accent-text: #0071e3;
   --user-bg: #1e2c44;
   --code-bg: #151619;
   color-scheme: dark;

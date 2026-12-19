@@ -845,7 +845,10 @@ body.light {
   --fg: #1c1c1a;
   --fg2: #5c5c57;
   --fg3: #8e8e88;
-  --accent: #c25f3f;
+  /* 默认强调色与 app.js 的 currentAccent() 默认值（#0071e3）一致：
+     没保存过强调色时，首帧就按默认蓝画，不会再从暖橙闪成蓝。 */
+  --accent: #0071e3;
+  --accent-text: #0071e3;
   --tool: #3e6fa8;
   --code-bg: #f6f6f4;
   --think-bg: transparent;
@@ -1434,3 +1437,73 @@ body[data-glass] #topbar, body[data-glass] #ctxBar {
 /* 预算档位收进卡片内，不再压到分隔线 */
 .mi-card .mi-budget-chips { padding: 2px 16px 14px; }
 .mi-card .mi-budget-chips + .mi-row { border-top: 1px solid var(--line); }
+
+/* ================= HyperOS 风格设置（对标小米设置截图，独立实现） ================= */
+body.ui-miuix #settingsSheet.settings-page { background: #f2f3f5 !important; }
+body.dark.ui-miuix #settingsSheet.settings-page { background: #000 !important; }
+body.ui-miuix #settingsSheet .mi-top { background: transparent !important; padding: calc(var(--safe-t) + 16px) 20px 10px !important; min-height: 0; }
+body.ui-miuix #settingsSheet:not(.subpage) .mi-top { justify-content: center; }
+body.ui-miuix #settingsSheet:not(.subpage) .mi-title { font-size: 32px !important; font-weight: 650 !important; letter-spacing: -.5px !important; }
+body.ui-miuix #settingsSheet.subpage .mi-top { flex-direction: column; align-items: flex-start; gap: 8px; padding-top: calc(var(--safe-t) + 12px) !important; }
+body.ui-miuix #settingsSheet.subpage .mi-back {
+  display: inline-flex !important; align-items: center; justify-content: center;
+  width: 38px !important; height: 38px !important; border-radius: 50% !important;
+  background: transparent !important; border: 0 !important; margin-left: -8px;
+  color: var(--fg); font-size: 28px; padding-bottom: 5px; line-height: 1;
+}
+body.ui-miuix #settingsSheet.subpage .mi-title { font-size: 28px !important; font-weight: 650 !important; letter-spacing: -.4px !important; }
+body.ui-miuix #settingsSheet .mi-scroll { padding: 0 14px calc(128px + var(--safe-b)) !important; }
+body.ui-miuix #settingsSheet .mi-card {
+  background: #ffffff !important; border: 0 !important; border-radius: 20px !important;
+  box-shadow: none !important; margin: 0 0 16px !important;
+}
+body.dark.ui-miuix #settingsSheet .mi-card { background: #1c1c1e !important; }
+body.ui-miuix #settingsSheet .mi-sec { font-size: 12px !important; font-weight: 500 !important; color: #8e8e93 !important; padding: 10px 8px 8px !important; }
+body.ui-miuix #settingsSheet .mi-row { position: relative; border-bottom: 0 !important; min-height: 64px !important; padding: 10px 18px !important; gap: 14px !important; }
+body.ui-miuix #settingsSheet .mi-card > .mi-row:not(:last-child)::after {
+  content: ""; position: absolute; left: 18px; right: 0; bottom: 0; height: 1px;
+  background: rgba(0, 0, 0, .055); pointer-events: none;
+}
+body.dark.ui-miuix #settingsSheet .mi-card > .mi-row:not(:last-child)::after { background: rgba(255, 255, 255, .08); }
+body.ui-miuix #settingsSheet .mi-row-main b { font-size: 16px !important; font-weight: 500 !important; letter-spacing: 0 !important; }
+body.ui-miuix #settingsSheet .mi-row-main small { font-size: 12px !important; color: #8e8e93 !important; }
+body.ui-miuix #settingsSheet .mi-chev { color: #c7c7cc !important; font-size: 22px !important; }
+body.dark.ui-miuix #settingsSheet .mi-chev { color: #5a5a5e !important; }
+/* 二级页像小米蓝牙设置：纯文字行，不摆小图标 */
+html body.ui-miuix #settingsSheet .settings-subpage .mi-ico { display: none !important; }
+html body.ui-miuix #settingsSheet .settings-subpage .mi-row { padding-left: 20px !important; }
+body.ui-miuix #settingsSheet .settings-subpage .mi-card > .mi-row:not(:last-child)::after { left: 20px; }
+/* 分类首页：彩色圆角方块 + 白色 SVG 图标 */
+body.ui-miuix #settingsSheet .settings-cat-row { min-height: 68px !important; padding: 10px 16px !important; gap: 14px !important; }
+html body.ui-miuix #settingsSheet .settings-cat-row .mi-ico {
+  display: flex !important; align-items: center; justify-content: center;
+  width: 36px !important; height: 36px !important; border-radius: 10px !important;
+  background: #3482ff !important; color: #ffffff !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .22);
+}
+html body.ui-miuix #settingsSheet .settings-cat-row .mi-ico .icon { width: 20px; height: 20px; stroke-width: 1.9; color: #ffffff !important; }
+html body.ui-miuix #settingsSheet .settings-cat-row[data-settings-page="appearance"] .mi-ico { background: #8b5cf6 !important; }
+html body.ui-miuix #settingsSheet .settings-cat-row[data-settings-page="model"] .mi-ico { background: #3482ff !important; }
+html body.ui-miuix #settingsSheet .settings-cat-row[data-settings-page="capabilities"] .mi-ico { background: #0fb5a6 !important; }
+html body.ui-miuix #settingsSheet .settings-cat-row[data-settings-page="permission"] .mi-ico { background: #ff453a !important; }
+html body.ui-miuix #settingsSheet .settings-cat-row[data-settings-page="prompt"] .mi-ico { background: #ff9500 !important; }
+html body.ui-miuix #settingsSheet .settings-cat-row[data-settings-page="usage"] .mi-ico { background: #34c759 !important; }
+html body.ui-miuix #settingsSheet .settings-cat-row[data-settings-page="language"] .mi-ico { background: #5e5ce6 !important; }
+html body.ui-miuix #settingsSheet .settings-cat-row[data-settings-page="data"] .mi-ico { background: #8e8e93 !important; }
+body.ui-miuix #settingsSheet .settings-cat-row .mi-row-main b { font-size: 16.5px !important; font-weight: 550 !important; }
+body.ui-miuix #settingsSheet .settings-cat-row .mi-row-main small { font-size: 12px !important; white-space: normal; }
+
+/* 欢迎页三个提示：恢复液态玻璃底（半透明 + 模糊 + 高光边） */
+.empty { background: linear-gradient(180deg, rgba(52, 130, 255, .07), rgba(139, 92, 246, .05) 55%, transparent 88%); border-radius: 28px; }
+.hint {
+  background: linear-gradient(140deg, rgba(255, 255, 255, .88), rgba(242, 246, 255, .60)) !important;
+  border: 1px solid rgba(255, 255, 255, .95) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 1), 0 8px 22px rgba(40, 60, 110, .09), 0 1px 2px rgba(0, 0, 0, .04) !important;
+  -webkit-backdrop-filter: blur(18px) saturate(1.6) !important;
+  backdrop-filter: blur(18px) saturate(1.6) !important;
+}
+body.dark .hint {
+  background: linear-gradient(140deg, rgba(48, 50, 60, .86), rgba(26, 27, 34, .72)) !important;
+  border-color: rgba(255, 255, 255, .10) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .10), 0 8px 22px rgba(0, 0, 0, .30) !important;
+}
