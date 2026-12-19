@@ -7,7 +7,7 @@
 | Latest release (`main`) | Yes |
 | Older builds | No |
 
-> 当前源码基线为 `versionCode 107 / versionName 1.7.1`。只使用 Release 说明中带有 SHA-256、且与对应 tag 源码一致的 APK。
+> 当前源码基线为 `versionCode 108 / versionName 1.7.2`。只使用 Release 说明中带有 SHA-256、且与对应 tag 源码一致的 APK。
 
 ## Reporting a Vulnerability / 报告安全漏洞
 

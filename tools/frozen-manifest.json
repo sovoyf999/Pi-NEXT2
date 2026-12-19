@@ -41,8 +41,8 @@
         "tools/verify-fmx-abi.test.mjs": "5ae3a4c622d3e2a2b8e19c3de0d8b1d0fb8b05de2e73d8743328fcf72a66c28a",
         "tools/verify-doc-tavern.mjs": "5af5c408d1ae5cc5aa0aa041f219aaef12c856d7b322f7bbfe83fb38594c9e86",
         "tools/verify-doc-tavern.test.mjs": "79e53c49ab1cbd8e0c171a1426b54ca15917a88af879273ea1ad871fa168895f",
-        "tools/verify-builtin-skills.mjs": "cc7e59a1043f0a7f3b28a8b5cd4fe10583665b42f10589da7a77cd5fec0a7424",
-        "tools/verify-builtin-skills.test.mjs": "568bebd4c98dac4261fad612d1447f177bec30baba17b4608b28a634c9961679",
+        "tools/verify-builtin-skills.mjs": "4c22c4880b15d2a8c24f6d5316de5721539c5cf6ac29b953cb5159567b36da53",
+        "tools/verify-builtin-skills.test.mjs": "ebbdefcb02533612ad5f98f5a9c4586410ae9979b4585ae9e15929b9ccd16244",
         "tools/verify-webfetch-unit.mjs": "6e726f5c16186d146f1e21bf064122583c2988db53a18a3f6219b07e7c6e1d7f",
         "tools/verify-webfetch-unit.test.mjs": "fb9d33a41ea1bbc06a650ce3f296af8ceeca4d0d00e504a01edeb0cb905d6ad8",
         "tools/css-vars-baseline.json": "358b6c318110100fb3470a9a936c90a9759f7d08b2a9141e30dbe86a175b2908",
@@ -70,8 +70,8 @@
         ".github/CODEOWNERS": "d7adccd2facc8cd0390c5efb8f33587bd9fea36c289876ec9f2f52ad55ab07e0",
         ".pi/gate.json": "3566371d72b9ebff7b46715a961b1908cfe2e2e23da2133bdabde05d4d247e31",
         ".pi/board.md": "d368698428ab012455726f3b5aabe2b9ab367d265060ed8c7fee56711c864f97",
-        "AGENTS.md": "9b2e614cf12a33df78d67cec14c98c767bac35dbb30bba8ef4d2cfe1d09c2416",
-        "SECURITY.md": "a38aa0bce20145aa07106e93c68db6d872432e3465c5706ddd4c7e7b84894fc1",
+        "AGENTS.md": "e4eea0505efeae61d45c6a25eebaa39acdbd2ce51c92f58f2e7e5a117d7e4bfc",
+        "SECURITY.md": "e41ee3cd4ab7ce0075b03166dfe7aa360d7ea6d8804feef608719c45483f126a",
         "permission-extension.js": "6fed1eb65ed1c6971c415c68a42e98ebe4188d906ce454459e062204d5d1f3a5",
         "pi-app/src/main/assets/pi-permission.js": "6fed1eb65ed1c6971c415c68a42e98ebe4188d906ce454459e062204d5d1f3a5"
       }
@@ -80,7 +80,7 @@
       "label": "allow-core-edit",
       "why": "信任边界实现 —— 权限判定、进程拉起、原生 PTY",
       "files": {
-        "pi-app/src/main/java/dev/pidesktop/PiService.java": "32d6afa46267817ce6c8b70b215d606226e5dc9fdb8622497af063a07e8c70ad",
+        "pi-app/src/main/java/dev/pidesktop/PiService.java": "4ea6e1a032e6144cb4cf039010b8da249508550ce9483be9be4d90e1c5c79be2",
         "pi-app/src/main/java/dev/pidesktop/RuntimeInstaller.kt": "d0aaa0192b603575d9e9e186a115308b001eed3082120efc5c40933b50b69090",
         "pi-app/src/main/java/dev/pidesktop/PiUpdater.kt": "cbb1056edcccf6571574db974cd31d33620f8bb93cb5970efa060e00c24b1dab",
         "pi-app/src/main/jni/pty.c": "022c91840621f746b20639694925488edfc2c2be3502b89c18c4e6f4c4c47e05",

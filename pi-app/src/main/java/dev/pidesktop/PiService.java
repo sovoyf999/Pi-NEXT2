@@ -1586,6 +1586,10 @@ public class PiService extends Service implements RuntimeInstaller.Progress {
                 Log.i(TAG, "rpc start slot=" + slot);
                 File usr = ensureRuntime();
                 if (closed) return;
+                // 聊天走 RPC 模式，这条路径以前没有播种内置技能：干净安装后
+                // ~/.pi/agent/skills 是空的，界面上一个技能都没有。TUI 路径有，
+                // 这里补上，两条拉起路径行为一致。
+                ensureBuiltinSkills();
                 File work = workDir();
                 File node = new File(usr, "bin/node");
                 File cli = new File(usr,

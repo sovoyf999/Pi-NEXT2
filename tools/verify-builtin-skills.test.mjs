@@ -74,7 +74,20 @@ fs.writeFileSync(disc, fs.readFileSync(disc, "utf8").replace(/tavern-review/g, "
 r = run(d);
 chk("prompt_not_pointing_fails", r.code !== 0 && /工作纪律没有指向内置技能/.test(r.out), r.out.slice(0, 300));
 
-// 6. CI 没跑门禁
+// 6. 只挂 TUI 路径、RPC 路径不播种（干净安装后聊天里没有技能）
+d = repo();
+{
+  const svcPath = path.join(d, "pi-app/src/main/java/dev/pidesktop/PiService.java");
+  const body = fs.readFileSync(svcPath, "utf8");
+  // 保留 TUI 那一处调用，删掉 RPC 那一处
+  const idx = body.lastIndexOf("ensureBuiltinSkills();");
+  const cut = body.slice(0, idx) + body.slice(idx + "ensureBuiltinSkills();".length);
+  fs.writeFileSync(svcPath, cut);
+}
+r = run(d);
+chk("rpc_path_not_seeded_fails", r.code !== 0 && /只被调用/.test(r.out), r.out.slice(0, 300));
+
+// 7. CI 没跑门禁
 d = repo();
 fs.writeFileSync(path.join(d, ".github/workflows/ci.yml"), "steps:\n  - run: echo hi\n");
 r = run(d);
