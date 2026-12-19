@@ -159,16 +159,16 @@ var us=localStorage.getItem('pi.uiStyle')==='material'?'material':'miuix';docume
       <span class="dock-bg" aria-hidden="true"></span>
       <span id="dockBlob" class="dock-blob" aria-hidden="true"></span>
       <button class="dock-item on" data-dock="chat" aria-label="对话">
-        <span class="dock-glyph"><span class="dock-ico"><svg class="icon"><use href="#i-dock-chat"></use></svg></span><span class="dock-label">对话</span></span>
+        <span class="dock-glyph"><span class="dock-ico"><svg class="icon"><use href="#i-dock-chat"></use></svg></span><span class="dock-label" data-i18n>对话</span></span>
       </button>
       <button class="dock-item" data-dock="usage" aria-label="用量">
-        <span class="dock-glyph"><span class="dock-ico"><svg class="icon"><use href="#i-dock-usage"></use></svg></span><span class="dock-label">用量</span></span>
+        <span class="dock-glyph"><span class="dock-ico"><svg class="icon"><use href="#i-dock-usage"></use></svg></span><span class="dock-label" data-i18n>用量</span></span>
       </button>
       <button class="dock-item" data-dock="bookmarks" aria-label="收藏">
-        <span class="dock-glyph"><span class="dock-ico"><svg class="icon"><use href="#i-dock-bookmark"></use></svg></span><span class="dock-label">收藏</span></span>
+        <span class="dock-glyph"><span class="dock-ico"><svg class="icon"><use href="#i-dock-bookmark"></use></svg></span><span class="dock-label" data-i18n>收藏</span></span>
       </button>
       <button class="dock-item" data-dock="settings" aria-label="设置">
-        <span class="dock-glyph"><span class="dock-ico"><svg class="icon"><use href="#i-dock-settings"></use></svg></span><span class="dock-label">设置</span></span>
+        <span class="dock-glyph"><span class="dock-ico"><svg class="icon"><use href="#i-dock-settings"></use></svg></span><span class="dock-label" data-i18n>设置</span></span>
       </button>
     </div>
   </nav>
@@ -232,13 +232,13 @@ var us=localStorage.getItem('pi.uiStyle')==='material'?'material':'miuix';docume
     </div>
     <button class="dw-new" id="drawerNew"><span class="dw-plus"><svg class="icon"><use href="#i-plus"></use></svg></span><span>新建对话</span></button>
     <div class="dw-strip" aria-label="工具">
-      <button class="dw-tool" id="drawerProjects"><svg class="icon"><use href="#i-projects"></use></svg><span>项目</span></button>
-      <button class="dw-tool" id="drawerFiles"><svg class="icon"><use href="#i-folder"></use></svg><span>文件</span></button>
-      <button class="dw-tool" id="drawerTerm"><svg class="icon"><use href="#i-terminal"></use></svg><span>终端</span></button>
-      <button class="dw-tool" id="drawerModel"><svg class="icon"><use href="#i-sliders"></use></svg><span>模型</span></button>
+      <button class="dw-tool" id="drawerProjects"><svg class="icon"><use href="#i-projects"></use></svg><span data-i18n>项目</span></button>
+      <button class="dw-tool" id="drawerFiles"><svg class="icon"><use href="#i-folder"></use></svg><span data-i18n>文件</span></button>
+      <button class="dw-tool" id="drawerTerm"><svg class="icon"><use href="#i-terminal"></use></svg><span data-i18n>终端</span></button>
+      <button class="dw-tool" id="drawerModel"><svg class="icon"><use href="#i-sliders"></use></svg><span data-i18n>模型</span></button>
     </div>
     <details class="dw-more">
-      <summary>更多工具</summary>
+      <summary data-i18n>更多工具</summary>
       <div class="dw-strip dw-strip-more" aria-label="更多工具">
         <button class="dw-tool" id="drawerLineage"><svg class="icon"><use href="#i-timeline"></use></svg><span>时间线</span></button>
         <button class="dw-tool" id="drawerLibrary"><svg class="icon"><use href="#i-book"></use></svg><span>库</span></button>
@@ -425,7 +425,7 @@ var us=localStorage.getItem('pi.uiStyle')==='material'?'material':'miuix';docume
   <div id="extSheet" class="hidden">
     <div class="sheet-handle"></div>
     <div class="sheet-head">
-      <div class="sheet-title">扩展</div>
+      <div class="sheet-title" data-i18n>扩展</div>
       <button id="extClose" class="icon-btn"><svg class="icon"><use href="#i-x"></use></svg></button>
     </div>
     <div id="piBrowserBar" class="pi-browser-entry">
@@ -521,7 +521,7 @@ var us=localStorage.getItem('pi.uiStyle')==='material'?'material':'miuix';docume
     <header class="page-head">
       <button id="usageBack" class="icon-btn page-back" aria-label="返回">‹</button>
       <div class="page-title-wrap">
-        <div id="usageTitle" class="page-title">用量</div>
+        <div id="usageTitle" class="page-title" data-i18n>用量</div>
         <div class="page-sub">tokens · 缓存 · 花费</div>
       </div>
       <button id="usageExport" class="chip">导出</button>
@@ -830,7 +830,7 @@ var us=localStorage.getItem('pi.uiStyle')==='material'?'material':'miuix';docume
   <div id="plusSheet" class="hidden">
     <div class="sheet-handle"></div>
     <div class="sheet-head">
-      <div class="sheet-title">更多</div>
+      <div class="sheet-title" data-i18n>更多</div>
       <button id="plusClose" class="icon-btn"><svg class="icon"><use href="#i-x"></use></svg></button>
     </div>
     <div class="plus-grid">
@@ -867,7 +867,7 @@ var us=localStorage.getItem('pi.uiStyle')==='material'?'material':'miuix';docume
   <div id="permSheet" class="app-sheet hidden" role="dialog" aria-label="权限确认">
     <div class="sheet-handle"></div>
     <div class="sheet-head">
-      <div class="sheet-title">权限确认</div>
+      <div class="sheet-title" data-i18n>权限确认</div>
       <button id="permClose" class="icon-btn" aria-label="关闭"><svg class="icon"><use href="#i-x"></use></svg></button>
     </div>
     <div class="perm-lead">选择 Pi 在改文件、跑命令、联网前要不要先问你。切换后重启 Pi 生效。</div>
@@ -898,7 +898,7 @@ var us=localStorage.getItem('pi.uiStyle')==='material'?'material':'miuix';docume
   <div id="settingsSheet" class="settings-page hidden">
     <header class="mi-top">
       <button id="settingsClose" class="mi-back" aria-label="返回">‹</button>
-      <div class="mi-top-text"><div class="mi-title">设置</div><div class="mi-sub" id="settingsVersion">Pi Desktop</div></div>
+      <div class="mi-top-text"><div class="mi-title" data-i18n>设置</div><div class="mi-sub" id="settingsVersion">Pi Desktop</div></div>
     </header>
     <div class="mi-scroll">
       <div class="mi-sec">模型与思考</div>

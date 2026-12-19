@@ -1320,3 +1320,117 @@ body.native-shell #statusLine {
 .lang-pill small { color: var(--fg3); font-size: 11px; }
 .lang-pill.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 9%, var(--bg3)); }
 body.no-motion .settings-subpage { animation: none !important; }
+
+/* ===== 扩展面板重做：统计概览 + 分组卡片（对标能力页的直观布局） ===== */
+.ext-overview { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; padding: 4px 14px 10px; }
+.ext-stat {
+  border: 1px solid var(--line); background: var(--bg2); border-radius: 14px;
+  padding: 11px 6px 9px; display: flex; flex-direction: column; align-items: center; gap: 2px;
+  color: var(--fg); transition: transform .12s ease-out, background-color .15s ease-out;
+}
+.ext-stat:active { transform: scale(.97); background: var(--bg3); }
+.ext-stat b { font-size: 19px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--accent); line-height: 1.15; }
+.ext-stat span { font-size: 11px; color: var(--fg3); }
+#extSheet .ext-body { overflow-y: auto; padding-bottom: 6px; }
+#extSheet .ext-sec { padding: 12px 16px 6px; font-size: 12px; font-weight: 600; color: var(--fg3); }
+.ext-card { margin: 0 14px; border: 1px solid var(--line); border-radius: 16px; background: var(--bg2); overflow: hidden; }
+.ext-row {
+  display: flex; align-items: center; gap: 11px; width: 100%; text-align: left;
+  border: 0; border-bottom: 1px solid var(--line); background: transparent; color: var(--fg);
+  padding: 11px 13px; font-size: 13.5px;
+}
+.ext-card .ext-row:last-child { border-bottom: 0; }
+.ext-row.tappable { transition: background-color .12s ease-out; }
+.ext-row.tappable:active { background: var(--bg3); }
+.ext-row-ico {
+  flex: 0 0 auto; width: 32px; height: 32px; border-radius: 10px;
+  background: color-mix(in srgb, var(--accent) 10%, transparent); color: var(--accent);
+  display: inline-flex; align-items: center; justify-content: center; font-size: 15px;
+}
+.ext-row-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.ext-row-main b { font-size: 13.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ext-row-main small { font-size: 11.5px; color: var(--fg3); line-height: 1.4; }
+.ext-row-meta { flex: 0 0 auto; font-size: 11px; color: var(--fg3); }
+.ext-row-chev { flex: 0 0 auto; color: var(--fg3); font-size: 17px; }
+.ext-row-empty { padding: 13px; color: var(--fg3); font-size: 12px; line-height: 1.5; }
+#extSheet .ext-acts { padding: 10px 14px 12px; gap: 8px; }
+#extSheet .ext-acts .set-btn { flex: 1 1 auto; border-radius: 12px; padding: 9px 8px; font-size: 12.5px; }
+
+/* ===== 「更多」面板（plus）重做：更快的开合 + 分组卡片，去掉逐 chip 模糊 ===== */
+#plusSheet { background: var(--bg2) !important; }
+#plusSheet .plus-tile {
+  border: 1px solid var(--line); background: var(--bg3); border-radius: 16px;
+  padding: 13px 4px 11px; color: var(--fg2); font-size: 11.5px;
+  -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
+  transition: transform .12s ease-out, background-color .15s ease-out;
+}
+#plusSheet .plus-tile:active { transform: scale(.97); background: var(--bg4); }
+#plusSheet .plus-tile .icon, #plusSheet .plus-tile span { color: var(--accent); }
+#plusSheet .think-btn {
+  -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
+  background: var(--bg3); border: 1px solid var(--line); color: var(--fg2);
+  transition: background-color .12s ease-out, color .12s ease-out;
+}
+#plusSheet .think-btn.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+#plusSheet .plus-row { padding: 13px 16px; font-size: 14px; color: var(--fg); }
+#plusSheet .plus-row span { color: var(--fg3); }
+#plusSheet .plus-row b { font-variant-numeric: tabular-nums; }
+#plusSheet .sheet-title { font-family: var(--sans); font-size: 21px; font-weight: 700; }
+/* 高频面板：开合更快、只做 transform/opacity（emilkowalski: 常用面板不该慢） */
+#plusSheet:not(.hidden) { animation-duration: .22s !important; }
+#plusSheet.closing { transition-duration: .16s !important; }
+
+/* ===== 空状态：随机问候 + 提示卡有底、按下有反馈 ===== */
+.empty { padding: 15vh 24px 24px; }
+.hints { max-width: 360px; gap: 9px; margin-top: 16px; }
+.hint {
+  background: #f6f6f4; border: 1px solid #e8e8e4; color: var(--fg2);
+  border-radius: 15px; padding: 12px 15px; font-size: 13.5px; text-align: left;
+  box-shadow: 0 1px 2px rgba(0,0,0,.04);
+  transition: transform .12s ease-out, background-color .15s ease-out, border-color .15s ease-out;
+}
+.hint:active { transform: scale(.98); background: var(--bg3); border-color: color-mix(in srgb, var(--accent) 30%, var(--line)); color: var(--fg); }
+.empty-title { font-size: 22px; letter-spacing: -.02em; }
+
+/* ===== 设置首页对标 HyperOS：彩色圆角图标 + 大标题 + 分组卡片 ===== */
+.settings-home .mi-card { border-radius: 22px; }
+.settings-cat-row { min-height: 66px; padding: 10px 16px !important; }
+.settings-cat-row .mi-ico {
+  display: flex !important; width: 34px; height: 34px; border-radius: 10px;
+  align-items: center; justify-content: center; font-size: 16px; color: #fff;
+}
+.settings-cat-row[data-settings-page="appearance"] .mi-ico { background: #7c5cff; }
+.settings-cat-row[data-settings-page="model"] .mi-ico { background: #3482ff; }
+.settings-cat-row[data-settings-page="capabilities"] .mi-ico { background: #0fa3a3; }
+.settings-cat-row[data-settings-page="permission"] .mi-ico { background: #e0508d; }
+.settings-cat-row[data-settings-page="prompt"] .mi-ico { background: #c25f3f; }
+.settings-cat-row[data-settings-page="usage"] .mi-ico { background: #2e8b57; }
+.settings-cat-row[data-settings-page="language"] .mi-ico { background: #f1a03c; }
+.settings-cat-row[data-settings-page="data"] .mi-ico { background: #6b7280; }
+.settings-cat-row .mi-row-main b { font-size: 16px; font-weight: 550; }
+.settings-cat-row .mi-row-main small { font-size: 11.5px; }
+/* 二级页标题与返回 */
+#settingsSheet .mi-top { padding-top: calc(var(--safe-t) + 12px); }
+#settingsSheet .mi-back { background: var(--bg3); }
+#settingsSheet .mi-title { letter-spacing: -.02em; }
+/* 预算 chips 不再溢出卡片 */
+.mi-budget-chips { display: flex; flex-wrap: wrap; gap: 8px; padding: 4px 16px 14px; }
+.mi-budget-chips .mi-pill { flex: 0 0 auto; }
+/* 数字用等宽数字，跳动时不抖 */
+.mi-val, .uh-num, #ctxText, #ctxRight, .ext-stat b, .tg-count { font-variant-numeric: tabular-nums; }
+
+body.dark .hint { background: #232427; border-color: #333438; }
+
+/* ===== 流畅度第一：高频/滚动面板不做背景模糊（blur 只留给静态层） ===== */
+#topbar, #ctxBar, #composer, #plusSheet, #extSheet, #permSheet, #permConfirm,
+body[data-glass] #plusSheet, body[data-glass] #extSheet, body[data-glass] #composer,
+body[data-glass] #topbar, body[data-glass] #ctxBar {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+#plusSheet, #extSheet, #permSheet { background: var(--bg2) !important; }
+/* 上下文进度线：更细更淡，不再像一条横线压在界面上 */
+#ctxBarTrack { height: 2px !important; background: rgba(127,127,127,.10) !important; }
+/* 预算档位收进卡片内，不再压到分隔线 */
+.mi-card .mi-budget-chips { padding: 2px 16px 14px; }
+.mi-card .mi-budget-chips + .mi-row { border-top: 1px solid var(--line); }

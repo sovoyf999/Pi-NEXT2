@@ -875,10 +875,56 @@
     if (kind === 'busy') curveStart(); else curveStop();
   }
 
+  var GREETINGS = [
+    { t: '有什么要做的？', s: '文件、命令和会话都留在这台设备。' },
+    { t: '今天想让我做什么？', s: '本地工作区随时可用，改文件、跑脚本都行。' },
+    { t: '说个想法，我来动手', s: '读代码、写脚本、查资料，都能直接开工。' },
+    { t: '交给我吧', s: '先看再改，改完验证，进度都在聊天里。' },
+    { t: '从哪儿开始？', s: '丢个文件、贴段报错，或者描述你想做的事。' },
+    { t: '我在，随时可以开始', s: '不确定怎么描述也没关系，说个大概就行。' }
+  ];
+  var HINT_POOL = [
+    '看看这个项目里有什么', '解释一下当前的目录结构', '帮我写一个 Python 脚本',
+    '把这段报错的原因讲清楚', '给这个文件补上注释', '写个小工具处理这批文件',
+    '搜一下最新的资料并总结', '把这个脚本改成更好读的版本', '检查这份代码有没有坑',
+    '帮我整理一份说明文档', '统计这个目录里的文件情况', '把这个表格转成别的格式'
+  ];
+  function pickRandom(arr, n, avoid) {
+    var pool = arr.filter(function (x) { return avoid == null || x !== avoid; });
+    var out = [];
+    while (out.length < n && pool.length) {
+      var i = Math.floor(Math.random() * pool.length);
+      out.push(pool.splice(i, 1)[0]);
+    }
+    return out;
+  }
+  var lastGreeting = null;
+  function randomizeEmpty() {
+    var g = pickRandom(GREETINGS, 1, lastGreeting)[0] || GREETINGS[0];
+    lastGreeting = g;
+    var title = empty.querySelector('.empty-title');
+    var sub = empty.querySelector('.empty-sub');
+    if (title) title.textContent = g.t;
+    if (sub) sub.textContent = g.s;
+    var hints = empty.querySelector('.hints');
+    if (hints) {
+      hints.innerHTML = '';
+      pickRandom(HINT_POOL, 3).forEach(function (h) {
+        var b = document.createElement('button');
+        b.className = 'hint';
+        b.setAttribute('data-hint', h);
+        b.textContent = h;
+        hints.appendChild(b);
+      });
+    }
+  }
   function setEmptyVisible(show) {
     if (!isVisibleSlot()) return;
-    if (show) empty.classList.remove('hidden');
-    else empty.classList.add('hidden');
+    if (show) {
+      var wasHidden = empty.classList.contains('hidden');
+      empty.classList.remove('hidden');
+      if (wasHidden) { try { randomizeEmpty(); } catch (e) {} }
+    } else empty.classList.add('hidden');
     if (show) { try { renderHome(); } catch (e) {} }
   }
 
@@ -1737,7 +1783,7 @@
     var go = document.createElement('button');
     go.type = 'button';
     go.className = 'ic-btn primary';
-    go.textContent = '继续';
+    go.textContent = trText('继续');
     go.addEventListener('click', function () {
       card.remove();
       try { localStorage.removeItem(interruptKey()); } catch (e) {}
@@ -1753,7 +1799,7 @@
     var skip = document.createElement('button');
     skip.type = 'button';
     skip.className = 'ic-btn';
-    skip.textContent = '忽略';
+    skip.textContent = trText('忽略');
     skip.addEventListener('click', function () {
       try { localStorage.setItem(interruptKey(), '1'); } catch (e) {}
       card.remove();
@@ -3096,6 +3142,7 @@
     } else if (up.type === 'thinking_start') {
       view.blocks[idx] = { type: 'thinking', text: '' };
       view.thinkEls[idx] = beginThinkRound(view);
+      refreshThinkSummary(view);
     } else if (up.type === 'thinking_delta') {
       if (!view.blocks[idx] || view.blocks[idx].type !== 'thinking') {
         view.blocks[idx] = { type: 'thinking', text: '' };
@@ -3108,6 +3155,7 @@
       if (!thEl._paintAt || thNow - thEl._paintAt >= (isVisibleSlot() ? 140 : 500)) {
         paintThinkText(view, thEl, view.blocks[idx].text);
         thEl._paintAt = thNow;
+        refreshThinkSummary(view);
         scrollBottom();
       }
     } else if (up.type === 'thinking_end') {
@@ -6519,47 +6567,89 @@
     box.innerHTML = '';
     var d = {};
     try { d = JSON.parse(bridge.listPiExtensions() || '{}'); } catch (e) { d = {}; }
-    var presetTitle = document.createElement('div');
-    presetTitle.className = 'ext-sec'; presetTitle.textContent = '内置技能';
-    box.appendChild(presetTitle);
-    SKILL_TEMPLATES.forEach(function (s) {
-      var b = document.createElement('button');
-      b.className = 'ext-preset';
-      b.textContent = s.name + ' · ' + s.desc;
-      b.addEventListener('click', function () { installSkillTemplate(s); });
-      box.appendChild(b);
-    });
-    var sec = function (title, arr, empty) {
-      var h = document.createElement('div'); h.className = 'ext-sec'; h.textContent = title;
-      box.appendChild(h);
-      if (!arr || !arr.length) {
-        var t = document.createElement('div'); t.className = 'ext-empty'; t.textContent = empty; box.appendChild(t);
-      } else arr.forEach(function (x) {
-        var row = document.createElement('div'); row.className = 'ext-item'; row.textContent = String(x); box.appendChild(row);
-      });
+    var counts = {
+      mcp: (d.mcp || []).length, packages: (d.packages || []).length,
+      extensions: (d.extensions || []).length, skills: (d.skills || []).length,
+      prompts: (d.prompts || []).length
     };
-    sec('MCP 服务器', d.mcp, '还没有配置 MCP');
-    var mcpNote = document.createElement('div');
-    mcpNote.className = 'ext-empty';
-    mcpNote.textContent = '单个 MCP 服务器启动失败不会阻塞其他工具；保存 mcp.json 前会校验 JSON 格式。';
-    box.appendChild(mcpNote);
-    sec('已安装的包', d.packages, '还没有通过 npm 安装 Pi 包');
-    sec('扩展', d.extensions, '~/.pi/agent/extensions 里没有扩展');
-    sec('技能', d.skills, '~/.pi/agent/skills 里没有技能');
-    var ph = document.createElement('div'); ph.className = 'ext-sec'; ph.textContent = '常用指令';
-    box.appendChild(ph);
-    if (!d.prompts || !d.prompts.length) {
-      var pe = document.createElement('div'); pe.className = 'ext-empty'; pe.textContent = '~/.pi/agent/prompts 里没有指令'; box.appendChild(pe);
-    } else d.prompts.forEach(function (name) {
-      var pb = document.createElement('button'); pb.className = 'ext-preset'; pb.textContent = '/' + String(name).replace(/\.md$/i, '');
-      pb.addEventListener('click', function () {
+    // 概览：四张统计卡，点一下跳到对应分区（像能力页那样直观）。
+    var overview = document.createElement('div');
+    overview.className = 'ext-overview';
+    [['MCP 服务器', counts.mcp, 'ext-sec-mcp'], ['技能', counts.skills, 'ext-sec-skills'],
+     ['扩展', counts.extensions, 'ext-sec-ext'], ['指令', counts.prompts, 'ext-sec-prompts']].forEach(function (it) {
+      var c = document.createElement('button');
+      c.type = 'button'; c.className = 'ext-stat';
+      var n = document.createElement('b'); n.textContent = String(it[1]);
+      var l = document.createElement('span'); l.textContent = it[0];
+      c.appendChild(n); c.appendChild(l);
+      c.addEventListener('click', function () {
+        var t = box.querySelector('.' + it[2]);
+        if (t) t.scrollIntoView({ block: 'start', behavior: 'smooth' });
+      });
+      overview.appendChild(c);
+    });
+    box.appendChild(overview);
+
+    var section = function (title, cls) {
+      var h = document.createElement('div');
+      h.className = 'ext-sec ' + cls; h.textContent = title;
+      box.appendChild(h);
+      var card = document.createElement('div');
+      card.className = 'ext-card';
+      box.appendChild(card);
+      return card;
+    };
+    var row = function (card, icon, name, desc, meta, onClick) {
+      var r = document.createElement(onClick ? 'button' : 'div');
+      if (onClick) r.type = 'button';
+      r.className = 'ext-row' + (onClick ? ' tappable' : '');
+      var ic = document.createElement('span'); ic.className = 'ext-row-ico'; ic.textContent = icon;
+      var main = document.createElement('span'); main.className = 'ext-row-main';
+      var b = document.createElement('b'); b.textContent = name;
+      main.appendChild(b);
+      if (desc) { var sm = document.createElement('small'); sm.textContent = desc; main.appendChild(sm); }
+      r.appendChild(ic); r.appendChild(main);
+      if (meta) { var m = document.createElement('span'); m.className = 'ext-row-meta'; m.textContent = meta; r.appendChild(m); }
+      if (onClick) { var ch = document.createElement('span'); ch.className = 'ext-row-chev'; ch.textContent = '›'; r.appendChild(ch); r.addEventListener('click', onClick); }
+      card.appendChild(r);
+      return r;
+    };
+    var emptyRow = function (card, text) {
+      var t = document.createElement('div'); t.className = 'ext-row-empty'; t.textContent = text; card.appendChild(t);
+    };
+
+    var mcpCard = section('MCP 服务器', 'ext-sec-mcp');
+    if (!counts.mcp) emptyRow(mcpCard, '还没有配置 MCP；点下面「MCP 服务器」添加');
+    else (d.mcp || []).forEach(function (x) { row(mcpCard, '⇄', String(x), '', '', function () { closeExtensions(); openMcp(); }); });
+
+    var skillCard = section('技能', 'ext-sec-skills');
+    SKILL_TEMPLATES.forEach(function (t) {
+      var installed = (d.skills || []).some(function (n) { return String(n).indexOf(t.id) >= 0; });
+      row(skillCard, '◈', t.name, t.desc, installed ? '已装' : '可安装', function () { installSkillTemplate(t); });
+    });
+    (d.skills || []).forEach(function (x) {
+      var name = String(x);
+      if (SKILL_TEMPLATES.some(function (t) { return name.indexOf(t.id) >= 0; })) return;
+      row(skillCard, '◈', name, '', '已装', function () { closeExtensions(); openSkills(); });
+    });
+    if (!counts.skills && !SKILL_TEMPLATES.length) emptyRow(skillCard, '~/.pi/agent/skills 里没有技能');
+
+    var extCard = section('扩展与包', 'ext-sec-ext');
+    if (!counts.extensions && !counts.packages) emptyRow(extCard, '还没有安装扩展或 Pi 包');
+    (d.extensions || []).forEach(function (x) { row(extCard, '⌗', String(x), '', '扩展'); });
+    (d.packages || []).forEach(function (x) { row(extCard, '▣', String(x), '', 'npm 包'); });
+
+    var pCard = section('常用指令', 'ext-sec-prompts');
+    if (!counts.prompts) emptyRow(pCard, '~/.pi/agent/prompts 里没有指令');
+    else (d.prompts || []).forEach(function (name) {
+      var cmd = '/' + String(name).replace(/\.md$/i, '');
+      row(pCard, '›', cmd, '点一下填入输入框', '', function () {
         closeExtensions();
-        input.value = '/' + String(name).replace(/\.md$/i, '') + ' ';
+        input.value = cmd + ' ';
         input.focus();
         autoGrow();
         updateSendBtn();
       });
-      box.appendChild(pb);
     });
     showSheetLayer($('extSheet'), $('extScrim'));
   }
@@ -9025,6 +9115,95 @@ var slashCache = { at: 0, prompts: [], skills: [] };
     { tag: 'es-ES', name: 'Español', sub: '西班牙语' },
     { tag: 'ar-SA', name: 'العربية', sub: '阿拉伯语' }
   ];
+  // 界面语言：切换后即时生效（不必重启）。只翻译框架文案，用户内容与模型输出不动。
+  var I18N = {
+    'zh-CN': {},
+    'en-US': {
+      '对话': 'Chat', '用量': 'Usage', '收藏': 'Saved', '设置': 'Settings',
+      '更多': 'More', '扩展': 'Extensions', '技能': 'Skills',
+      '权限确认': 'Permissions', '中断恢复': 'Resume', '继续': 'Continue', '忽略': 'Dismiss',
+      '给 Pi 派个活…': 'Ask Pi to do something…', '正在统计历史用量…': 'Counting usage…',
+      '外观与交互': 'Appearance', '模型与对话': 'Model & Chat', '能力与扩展': 'Capabilities',
+      '权限与确认': 'Permissions', '提示词与记忆': 'Prompts & Memory', '用量与后台': 'Usage & Background',
+      '语言与语音': 'Language & Voice', '数据与关于': 'Data & About', '更多工具': 'More tools',
+      '项目': 'Projects', '文件': 'Files', '终端': 'Terminal', '模型': 'Model',
+      '全部拒绝': 'Deny all', '只读规划': 'Read-only', '逐项确认': 'Ask each time',
+      '自动接受编辑': 'Auto-accept edits', '全部放行': 'Allow everything'
+    },
+    'fr-FR': {
+      '对话': 'Chat', '用量': 'Usage', '收藏': 'Favoris', '设置': 'Réglages',
+      '更多': 'Plus', '扩展': 'Extensions', '技能': 'Skills', '权限确认': 'Autorisations',
+      '继续': 'Continuer', '忽略': 'Ignorer', '给 Pi 派个活…': 'Demandez à Pi…',
+      '外观与交互': 'Apparence', '模型与对话': 'Modèle & Chat', '能力与扩展': 'Capacités',
+      '权限与确认': 'Autorisations', '提示词与记忆': 'Prompts & Mémoire', '用量与后台': 'Usage & Arrière-plan',
+      '语言与语音': 'Langue & Voix', '数据与关于': 'Données & À propos', '更多工具': 'Plus d’outils',
+      '项目': 'Projets', '文件': 'Fichiers', '终端': 'Terminal', '模型': 'Modèle',
+      '全部拒绝': 'Tout refuser', '只读规划': 'Lecture seule', '逐项确认': 'Demander à chaque fois',
+      '自动接受编辑': 'Accepter les éditions', '全部放行': 'Tout autoriser'
+    },
+    'ru-RU': {
+      '对话': 'Чат', '用量': 'Расход', '收藏': 'Избранное', '设置': 'Настройки',
+      '更多': 'Ещё', '扩展': 'Расширения', '技能': 'Навыки', '权限确认': 'Разрешения',
+      '继续': 'Продолжить', '忽略': 'Пропустить', '给 Pi 派个活…': 'Дайте Pi задачу…',
+      '外观与交互': 'Оформление', '模型与对话': 'Модель и чат', '能力与扩展': 'Возможности',
+      '权限与确认': 'Разрешения', '提示词与记忆': 'Промпты и память', '用量与后台': 'Расход и фон',
+      '语言与语音': 'Язык и голос', '数据与关于': 'Данные и о приложении', '更多工具': 'Другие инструменты',
+      '项目': 'Проекты', '文件': 'Файлы', '终端': 'Терминал', '模型': 'Модель',
+      '全部拒绝': 'Запретить всё', '只读规划': 'Только чтение', '逐项确认': 'Спрашивать каждый раз',
+      '自动接受编辑': 'Принимать правки', '全部放行': 'Разрешить всё'
+    },
+    'es-ES': {
+      '对话': 'Chat', '用量': 'Uso', '收藏': 'Guardados', '设置': 'Ajustes',
+      '更多': 'Más', '扩展': 'Extensiones', '技能': 'Skills', '权限确认': 'Permisos',
+      '继续': 'Continuar', '忽略': 'Ignorar', '给 Pi 派个活…': 'Pídele algo a Pi…',
+      '外观与交互': 'Apariencia', '模型与对话': 'Modelo y chat', '能力与扩展': 'Capacidades',
+      '权限与确认': 'Permisos', '提示词与记忆': 'Prompts y memoria', '用量与后台': 'Uso y segundo plano',
+      '语言与语音': 'Idioma y voz', '数据与关于': 'Datos y acerca de', '更多工具': 'Más herramientas',
+      '项目': 'Proyectos', '文件': 'Archivos', '终端': 'Terminal', '模型': 'Modelo',
+      '全部拒绝': 'Denegar todo', '只读规划': 'Solo lectura', '逐项确认': 'Preguntar siempre',
+      '自动接受编辑': 'Aceptar ediciones', '全部放行': 'Permitir todo'
+    },
+    'ar-SA': {
+      '对话': 'محادثة', '用量': 'الاستخدام', '收藏': 'المحفوظات', '设置': 'الإعدادات',
+      '更多': 'المزيد', '扩展': 'الإضافات', '技能': 'المهارات', '权限确认': 'الأذونات',
+      '继续': 'متابعة', '忽略': 'تجاهل', '给 Pi 派个活…': 'اطلب من Pi مهمة…',
+      '外观与交互': 'المظهر', '模型与对话': 'النموذج والمحادثة', '能力与扩展': 'القدرات',
+      '权限与确认': 'الأذونات', '提示词与记忆': 'التعليمات والذاكرة', '用量与后台': 'الاستخدام والخلفية',
+      '语言与语音': 'اللغة والصوت', '数据与关于': 'البيانات وحول', '更多工具': 'أدوات أخرى',
+      '项目': 'المشاريع', '文件': 'الملفات', '终端': 'الطرفية', '模型': 'النموذج',
+      '全部拒绝': 'رفض الكل', '只读规划': 'قراءة فقط', '逐项确认': 'اسأل في كل مرة',
+      '自动接受编辑': 'قبول التعديلات', '全部放行': 'السماح بالكل'
+    }
+  };
+  function uiLang() {
+    var v = '';
+    try { v = localStorage.getItem('pi.uiLang') || ''; } catch (e) {}
+    return I18N[v] ? v : 'zh-CN';
+  }
+  function trText(zh) {
+    var map = I18N[uiLang()] || {};
+    return map[zh] || zh;
+  }
+  function applyUiLang() {
+    var lang = uiLang();
+    try { document.documentElement.setAttribute('lang', lang); } catch (e) {}
+    try { document.documentElement.setAttribute('dir', lang === 'ar-SA' ? 'rtl' : 'ltr'); } catch (e) {}
+    // 只翻译带 data-i18n 标记的框架文案；正文、模型输出、用户输入不动。
+    Array.prototype.forEach.call(document.querySelectorAll('[data-i18n]'), function (el) {
+      // data-i18n 是标记属性（值为空），原文缓存在元素上，切回中文时能还原。
+      if (!el._i18nZh) el._i18nZh = el.textContent;
+      el.textContent = trText(el._i18nZh);
+    });
+    var inp = $('input');
+    if (inp) inp.placeholder = trText('给 Pi 派个活…');
+    try { renderVoiceLangPills(); renderUiLangPills(); } catch (e) {}
+  }
+  function renderUiLangPills() {
+    var cur = uiLang();
+    Array.prototype.forEach.call(document.querySelectorAll('[data-ui-lang]'), function (b) {
+      b.classList.toggle('on', b.getAttribute('data-ui-lang') === cur);
+    });
+  }
   var SETTINGS_GROUPS = [
     { id: 'appearance', title: '外观与交互', sub: '主题、强调色、字号、动效、回车键', keys: ['外观'] },
     { id: 'model', title: '模型与对话', sub: '模型、接口、思考强度、子代理、上下文压缩与消息队列', keys: ['模型与思考', '上下文压缩', '消息队列与默认工具'] },
@@ -9032,7 +9211,7 @@ var slashCache = { at: 0, prompts: [], skills: [] };
     { id: 'permission', title: '权限与确认', sub: '确认档位、bash / 编辑 / 写入确认、全部放行风险', keys: ['权限'] },
     { id: 'prompt', title: '提示词与记忆', sub: '追加提示词、全局 AGENTS.md、长期记忆', keys: ['提示词'] },
     { id: 'usage', title: '用量与后台', sub: '电池优化白名单、每日用量上限、用量与花费', keys: ['后台与电池'] },
-    { id: 'language', title: '语言与语音', sub: '语音输入语言（联合国六种官方语言）', keys: [] },
+    { id: 'language', title: '语言与语音', sub: '界面语言与语音输入语言', keys: [] },
     { id: 'data', title: '数据与关于', sub: '工作区、重启、存储与清理、备份恢复、更新与帮助', keys: ['数据与关于'] }
   ];
   function voiceLang() {
@@ -9097,13 +9276,16 @@ var slashCache = { at: 0, prompts: [], skills: [] };
       b.type = 'button';
       b.className = 'mi-row settings-cat-row';
       b.setAttribute('data-settings-page', g.id);
+      var ico = document.createElement('span');
+      ico.className = 'mi-ico';
+      ico.textContent = ({ appearance: '◐', model: '◎', capabilities: '⌘', permission: '⛨', prompt: '✎', usage: '◔', language: '文', data: '▤' })[g.id] || '•';
       var main = document.createElement('span');
       main.className = 'mi-row-main';
-      var bb = document.createElement('b'); bb.textContent = g.title;
+      var bb = document.createElement('b'); bb.textContent = trText(g.title); bb.setAttribute('data-i18n',''); bb._i18nZh = g.title;
       var sm = document.createElement('small'); sm.textContent = g.sub;
       main.appendChild(bb); main.appendChild(sm);
       var ch = document.createElement('span'); ch.className = 'mi-chev'; ch.textContent = '›';
-      b.appendChild(main); b.appendChild(ch);
+      b.appendChild(ico); b.appendChild(main); b.appendChild(ch);
       catCard.appendChild(b);
     });
     home.appendChild(catCard);
@@ -9121,12 +9303,36 @@ var slashCache = { at: 0, prompts: [], skills: [] };
       p.setAttribute('data-page', g.id);
       (buckets[g.id] || []).forEach(function (n) { p.appendChild(n); });
       if (g.id === 'language') {
+        var isec = document.createElement('div'); isec.className = 'mi-sec'; isec.textContent = '界面语言';
+        var icard = document.createElement('div'); icard.className = 'mi-card';
+        var irow = document.createElement('div'); irow.className = 'mi-row';
+        var imain = document.createElement('span'); imain.className = 'mi-row-main';
+        var ib = document.createElement('b'); ib.textContent = '界面语言';
+        var ismall = document.createElement('small'); ismall.textContent = '切换后立即生效；只翻译界面文案，聊天内容与模型输出不变';
+        imain.appendChild(ib); imain.appendChild(ismall); irow.appendChild(imain);
+        icard.appendChild(irow);
+        var igrid = document.createElement('div'); igrid.className = 'lang-grid';
+        VOICE_LANGS.forEach(function (lg) {
+          var lb = document.createElement('button');
+          lb.type = 'button'; lb.className = 'lang-pill'; lb.setAttribute('data-ui-lang', lg.tag);
+          var nm = document.createElement('span'); nm.textContent = lg.name;
+          var sb = document.createElement('small'); sb.textContent = lg.sub;
+          lb.appendChild(nm); lb.appendChild(sb);
+          lb.addEventListener('click', function () {
+            try { localStorage.setItem('pi.uiLang', lg.tag); } catch (e) {}
+            applyUiLang();
+            toast('界面语言已切换为 ' + lg.name);
+          });
+          igrid.appendChild(lb);
+        });
+        icard.appendChild(igrid);
+        p.appendChild(isec); p.appendChild(icard);
         var sec = document.createElement('div'); sec.className = 'mi-sec'; sec.textContent = '语音输入语言';
         var card = document.createElement('div'); card.className = 'mi-card';
         var row = document.createElement('div'); row.className = 'mi-row';
         var main = document.createElement('span'); main.className = 'mi-row-main';
-        var b = document.createElement('b'); b.textContent = '联合国六种官方语言';
-        var small = document.createElement('small'); small.textContent = '切换后下次语音输入使用该语言识别（需系统语音服务支持）';
+        var b = document.createElement('b'); b.textContent = '语音识别语言';
+        var small = document.createElement('small'); small.textContent = '切换后下次语音输入按该语言识别（需系统语音服务支持）';
         main.appendChild(b); main.appendChild(small); row.appendChild(main);
         card.appendChild(row);
         var grid = document.createElement('div'); grid.className = 'lang-grid';
@@ -9162,8 +9368,9 @@ var slashCache = { at: 0, prompts: [], skills: [] };
         p.classList.toggle('hidden', !g || p.getAttribute('data-page') !== g.id);
       });
       home.classList.toggle('hidden', !!g);
-      if (titleEl) titleEl.textContent = g ? g.title : '设置';
+      if (titleEl) titleEl.textContent = g ? trText(g.title) : trText('设置');
       if (subEl) subEl.textContent = g ? g.sub : origSub;
+      try { applyUiLang(); } catch (e) {}
       scroll.scrollTop = 0;
       sheet._piSettingsPage = g ? g.id : '';
       try { refreshOldSettings(); } catch (e) {}
@@ -12627,13 +12834,14 @@ var slashCache = { at: 0, prompts: [], skills: [] };
       }
     });
 
-    Array.prototype.forEach.call(document.querySelectorAll('.hint'), function (b) {
-      b.addEventListener('click', function () {
-        input.value = b.getAttribute('data-hint') || '';
-        autoGrow();
-        updateSendBtn();
-        input.focus();
-      });
+    var hintBox = document.querySelector('.hints');
+    if (hintBox) hintBox.addEventListener('click', function (ev) {
+      var b = ev.target && ev.target.closest ? ev.target.closest('.hint') : null;
+      if (!b) return;
+      input.value = b.getAttribute('data-hint') || '';
+      autoGrow();
+      updateSendBtn();
+      input.focus();
     });
 
     var drawerSessionsBtn = $('drawerSessions');
@@ -13511,6 +13719,7 @@ var slashCache = { at: 0, prompts: [], skills: [] };
     applyChatFont(currentChatFont());
     try { applyCompact(localStorage.getItem(COMPACT_KEY) === '1'); } catch (e) {}
     try { applyMotion(currentMotion()); } catch (e) {}
+    try { applyUiLang(); } catch (e) {}
     try { applyEnterMode(!enterSends()); } catch (e) {}
     try { refreshUiScalePills(); } catch (e) {}
     initSlots();
