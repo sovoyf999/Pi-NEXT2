@@ -373,7 +373,7 @@
 
     var body = document.createElement('div');
     body.style.cssText = 'font-size:12.5px;line-height:1.7;color:var(--fg2)';
-    body.textContent = '许可说明：这是调试签名的侧载版本，仅供本机个人使用。Pi Desktop 与 Pi 运行时归各自作者所有；内置的 Vue、xterm.js 等开源组件按 MIT 许可证分发。';
+    body.textContent = '许可说明：这是调试签名的侧载版本，仅供本机个人使用。Pi Desktop 原创代码以 AGPL-3.0-or-later 发布（v1.6.0 及更早为 MIT；LICENSE 第 13 条覆盖通过网络使用本程序的用户）。Pi 运行时归其作者所有；内置 xterm.js、marked（MIT）、DOMPurify（Apache-2.0 / MPL-2.0）与 OFL 字体按各自许可证分发。';
 
     var close = document.createElement('button');
     close.type = 'button';

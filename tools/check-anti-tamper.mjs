@@ -75,6 +75,8 @@ const GROUPS = {
       "tools/verify-fmx-abi.test.mjs",
       "tools/verify-doc-tavern.mjs",
       "tools/verify-doc-tavern.test.mjs",
+      "tools/verify-builtin-skills.mjs",
+      "tools/verify-builtin-skills.test.mjs",
       "tools/verify-webfetch-unit.mjs",
       "tools/verify-webfetch-unit.test.mjs",
       "tools/css-vars-baseline.json",
