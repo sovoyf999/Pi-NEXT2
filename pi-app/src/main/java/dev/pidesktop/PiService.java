@@ -596,6 +596,11 @@ public class PiService extends Service implements RuntimeInstaller.Progress {
         return extensionAsset("pi-shizuku.js", usr, null);
     }
 
+    /** web_search：免密钥联网搜索（DuckDuckGo + Bing 兜底），配合 webfetch 读正文。 */
+    private File webSearchExtensionFile(File usr) {
+        return extensionAsset("pi-websearch.js", usr, null);
+    }
+
     private synchronized PrivServer privServer() {
         if (privServer == null) {
             privServer = new PrivServer(getApplicationContext());
@@ -1348,6 +1353,11 @@ public class PiService extends Service implements RuntimeInstaller.Progress {
                         tuiCmd.add("--extension");
                         tuiCmd.add(privExt.getAbsolutePath());
                     }
+                    File searchExt = webSearchExtensionFile(usr);
+                    if (searchExt != null) {
+                        tuiCmd.add("--extension");
+                        tuiCmd.add(searchExt.getAbsolutePath());
+                    }
                     File subExt = (pref("subagent_mode", true)
                             && (pref("ext_isolation", true) || !installedSubagentPackage()))
                             ? subagentExtensionFile(usr) : null;
@@ -1646,6 +1656,11 @@ public class PiService extends Service implements RuntimeInstaller.Progress {
                 if (privExt != null) {
                     rpcCmd.add("--extension");
                     rpcCmd.add(privExt.getAbsolutePath());
+                }
+                File searchExt = webSearchExtensionFile(usr);
+                if (searchExt != null) {
+                    rpcCmd.add("--extension");
+                    rpcCmd.add(searchExt.getAbsolutePath());
                 }
                 File subExt = (pref("subagent_mode", true)
                         && (pref("ext_isolation", true) || !installedSubagentPackage()))

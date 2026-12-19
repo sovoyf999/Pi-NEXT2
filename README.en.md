@@ -270,7 +270,7 @@ pi-app/src/main
 │  └─ Pty.java               JNI declarations
 ├─ jni/pty.c                 forkpty + execve + TIOCSWINSZ + SIGWINCH
 └─ assets/
-   ├─ index.html app.js app.css      chat UI (~13.1k lines JS / 6.4k lines CSS)
+   ├─ index.html app.js app.css      chat UI (~13.2k lines JS / 6.4k lines CSS)
    ├─ miuix-settings.js/.css         settings page
    ├─ extras.js glass-editor.js accent-wheel.js
    ├─ pi-permission.js               tool-confirmation extension (Pi side)
@@ -278,6 +278,7 @@ pi-app/src/main
    ├─ pi-memory.js                   long-term memory extension
    ├─ pi-discipline.js               work-discipline extension (prompt + read-before-edit + loop hints)
    ├─ pi-shizuku.js                  Shizuku privileged command extension (privileged_exec)
+   ├─ pi-websearch.js                 keyless web search extension (web_search)
    ├─ xterm.js marked.js purify.js   third-party libs (bundled)
    ├─ fonts/ OFL fonts
    └─ usr.zip                        local runtime (not committed; see Build)
@@ -345,7 +346,7 @@ The command used for local builds here (skips lint vital, about one minute):
 
 ```sh
 # Syntax: same list CI runs (UI scripts + Pi extensions)
-for f in app extras miuix-settings glass-editor accent-wheel ui-style pi-permission pi-subagent pi-memory pi-ask pi-todo pi-plan pi-protocol pi-discipline pi-governance pi-webfetch pi-shizuku; do
+for f in app extras miuix-settings glass-editor accent-wheel ui-style pi-permission pi-subagent pi-memory pi-ask pi-todo pi-plan pi-protocol pi-discipline pi-governance pi-webfetch pi-shizuku pi-websearch; do
   node --check "pi-app/src/main/assets/$f.js"
 done
 node --check permission-extension.js
@@ -353,7 +354,7 @@ node --check permission-extension.js
 # Gates
 node tools/verify-permission-unit.mjs     # 23 cases
 node tools/verify-subagent-unit.mjs       # 8 cases
-node tools/verify-webfetch-unit.mjs       # 8 cases (webfetch tool)
+node tools/verify-webfetch-unit.mjs       # 9 cases (webfetch + web_search)
 node tools/verify-backup-unit.mjs         # 9 cases (PIBK1 encrypted backup: roundtrip/tamper/cross-check)
 node tools/verify-git-unit.mjs            # 8 cases (Git panel: porcelain parsing / real-repo loop / native checks)
 node tools/verify-quota-unit.mjs            # 6 cases (plan presets / quota endpoint allowlist / parsing)

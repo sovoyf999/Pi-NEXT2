@@ -97,7 +97,7 @@ unzip -p PiDesktop-*.apk assets/usr.zip > pi-app/src/main/assets/usr.zip
 3. **门禁自己必须有测试**：每个 `tools/*.mjs` 治理脚本都配一份 `.test.mjs`，
    在临时目录里真的制造违规、真的跑脚本、确认它会红。`verify-governance.mjs` 会机械校验
    这五对文件存在且 `ci.yml` 真的调用了它们——门禁静默失效比没有门禁更危险。
-4. **源码与 Release 二进制严格一致**：发布任何 GitHub Release APK 前，必须先将对应版本源码（含 `versionCode` / `versionName` 与构建脚本）合入仓库，并在 Release 说明中附带每个 APK 的 **SHA-256 校验值**。当前基线：`versionCode 104 / versionName 1.5.3`。
+4. **源码与 Release 二进制严格一致**：发布任何 GitHub Release APK 前，必须先将对应版本源码（含 `versionCode` / `versionName` 与构建脚本）合入仓库，并在 Release 说明中附带每个 APK 的 **SHA-256 校验值**。当前基线：`versionCode 105 / versionName 1.6.0`。
 5. **禁止向 Git 提交构建产物与敏感文件**：严禁提交 `.apk`、`.aab`、`.dex`、`.keystore`、`.jks`、`usr.zip` 或任何 API Key / Token。
    仅有三个带源码的例外：`gradle/wrapper/gradle-wrapper.jar`（Gradle 官方 wrapper）、
    `pi-app/src/main/jniLibs/arm64-v8a/libpty.so`（由同目录 `jni/pty.c` 编译，8 KB）与

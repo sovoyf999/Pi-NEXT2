@@ -232,7 +232,7 @@ pi-app/src/main
 │  └─ Pty.java               JNI 声明
 ├─ jni/pty.c                 forkpty + execve + TIOCSWINSZ + SIGWINCH
 └─ assets/
-   ├─ index.html app.js app.css      聊天界面（约 13.1k 行 JS / 6.4k 行 CSS）
+   ├─ index.html app.js app.css      聊天界面（约 13.2k 行 JS / 6.4k 行 CSS）
    ├─ miuix-settings.js/.css          设置页
    ├─ extras.js glass-editor.js accent-wheel.js
    ├─ pi-permission.js                工具确认扩展（Pi 侧）
@@ -240,6 +240,7 @@ pi-app/src/main
    ├─ pi-memory.js                    长期记忆扩展
    ├─ pi-discipline.js                工作纪律扩展（提示词 + 改前必读 + 循环提示）
    ├─ pi-shizuku.js                   Shizuku 特权命令扩展（privileged_exec）
+   ├─ pi-websearch.js                 免密钥联网搜索扩展（web_search）
    ├─ xterm.js marked.js purify.js   第三方库（随包内联）
    ├─ fonts/ OFL 字体
    └─ usr.zip                        本地运行时（不入库，见「构建」）
@@ -303,7 +304,7 @@ keytool -genkeypair -keystore pi-app/keystore/debug.keystore -alias androiddebug
 
 ```sh
 # 语法：与 CI 同一份清单（界面脚本 + Pi 扩展）
-for f in app extras miuix-settings glass-editor accent-wheel ui-style pi-permission pi-subagent pi-memory pi-ask pi-todo pi-plan pi-protocol pi-discipline pi-governance pi-webfetch pi-shizuku; do
+for f in app extras miuix-settings glass-editor accent-wheel ui-style pi-permission pi-subagent pi-memory pi-ask pi-todo pi-plan pi-protocol pi-discipline pi-governance pi-webfetch pi-shizuku pi-websearch; do
   node --check "pi-app/src/main/assets/$f.js"
 done
 node --check permission-extension.js
@@ -311,7 +312,7 @@ node --check permission-extension.js
 # 门禁
 node tools/verify-permission-unit.mjs     # 23 例
 node tools/verify-subagent-unit.mjs       # 8 例
-node tools/verify-webfetch-unit.mjs       # 8 例（webfetch 抓取工具）
+node tools/verify-webfetch-unit.mjs       # 9 例（webfetch 抓取 + web_search 搜索）
 node tools/verify-backup-unit.mjs         # 9 例（PIBK1 加密备份：往返/篡改/交叉验证）
 node tools/verify-git-unit.mjs            # 8 例（Git 面板：porcelain 解析/真实仓库闭环/执行层点名）
 node tools/verify-quota-unit.mjs            # 6 例（套餐预设/额度接口白名单/余额解析）

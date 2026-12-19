@@ -20,10 +20,10 @@ function runIn(dir) {
 }
 
 const real = runIn(root);
-chk("real_repo_passes", real.code === 0 && /webfetch unit gate OK: 8\/8/.test(real.out), real.out.slice(0, 300));
+chk("real_repo_passes", real.code === 0 && /webfetch unit gate OK: 9\/9/.test(real.out), real.out.slice(0, 300));
 const src = fs.readFileSync(path.join(here, "verify-webfetch-unit.mjs"), "utf8");
 const caseNums = [...src.matchAll(/^\/\/ (\d+)\. /gm)].map((m) => Number(m[1]));
-chk("case_count_matches", caseNums.length > 0 && Math.max(...caseNums) === 8, {
+chk("case_count_matches", caseNums.length > 0 && Math.max(...caseNums) === 9, {
   maxCase: caseNums.length ? Math.max(...caseNums) : 0,
 });
 
@@ -38,6 +38,15 @@ export function decodeEntities(x) { return x; }
 export function htmlToText(x) { return x; }
 export function fetchWebPage() { return Promise.resolve({}); }
 export const MAX_CHARS = 1;
+export default function register() {}
+`);
+  fs.writeFileSync(path.join(dir, "pi-app/src/main/assets/pi-websearch.js"), `
+export function normalizeQuery(x) { return x; }
+export function cleanResultUrl(x) { return x; }
+export function parseDuckDuckGoHtml() { return []; }
+export function parseBingHtml() { return []; }
+export async function searchWeb() { return { query: "", engine: "", results: [] }; }
+export const MAX_QUERY_CHARS = 1;
 export default function register() {}
 `);
   const r = runIn(dir);

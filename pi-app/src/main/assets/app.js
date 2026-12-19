@@ -2011,6 +2011,7 @@
   function toolLabel(name) {
     var n = String(name || '').toLowerCase();
     if (/ask_user|askuser/.test(n)) return '向你提问';
+    if (/web_search|websearch|search_web/.test(n)) return '搜索网页';
     if (/bash|shell|exec|command/.test(n)) return '运行命令';
     if (/read/.test(n)) return '读取文件';
     if (/write/.test(n)) return '写入文件';
@@ -2044,21 +2045,26 @@
     if (/\bcurl\b|\bwget\b/.test(s)) return '下载内容';
     return '执行 shell';
   }
-  function toolHumanName(name, args) {
-    var label = toolLabel(name);
-    if (label === '向用户提问') {
-      var q = String((args && (args.question || args.message)) || '').replace(/\s+/g, ' ').trim();
-      return q ? label + ' · ' + (q.length > 24 ? q.slice(0, 24) + '…' : q) : label;
-    }
-    if (label === '运行命令') return '运行命令 · ' + commandIntent(args && args.command);
-    if (label === '读取文件' || label === '写入文件' || label === '修改文件') {
-      var p = (args && (args.path || args.file_path || args.file || args.target)) || '';
-      var base = String(p).split('/').pop();
-      if (base) return label + ' · ' + base;
-    }
-    return label;
+  function toolDisplayName(name) {
+    var n = String(name || '').toLowerCase();
+    if (/ask_user|askuser/.test(n)) return 'Ask';
+    if (/web_search|websearch|search_web/.test(n)) return 'WebSearch';
+    if (/web|fetch|browse|url/.test(n)) return 'WebFetch';
+    if (/privileged|shizuku/.test(n)) return 'Shizuku';
+    if (/bash|shell|exec|command/.test(n)) return 'Bash';
+    if (/read/.test(n)) return 'Read';
+    if (/write/.test(n)) return 'Write';
+    if (/edit|patch|replace/.test(n)) return 'Edit';
+    if (/grep/.test(n)) return 'Grep';
+    if (/glob|find|fd/.test(n)) return 'Glob';
+    if (/^ls$|list_dir/.test(n)) return 'LS';
+    if (/subagent/.test(n)) return 'Subagent';
+    if (/todo/.test(n)) return 'Todo';
+    if (/task/.test(n)) return 'Task';
+    if (/mcp/.test(n)) return 'MCP';
+    var raw = String(name || 'Tool').replace(/[_-]+/g, ' ').trim();
+    return raw ? raw.charAt(0).toUpperCase() + raw.slice(1) : 'Tool';
   }
-
   function toolSummaryArg(name, args) {
     if (!args) return '';
     var raw = '';
@@ -2104,7 +2110,9 @@
   // and background jobs. Each collapses on its own.
   function toolGroupFor(host, kind) {
     if (!host) return null;
-    kind = kind === 'subagent' || kind === 'background' ? kind : 'work';
+    // 普通工具不再合并成「工作记录」大类：参考简洁聊天界面，每次调用一张独立卡片，
+    // 避免分类/合并错乱；只有子代理和后台任务仍按批次聚合成一个框。
+    if (kind !== 'subagent' && kind !== 'background') return null;
     var key = kind === 'subagent' ? '_piSubagentGroup' : kind === 'background' ? '_piBgGroup' : '_piToolGroup';
     var g = host[key];
     // 同一轮里连续的同类工具共用一个框；只有被正文隔开过才另起一个。
@@ -2215,7 +2223,7 @@
       '<summary><span class="tool-name"></span><span class="tool-arg"></span><span class="tool-state">运行中</span><button type="button" class="tool-copy">复制</button></summary>' +
       '<div class="tool-body"><div class="label">参数</div><pre class="tool-args"></pre><div class="label">输出</div><pre class="tool-out"></pre></div>' +
       '<button type="button" class="tool-jump hidden" aria-label="回到输出底部">↓</button>';
-    el.querySelector('.tool-name').textContent = toolHumanName(name, args);
+    el.querySelector('.tool-name').textContent = toolDisplayName(name);
     el.querySelector('.tool-name').title = name || 'tool';
     el.querySelector('.tool-arg').textContent = toolSummaryArg(name, args);
     el.querySelector('.tool-args').textContent = pretty(args || {});
@@ -2573,7 +2581,7 @@
         } else {
           var det = document.createElement('details');
           det.className = 'thinking';
-          det.innerHTML = '<summary>思考</summary><div class="think-body"></div>';
+          det.innerHTML = '<summary>思考过程 ' + fmtThinkChars(String(block.thinking || '').length) + ' 字</summary><div class="think-body"></div>';
           det.querySelector('.think-body').textContent = block.thinking || '';
           det.open = false;
           parent.appendChild(det);
@@ -2636,6 +2644,9 @@
         if (h) h.setAttribute('aria-expanded', 'false');
       });
       Array.prototype.forEach.call(host.querySelectorAll('details.thinking[open]'), function (d) {
+        d.open = false;
+      });
+      Array.prototype.forEach.call(host.querySelectorAll('details.tool[open]'), function (d) {
         d.open = false;
       });
     } catch (e) {}
@@ -2717,7 +2728,8 @@
         shown++;
       } else if (m.role === 'compactionSummary') {
         closeTurn();
-        addNotice('上下文已压缩（' + (m.tokensBefore || 0) + ' tokens）');
+        var chBefore = Number(m.tokensBefore) || 0;
+        addNotice(chBefore > 0 ? ('上下文已压缩 · 之前 ' + fmtTokensCN(chBefore)) : '上下文已压缩');
       } else if (m.role === 'branchSummary') {
         closeTurn();
         addNotice('分支摘要：' + (m.summary || '').slice(0, 200));
@@ -2763,19 +2775,23 @@
     view.thinkRoundActive = false;
     refreshThinkSummary(view);
   }
+  function fmtThinkChars(n) {
+    n = Number(n) || 0;
+    if (n >= 1000) return (Math.round(n / 100) / 10).toFixed(1) + 'k';
+    return String(n);
+  }
   function refreshThinkSummary(view) {
     if (!view || !view.thinkCard) return;
     var s = view.thinkCard.querySelector('summary');
     if (!s) return;
-    // 折叠标题只说「思考」的话，用户看不出它在干什么。思考进行中时补上当前阶段：
-    // 正在调用的工具名，或「正在回答」。轮数仍保留在末尾。
-    var label = '思考';
-    if (view.thinkRoundActive) {
-      var act = String(view.thinkActivity || '').trim();
-      label = act ? ('正在' + act) : '正在思考';
-    } else if ((view.thinkRounds || 0) > 1) {
-      label = '思考 · ' + view.thinkRounds + ' 轮';
-    }
+    var chars = 0;
+    try {
+      var bodies = view.thinkBody ? view.thinkBody.querySelectorAll('.think-round-body') : [];
+      for (var i = 0; i < bodies.length; i++) chars += String(bodies[i].textContent || '').length;
+    } catch (e) {}
+    var label = view.thinkRoundActive
+      ? ('思考中 · ' + fmtThinkChars(chars) + ' 字')
+      : ('思考过程 ' + fmtThinkChars(chars) + ' 字');
     s.innerHTML = (view.thinkRoundActive ? '<span class="think-spin"></span>' : '') + esc(label);
   }
   /** 让折叠标题跟上当前动作（工具名 / 生成回答）。调用点见 toolcall 与文本增量。 */
@@ -2790,7 +2806,7 @@
     if (view.thinkCard && view.thinkCard.isConnected) return view.thinkCard;
     var det = document.createElement('details');
     det.className = 'thinking';
-    det.innerHTML = '<summary>思考</summary><div class="think-body"></div>' +
+    det.innerHTML = '<summary>思考过程 0 字</summary><div class="think-body"></div>' +
       '<button type="button" class="think-jump hidden" aria-label="回到思考底部">↓</button>';
     det.open = false;
     view.body.appendChild(det);
@@ -3055,7 +3071,7 @@
       if (S.toolCards[tb2.id]) {
         S.toolCards[tb2.id].argsEl.textContent = pretty(tb2.args);
         S.toolCards[tb2.id].argEl.textContent = toolSummaryArg(tb2.name, tb2.args);
-        S.toolCards[tb2.id].nameEl.textContent = toolHumanName(tb2.name, tb2.args);
+        S.toolCards[tb2.id].nameEl.textContent = toolDisplayName(tb2.name);
       } else {
         var endCard = ensureToolCard(tb2.id, tb2.name, tb2.args, view.body);
         view.toolEls[idx] = endCard;
@@ -3758,16 +3774,39 @@
         if (n > 0) setStatus('busy', '排队 ' + n);
         break;
       }
-      case 'compaction_start':
-        addNotice('正在压缩上下文…');
+      case 'compaction_start': {
+        var cstart = document.getElementById('piCompactionNotice');
+        if (!cstart || !cstart.isConnected) {
+          cstart = addNotice('正在压缩上下文…');
+          if (cstart) cstart.id = 'piCompactionNotice';
+        } else {
+          cstart.textContent = '正在压缩上下文…';
+        }
         setStatus('busy', '压缩中');
         break;
-      case 'compaction_end':
-        if (ev.aborted) addNotice('压缩已取消');
-        else if (ev.errorMessage) addNotice('压缩失败：' + ev.errorMessage);
-        else addNotice('上下文已压缩');
+      }
+      case 'compaction_end': {
+        var cend = document.getElementById('piCompactionNotice');
+        var cmsg;
+        if (ev.aborted) cmsg = '压缩已取消';
+        else if (ev.errorMessage) cmsg = '压缩失败：' + ev.errorMessage;
+        else {
+          var cBefore = Number(ev.tokensBefore != null ? ev.tokensBefore : ev.tokensBeforeCompaction);
+          var cAfter = Number(ev.tokensAfter != null ? ev.tokensAfter : ev.tokensAfterCompaction);
+          cmsg = '上下文已压缩';
+          if (isFinite(cBefore) && cBefore > 0) cmsg += ' · 之前 ' + fmtTokensCN(cBefore);
+          if (isFinite(cAfter) && cAfter > 0) cmsg += ' → 现在 ' + fmtTokensCN(cAfter);
+        }
+        if (cend && cend.isConnected) {
+          cend.textContent = cmsg;
+          cend.removeAttribute('id');
+        } else {
+          addNotice(cmsg);
+        }
         setStatus('live', '就绪');
+        try { sendCmd('get_session_stats'); } catch (e) {}
         break;
+      }
       case 'auto_retry_start':
         setStatus('busy', '重试 ' + ev.attempt + '/' + ev.maxAttempts);
         break;
