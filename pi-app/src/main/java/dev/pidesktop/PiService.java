@@ -81,6 +81,7 @@ public class PiService extends Service implements RuntimeInstaller.Progress {
     private int scheduledAwaiting;
     private volatile int scheduledGen;
     public static volatile PiService CURRENT;
+    private PrivServer privServer;
 
     /** 定时任务是否还有一轮在跑（含排队未发）。ScheduleReceiver 到点时据此跳过，不叠加。 */
     public static boolean isScheduledBusy() {
@@ -136,6 +137,9 @@ public class PiService extends Service implements RuntimeInstaller.Progress {
         if (s != null) s.close();
         if (a != null) a.close();
         closeRpcSlots(takeAllRpc(), 1500);
+        PrivServer ps = privServer;
+        privServer = null;
+        if (ps != null) try { ps.stop(); } catch (Throwable ignored) { }
         if (CURRENT == this) CURRENT = null;
         super.onDestroy();
     }
@@ -587,6 +591,19 @@ public class PiService extends Service implements RuntimeInstaller.Progress {
         return extensionAsset("pi-webfetch.js", usr, null);
     }
 
+    /** privileged_exec：经 Shizuku 在沙箱外执行命令（root/shell 取决于 Shizuku）。 */
+    private File privilegedExtensionFile(File usr) {
+        return extensionAsset("pi-shizuku.js", usr, null);
+    }
+
+    private synchronized PrivServer privServer() {
+        if (privServer == null) {
+            privServer = new PrivServer(getApplicationContext());
+            privServer.start();
+        }
+        return privServer;
+    }
+
     /** 工作纪律：提示词约束 + 改前必读 + 重复调用/报错提示。 */
     private File disciplineExtensionFile(File usr) {
         return extensionAsset("pi-discipline.js", usr, null);
@@ -699,6 +716,9 @@ public class PiService extends Service implements RuntimeInstaller.Progress {
         File lib = new File(usr, "lib");
         File bash = new File(bin, "bash");
         String tz = TimeZone.getDefault().getID();
+        PrivServer ps = privServer();
+        String privUrl = ps != null ? ps.getUrl() : "";
+        String privToken = ps != null ? ps.token() : "";
         return new String[]{
                 "HOME=" + home.getAbsolutePath(),
                 "TMPDIR=" + tmp.getAbsolutePath(),
@@ -739,7 +759,9 @@ public class PiService extends Service implements RuntimeInstaller.Progress {
                 "GIT_EXEC_PATH=" + new File(usr, "libexec/git-core").getAbsolutePath(),
                 "GIT_TEMPLATE_DIR=" + new File(usr, "share/git-core/templates").getAbsolutePath(),
                 "ANDROID_ROOT=" + envOr("ANDROID_ROOT", "/system"),
-                "ANDROID_DATA=" + envOr("ANDROID_DATA", "/data")
+                "ANDROID_DATA=" + envOr("ANDROID_DATA", "/data"),
+                "PI_PRIV_URL=" + privUrl,
+                "PI_PRIV_TOKEN=" + privToken
         };
     }
 
@@ -1321,6 +1343,11 @@ public class PiService extends Service implements RuntimeInstaller.Progress {
                         tuiCmd.add("--extension");
                         tuiCmd.add(webExt.getAbsolutePath());
                     }
+                    File privExt = privilegedExtensionFile(usr);
+                    if (privExt != null) {
+                        tuiCmd.add("--extension");
+                        tuiCmd.add(privExt.getAbsolutePath());
+                    }
                     File subExt = (pref("subagent_mode", true)
                             && (pref("ext_isolation", true) || !installedSubagentPackage()))
                             ? subagentExtensionFile(usr) : null;
@@ -1614,6 +1641,11 @@ public class PiService extends Service implements RuntimeInstaller.Progress {
                 if (webExt != null) {
                     rpcCmd.add("--extension");
                     rpcCmd.add(webExt.getAbsolutePath());
+                }
+                File privExt = privilegedExtensionFile(usr);
+                if (privExt != null) {
+                    rpcCmd.add("--extension");
+                    rpcCmd.add(privExt.getAbsolutePath());
                 }
                 File subExt = (pref("subagent_mode", true)
                         && (pref("ext_isolation", true) || !installedSubagentPackage()))

@@ -5127,6 +5127,35 @@ final class WebBridge {
     }
 
     @JavascriptInterface
+    public String storageAccess() {
+        try {
+            org.json.JSONObject out = new org.json.JSONObject();
+            boolean read = host.checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE)
+                    == PackageManager.PERMISSION_GRANTED;
+            boolean write = host.checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                    == PackageManager.PERMISSION_GRANTED;
+            out.put("ok", read);
+            out.put("read", read);
+            out.put("write", write);
+            out.put("note", read
+                    ? "Pi 的 shell 工具可以读写 /sdcard（包括 /sdcard/cccodroid）"
+                    : "未授权时 Pi 只能访问自己的私有工作区，无法读 /sdcard");
+            return out.toString();
+        } catch (Throwable t) {
+            return fileError("读取存储权限状态失败：" + t.getMessage());
+        }
+    }
+
+    @JavascriptInterface
+    public void requestStorageAccess() {
+        try {
+            host.requestStoragePermissions();
+        } catch (Throwable t) {
+            Log.w("PiDesktop", "requestStorageAccess: " + t);
+        }
+    }
+
+    @JavascriptInterface
     public String shizukuRequestPermission() {
         try {
             return system().requestShizukuPermission();

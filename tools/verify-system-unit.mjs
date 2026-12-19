@@ -107,9 +107,29 @@ let passed = 0;
   assert.ok(!/Runtime\.getRuntime\(\)\.exec\(.*su\b/.test(kt), "不得尝试提权");
   assert.ok(!/Shizuku\.(grantPermission|dispatchPermissionConfirmationResult)\s*\(/.test(kt), "不得尝试自授权");
   const bridge = read("pi-app/src/main/java/dev/pidesktop/WebBridge.java");
-  for (const m of ["systemInfo", "memoryInfo", "batteryInfo"]) {
+  for (const m of ["systemInfo", "memoryInfo", "batteryInfo", "storageAccess"]) {
     assert.ok(new RegExp(`@JavascriptInterface\\s*\\n\\s*public\\s+String\\s+${m}\\s*\\(`).test(bridge),
       `WebBridge.${m} 没有挂 @JavascriptInterface`);
+  }
+  assert.ok(/@JavascriptInterface\s*\n\s*public\s+void\s+requestStorageAccess\s*\(/.test(bridge),
+    "WebBridge.requestStorageAccess 没有挂 @JavascriptInterface");
+  // Shizuku 特权命令：只走已授权 binder，经反射 newProcess；必须有回环 token 防护。
+  assert.ok(kt.includes("execViaShizuku"), "SystemBridge 缺少 execViaShizuku");
+  assert.ok(kt.includes("newProcess"), "SystemBridge 必须调用 Shizuku newProcess");
+  assert.ok(kt.includes("Shizuku.getUid()"), "execute 结果必须回报 uid");
+  const priv = read("pi-app/src/main/java/dev/pidesktop/PrivServer.kt");
+  assert.ok(priv.includes("127.0.0.1") && priv.includes("X-Pi-Token") && priv.includes("execViaShizuku"),
+    "PrivServer 必须只监听回环、校验 token 并调用 execViaShizuku");
+  assert.ok(!/\\"command\\"\s*\+\s*command/.test(priv), "PrivServer 不得拼接命令进日志");
+  const service = read("pi-app/src/main/java/dev/pidesktop/PiService.java");
+  assert.ok(service.includes("PI_PRIV_TOKEN=") && service.includes("pi-shizuku.js"),
+    "PiService 必须给 Pi 注入特权通道地址/token 并加载扩展");
+  const ext = read("pi-app/src/main/assets/pi-shizuku.js");
+  assert.ok(ext.includes("privileged_exec") && ext.includes("PI_PRIV_TOKEN") && ext.includes("X-Pi-Token"),
+    "pi-shizuku.js 必须注册 privileged_exec 并带 token 调回环接口");
+  const manifest = read("pi-app/src/main/AndroidManifest.xml");
+  for (const perm of ["READ_EXTERNAL_STORAGE", "WRITE_EXTERNAL_STORAGE", "requestLegacyExternalStorage"]) {
+    assert.ok(manifest.includes(perm), "AndroidManifest 缺少 " + perm);
   }
   const html = read("pi-app/src/main/assets/index.html");
   for (const id of ["drawerSys", "sysSheet", "sysBody", "sysClose"]) {

@@ -15,6 +15,15 @@
 
 ---
 
+## 1.5.3 — versionCode 104
+
+主题是把 Pi 能碰到的范围扩大：共享存储可读写，并通过 Shizuku 增加沙箱外的特权命令工具。
+
+- 新增 `READ_EXTERNAL_STORAGE` / `WRITE_EXTERNAL_STORAGE` 与旧版外部存储声明；首次启动自动申请一次，系统面板增加「共享存储」状态与「授予存储权限」按钮，授权后 Pi 的 shell/read 工具可直接读写 `/sdcard`（含 `/sdcard/cccodroid`）。
+- 新增 `privileged_exec` 扩展（`pi-shizuku.js`）：通过回环令牌接口（`PrivServer`）调用 Shizuku `newProcess` 以 root/shell 身份执行命令，可读取其他应用私有目录（当 Shizuku 以 root 运行时）或执行系统命令；未授权或未运行时返回明确错误。
+- `PiService` 启动时创建回环特权端点并把 `PI_PRIV_URL` / `PI_PRIV_TOKEN` 注入 Pi 子进程环境，token 为每进程随机值，仅监听 `127.0.0.1`，不暴露给 WebView 或日志。
+- 门禁 `verify-system-unit` 增加特权通道、存储权限声明与 manifest 检查；CI 语法清单纳入 `pi-shizuku.js`。
+
 ## 1.5.2 — versionCode 103
 
 主题是修 1.5.1 真机上暴露的四处缺陷。

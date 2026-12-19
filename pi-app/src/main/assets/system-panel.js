@@ -52,6 +52,13 @@
       auth.style.display = sh.state === 'no_permission' ? '' : 'none';
       auth.disabled = sh.state === 'ready';
     }
+    var stBtn = $('sysStorage');
+    if (stBtn) {
+      var sa = {};
+      try { if (ab && typeof ab.storageAccess === 'function') sa = JSON.parse(ab.storageAccess() || '{}'); } catch (e) { sa = {}; }
+      box.appendChild(row('共享存储', sa.ok ? '已授权' : '未授权', sa.note || ''));
+      stBtn.style.display = sa.ok ? 'none' : '';
+    }
 
     var mem = d.memory || {};
     var secB = document.createElement('div'); secB.className = 'ext-sec'; secB.textContent = '内存';
@@ -104,6 +111,13 @@
         if (!ab || typeof ab.shizukuRequestPermission !== 'function') return;
         ab.shizukuRequestPermission();
         setTimeout(render, 200);
+      } catch (e) {}
+    });
+    var stBtn = $('sysStorage');
+    if (stBtn) stBtn.addEventListener('click', function () {
+      try {
+        var ab = window.AndroidBridge;
+        if (ab && typeof ab.requestStorageAccess === 'function') ab.requestStorageAccess();
       } catch (e) {}
     });
   }
