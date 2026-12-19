@@ -484,7 +484,7 @@ Python、ffmpeg 及依赖。界面包含 xterm.js（MIT）、marked（MIT）、D
 
 ## 许可证
 
-原创代码自 v1.7.0 起使用 [AGPL-3.0-or-later](LICENSE)（v1.6.0 及更早版本为 MIT）。
+原创代码自 v1.7.0 起使用 [AGPL-3.0-or-later](LICENSE)（v1.6.0 及更早版本为 MIT）；版权与迁移说明见 [NOTICE.md](NOTICE.md)。
 v1.7.0 开发线先以 GPL-3.0-or-later 发布，现已改为 AGPL：第 13 条把 copyleft 延伸到
 通过网络与本程序交互的用户，正对应「本机运行时向其他应用/设备开放 HTTP/RPC 端点」的形态；
 同时仍可合法并入 GPL-3.0 的 KernelSU-Style-UI-Kit 设计参考与 miuix（Apache-2.0）设置页参数。

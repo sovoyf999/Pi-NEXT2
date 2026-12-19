@@ -1,29 +1,3 @@
-Pi Desktop — Android WebView shell + local Pi coding agent
-Copyright (C) 2026 sovoyf999 and Pi Desktop contributors
-
-This program is free software: you can redistribute it and/or modify
-it under the terms of the GNU Affero General Public License as published by
-the Free Software Foundation, either version 3 of the License, or
-(at your option) any later version.
-
-This program is distributed in the hope that it will be useful,
-but WITHOUT ANY WARRANTY; without even the implied warranty of
-MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-GNU Affero General Public License for more details.
-
-You should have received a copy of the GNU Affero General Public License
-along with this program.  If not, see <https://www.gnu.org/licenses/>.
-
-Relicensing note: versions up to and including v1.6.0 were released
-under the MIT License. The v1.7.0 development line was first published
-under GPL-3.0-or-later and is now licensed under AGPL-3.0-or-later:
-section 13 extends the copyleft to users who interact with the program
-over a network, which matches a local runtime that exposes HTTP/RPC
-endpoints to other apps and devices.
-Third-party components keep their own licenses; see THIRD-PARTY.md.
-
----------------------------------------------------------------------
-
                     GNU AFFERO GENERAL PUBLIC LICENSE
                        Version 3, 19 November 2007
 
