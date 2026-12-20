@@ -391,6 +391,8 @@ node tools/verify-builtin-skills.mjs     # bundled skills: frontmatter, seeding 
 node tools/verify-session-index.mjs      # session search index: CJK two-char hits, incremental re-read, memory budget (real kotlinc run)
 node tools/verify-16kb.mjs               # 16 KB page alignment: jniLibs + usr.zip + every PT_LOAD in the APK
 node tools/verify-live-updates.mjs       # long-task progress chip: frontend/bridge/notification wiring + must be dismissed
+node tools/verify-preview-dock.mjs        # dock must return after preview back (real chromium open/close)
+node tools/verify-think-split.mjs         # thinking split per segment: think→tool→think order + per-card summary
 node tools/verify-version-update.mjs      # "is there an update" decision: legacy tags must not downgrade (real kotlinc run)
 
 # Gate self-tests: prove the twelve above actually fail when they should
@@ -409,6 +411,8 @@ node tools/verify-lint.test.mjs
 node tools/verify-16kb.test.mjs
 node tools/verify-session-index.test.mjs
 node tools/verify-live-updates.test.mjs
+node tools/verify-preview-dock.test.mjs
+node tools/verify-think-split.test.mjs
 node tools/verify-version-update.test.mjs
 node tools/verify-ui-style.test.mjs
 node tools/verify-governance-unit.test.mjs

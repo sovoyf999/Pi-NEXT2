@@ -2756,8 +2756,11 @@
       } else if (block.type === 'thinking') {
         if (!block.thinking || !String(block.thinking).trim()) return;
         if (thinkCtx) {
+          // 历史回放与实时流式同构：每段思考一张独立卡，按块顺序排进消息流。
           var round = beginThinkRound(thinkCtx);
           round.textContent = block.thinking || '';
+          stopThinkCard(round);
+          thinkCtx.thinkRoundActive = false;
         } else {
           var det = document.createElement('details');
           det.className = 'thinking';
@@ -2962,12 +2965,16 @@
   }
 
   // ---------------- streaming assistant ----------------
-  // One visible thinking window per turn; each model iteration appends a
-  // "第 N 轮思考" section instead of adding another collapsible card.
+  // 每段思考一个独立折叠卡，按 思考 → 工具 → 思考 的真实顺序排进消息流。
+  // 旧实现把整轮所有思考堆进同一个 details（用户截图里 144k 字全在一个窗），
+  // 工具和正文夹在中间也看不见顺序。现在 beginThinkRound 每次新建一张卡，
+  // 摘要只计本段字数；上一段在工具/正文开始前就被 endThinkSpinner 停表。
   function endThinkSpinner(view?) {
     if (!view) return;
     view.thinkRoundActive = false;
-    refreshThinkSummary(view);
+    // 停的是「当前这张卡」。旧实现整轮共用一张卡所以无所谓；现在每段一张，
+    // 必须把上一段的转圈也停掉，否则它会一直转到回合结束。
+    if (view.thinkBody) stopThinkCard(view.thinkBody);
   }
   function fmtThinkChars(n?) {
     n = Number(n) || 0;
@@ -2976,14 +2983,17 @@
   }
   function refreshThinkSummary(view?) {
     if (!view || !view.thinkCard) return;
-    var s = view.thinkCard.querySelector('summary');
+    refreshThinkCard(view.thinkBody, view.thinkRoundActive);
+  }
+  /** 刷某一张思考卡的摘要与转圈。active 缺省按「是不是当前活动卡」判。 */
+  function refreshThinkCard(bodyEl?,  active?) {
+    var det = bodyEl && bodyEl.parentNode;
+    if (!det || !det.classList || !det.classList.contains('thinking')) return;
+    var s = det.querySelector('summary');
     if (!s) return;
-    var chars = 0;
-    try {
-      var bodies = view.thinkBody ? view.thinkBody.querySelectorAll('.think-round-body') : [];
-      for (var i = 0; i < bodies.length; i++) chars += String(bodies[i].textContent || '').length;
-    } catch (e) {}
-    var label = thinkSummaryText(view.thinkRoundActive, fmtThinkChars(chars));
+    var isActive = active === undefined ? !!(S.current && S.current.thinkBody === bodyEl && S.current.thinkRoundActive) : !!active;
+    var chars = String(bodyEl.textContent || '').length;
+    var label = thinkSummaryText(isActive, fmtThinkChars(chars));
     // 旋转指示器必须常驻同一个节点、只切显隐：以前每次刷新都重写 innerHTML，
     // 新 span 的 CSS 动画从 0° 重新开始，看起来就是「一直闪、不转」。
     var spin = s._piSpin, txt = s._piText;
@@ -2997,9 +3007,13 @@
       s._piSpin = spin;
       s._piText = txt;
     }
-    var want = view.thinkRoundActive ? '' : 'none';
+    var want = isActive ? '' : 'none';
     if (spin.style.display !== want) spin.style.display = want;
     if (txt.nodeValue !== label) txt.nodeValue = label;
+  }
+  /** 某段思考结束：把它那张卡的转圈停掉、摘要换成「思考过程」。 */
+  function stopThinkCard(bodyEl?) {
+    refreshThinkCard(bodyEl, false);
   }
   /** 让折叠标题跟上当前动作（工具名 / 生成回答）。调用点见 toolcall 与文本增量。 */
   function setThinkActivity(view?,  activity?) {
@@ -3009,17 +3023,21 @@
     view.thinkActivity = next;
     if (view.thinkRoundActive) refreshThinkSummary(view);
   }
-  function ensureThinkCard(view?) {
-    if (view.thinkCard && view.thinkCard.isConnected) return view.thinkCard;
+  function beginThinkRound(view?) {
+    // 新的一段思考 = 新的一张折叠卡，追加到消息流末尾（工具组之后）。
     var det = document.createElement('details');
     det.className = 'thinking';
     det.innerHTML = '<summary></summary><div class="think-body"></div>' +
       '<button type="button" class="think-jump hidden" aria-label="回到思考底部">↓</button>';
-    det.querySelector('summary').textContent = thinkSummaryText(false, '0');
+    det.querySelector('summary').textContent = thinkSummaryText(true, '0');
     det.open = false;
     view.body.appendChild(det);
     view.thinkCard = det;
     view.thinkBody = det.querySelector('.think-body');
+    view.thinkRoundEl = det;
+    view.thinkRoundBody = view.thinkBody;
+    view.thinkRoundActive = true;
+    view.thinkRounds = (view.thinkRounds || 0) + 1;
     installScrollFollow(view.thinkBody);
     var tj = det.querySelector('.think-jump');
     if (tj) tj.addEventListener('click', function (e?) {
@@ -3031,36 +3049,14 @@
       box.scrollTop = box.scrollHeight;
       tj.classList.add('hidden');
     });
-    view.thinkRounds = 0;
-    view.thinkRoundBody = null;
-    view.thinkRoundEl = null;
-    view.thinkRoundActive = false;
-    return det;
-  }
-  function beginThinkRound(view?) {
-    ensureThinkCard(view);
-    view.thinkRounds = (view.thinkRounds || 0) + 1;
-    var sec = document.createElement('div');
-    sec.className = 'think-round';
-    var title = document.createElement('div');
-    title.className = 'think-round-title';
-    title.textContent = '第 ' + view.thinkRounds + ' 轮思考';
-    var body = document.createElement('div');
-    body.className = 'think-round-body';
-    sec.appendChild(title);
-    sec.appendChild(body);
-    view.thinkBody.appendChild(sec);
-    view.thinkRoundBody = body;
-    view.thinkRoundEl = sec;
-    view.thinkRoundActive = true;
-    installScrollFollow(view.thinkBody);
     followScrollEl(view.thinkBody);
     refreshThinkSummary(view);
-    return body;
+    return view.thinkBody;
   }
   // Keep the inner thinking scroll pinned unless the reader scrolled it up.
   function paintThinkText(view?,  el?,  text?) {
-    var box = view && view.thinkBody;
+    var box = el && el.parentNode && el.parentNode.classList &&
+      el.parentNode.classList.contains('think-body') ? el.parentNode : (view && view.thinkBody);
     var keep = box && box._follow === false ? box.scrollTop : -1;
     el.textContent = text;
     if (box) {
@@ -3068,20 +3064,18 @@
       else followScrollEl(box);
     }
   }
-  function dropThinkRound(view?) {
-    if (view.thinkRoundEl && view.thinkRoundEl.parentNode) view.thinkRoundEl.parentNode.removeChild(view.thinkRoundEl);
-    view.thinkRoundEl = null;
-    view.thinkRoundBody = null;
-    view.thinkRoundActive = false;
-    view.thinkRounds = Math.max(0, (view.thinkRounds || 0) - 1);
-    if (!view.thinkBody || !view.thinkBody.children.length) {
-      if (view.thinkCard && view.thinkCard.parentNode) view.thinkCard.parentNode.removeChild(view.thinkCard);
+  function dropThinkRound(view?,  el?) {
+    // 删掉指定那段思考的整张卡（空思考不留占位）。不传 el 时删当前卡。
+    var target = el && el.parentNode ? el.parentNode : view.thinkRoundEl;
+    if (target && target.parentNode) target.parentNode.removeChild(target);
+    if (target === view.thinkCard) {
       view.thinkCard = null;
       view.thinkBody = null;
-      view.thinkRounds = 0;
-    } else {
-      refreshThinkSummary(view);
+      view.thinkRoundEl = null;
+      view.thinkRoundBody = null;
+      view.thinkRoundActive = false;
     }
+    view.thinkRounds = Math.max(0, (view.thinkRounds || 0) - 1);
   }
 
   function startAssistant() {
@@ -3230,7 +3224,8 @@
       if (!thEl._paintAt || thNow - thEl._paintAt >= (isVisibleSlot() ? 140 : 500)) {
         paintThinkText(view, thEl, view.blocks[idx].text);
         thEl._paintAt = thNow;
-        refreshThinkSummary(view);
+        // 摘要要刷「这张卡」，不是 view 上可能已指向下一段的当前卡。
+        refreshThinkCard(thEl);
         scrollBottom();
       }
     } else if (up.type === 'thinking_end') {
@@ -3240,8 +3235,10 @@
       if (roundBody) {
         paintThinkText(view, roundBody, view.blocks[idx].text);
         if (!String(view.blocks[idx].text || '').trim()) {
-          dropThinkRound(view);
+          dropThinkRound(view, roundBody);
           view.thinkEls[idx] = null;
+        } else {
+          stopThinkCard(roundBody);
         }
       }
       // Thinking is over the moment the model starts answering or calling a
@@ -3335,11 +3332,12 @@
           view.thinkEls[idx] = rb;
         }
         if (!txt) {
-          dropThinkRound(view);
+          dropThinkRound(view, rb);
           view.thinkEls[idx] = null;
           return;
         }
         paintThinkText(view, rb, block.thinking || '');
+        stopThinkCard(rb);
         view.blocks[idx] = view.blocks[idx] || { type: 'thinking', text: '' };
         view.blocks[idx].text = block.thinking || '';
         return;
@@ -8806,7 +8804,11 @@ var slashCache = { at: 0, prompts: [], skills: [] };
         schedSheet: 1, schedScrim: 1, extSheet: 1, searchSheet: 1,
         librarySheet: 1, libraryScrim: 1, taskSheet: 1, updateSheet: 1,
         configSheet: 1, helpSheet: 1, forkSheet: 1, forkScrim: 1,
-        permSheet: 1, permScrim: 1, permConfirm: 1, permConfirmScrim: 1 };
+        permSheet: 1, permScrim: 1, permConfirm: 1, permConfirmScrim: 1,
+        // 文件页与预览也是「贴底浮层」：nativeModalOpen 把它们算进 modal，
+        // 观察器却不看它们的 class 变化 —— 打开/关闭时底栏状态就停在旧签名上。
+        // 用户报的「点图片预览再回来，底栏没了」正是这条漏 watch。
+        filesPage: 1, filePreview: 1 };
       var dockTimer = 0;
       new MutationObserver(function (records?) {
         for (var i = 0; i < records.length; i++) {
@@ -11210,6 +11212,13 @@ var slashCache = { at: 0, prompts: [], skills: [] };
       setDock('chat');
       renderSlotChips();
     }
+    // 关掉预览后必须把原生底栏找回来。openPreview 只是把 filePreview 的
+    // hidden 摘掉，没有像 openFiles 那样显式 syncNativeDock；而
+    // installNativeDockWatch 的 watchIds 里也没有 filesPage / filePreview，
+    // 观察器根本不会为这两个容器醒过来。更糟的是 closeDrawer 会先直接
+    // bridge.dockVisible(true)，但 syncNativeDock 的 dockSig 还停在「有浮层」，
+    // 下一次任何 sync 都会按旧签名早退或把底栏再按回去。这里强制重算一次。
+    try { dockSig = ''; syncNativeDock(); } catch (e) {}
   }
 
   var EDITABLE_EXT = 'txt,md,markdown,html,htm,css,js,mjs,cjs,ts,tsx,jsx,json,jsonl,yaml,yml,xml,csv,tsv,py,sh,bash,zsh,java,kt,kts,c,cc,cpp,h,hpp,go,rs,rb,php,lua,sql,log,ini,toml,conf,cfg,gradle,properties,env,gitignore,tex'.split(',');
@@ -11236,6 +11245,7 @@ var slashCache = { at: 0, prompts: [], skills: [] };
     img.alt = String(path).split('/').pop();
     body.appendChild(img);
     $('filePreview').classList.remove('hidden');
+    try { dockSig = ''; syncNativeDock(); } catch (e) {}
     body.scrollTop = 0;
     // 三级兜底：媒体服务（可流式）→ readFile 的原始 base64 → 缩略图。
     // SVG 必须走 readFile：它由 BitmapFactory 解码不了，imageThumb 一定失败，
@@ -11304,6 +11314,7 @@ var slashCache = { at: 0, prompts: [], skills: [] };
     meta.textContent = bits.join(' · ');
     body.appendChild(meta);
     $('filePreview').classList.remove('hidden');
+    try { dockSig = ''; syncNativeDock(); } catch (e) {}
     body.scrollTop = 0;
   }
 
@@ -11366,6 +11377,7 @@ var slashCache = { at: 0, prompts: [], skills: [] };
       }, 30);
     }
     $('filePreview').classList.remove('hidden');
+    try { dockSig = ''; syncNativeDock(); } catch (e) {}
     body.scrollTop = 0;
   }
 
@@ -11430,6 +11442,7 @@ var slashCache = { at: 0, prompts: [], skills: [] };
     next.addEventListener('click', function () { if (page + 1 < pages) { page++; paint(); } });
     paint();
     $('filePreview').classList.remove('hidden');
+    try { dockSig = ''; syncNativeDock(); } catch (e) {}
     body.scrollTop = 0;
   }
 
@@ -11491,6 +11504,7 @@ var slashCache = { at: 0, prompts: [], skills: [] };
     }
     body.appendChild(list);
     $('filePreview').classList.remove('hidden');
+    try { dockSig = ''; syncNativeDock(); } catch (e) {}
     body.scrollTop = 0;
   }
 
@@ -11521,6 +11535,7 @@ var slashCache = { at: 0, prompts: [], skills: [] };
     });
     body.appendChild(btn);
     $('filePreview').classList.remove('hidden');
+    try { dockSig = ''; syncNativeDock(); } catch (e) {}
   }
 
   function openPreview(path?,  origin?) {
@@ -11623,6 +11638,7 @@ var slashCache = { at: 0, prompts: [], skills: [] };
       }
     }
     $('filePreview').classList.remove('hidden');
+    try { dockSig = ''; syncNativeDock(); } catch (e) {}
     body.scrollTop = 0;
   }
 

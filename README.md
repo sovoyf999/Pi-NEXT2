@@ -234,7 +234,7 @@ pi-app/src/main
 │                             （tools/build-jni.sh 编成 armv9.2-a+nosve：要 dotprod/i8mm/bf16，
 │                              但内核没开 SVE，带 SVE 会 SIGILL）
 └─ assets/
-   ├─ index.html app.js app.css      聊天界面（约 14.2k 行 JS / 6.5k 行 CSS）
+   ├─ index.html app.js app.css      聊天界面（约 14.2k 行 JS / 6.4k 行 CSS）
    ├─ miuix-settings.js/.css          设置页
    ├─ extras.js glass-editor.js accent-wheel.js
    ├─ pi-permission.js                工具确认扩展（Pi 侧）
@@ -349,6 +349,8 @@ node tools/verify-builtin-skills.mjs     # 内置技能：6 个 SKILL.md 的 fro
 node tools/verify-session-index.mjs      # 会话搜索索引：中文两字命中/增量不重读/内存预算（kotlinc 真跑）
 node tools/verify-16kb.mjs               # 16 KB 页对齐：jniLibs + usr.zip + APK 里每个 PT_LOAD
 node tools/verify-live-updates.mjs       # 长任务进度胶囊：前端/bridge/通知三环 + 结束必须收掉
+node tools/verify-preview-dock.mjs        # 预览返回后底栏必须恢复（真 chromium 走开/关）
+node tools/verify-think-split.mjs         # 思考按段拆卡：思考→工具→思考 顺序 + 摘要只计本段
 node tools/verify-version-update.mjs      # 「有没有新版」判定：旧序列 tag 不得把用户降级（kotlinc 真跑）
 
 # 门禁自测：证明上面十二个在失效时真的会红，而不是永远打印 OK
@@ -367,6 +369,8 @@ node tools/verify-lint.test.mjs
 node tools/verify-16kb.test.mjs
 node tools/verify-session-index.test.mjs
 node tools/verify-live-updates.test.mjs
+node tools/verify-preview-dock.test.mjs
+node tools/verify-think-split.test.mjs
 node tools/verify-version-update.test.mjs
 node tools/verify-ui-style.test.mjs
 node tools/verify-governance-unit.test.mjs

@@ -30,7 +30,8 @@ for f in tools/verify-webview-ui.mjs tools/verify-css-vars.mjs tools/verify-pi-r
          tools/verify-fermix.mjs tools/verify-fmx-abi.mjs tools/verify-doc-tavern.mjs \
          tools/verify-protocol.mjs tools/verify-ui-style.mjs tools/verify-lint.mjs \
          tools/verify-app-ts.mjs tools/verify-16kb.mjs tools/verify-live-updates.mjs \
-         tools/verify-version-update.mjs tools/verify-governance.mjs; do
+         tools/verify-version-update.mjs tools/verify-preview-dock.mjs \
+         tools/verify-think-split.mjs tools/verify-governance.mjs; do
     run "$f" node "$f"
 done
 

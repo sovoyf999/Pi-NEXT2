@@ -175,6 +175,14 @@ jobs:
         # 纯比数字会把旧版判成「有新版」，用户点下去被降回改名前的包。
         run: node tools/verify-version-update.mjs
 
+      - name: Preview dock gate
+        # 点聊天图片进预览再返回，底栏必须回来。真 chromium 走一遍开/关。
+        run: node tools/verify-preview-dock.mjs
+
+      - name: Thinking split gate
+        # 每段思考一张独立折叠卡，按 思考→工具→思考 顺序；摘要只计本段。
+        run: node tools/verify-think-split.mjs
+
       - name: Live Updates progress gate
         # 页面事件 → bridge → 通知四环，断在哪一环都只是「切出去看不到」。
         run: node tools/verify-live-updates.mjs
@@ -274,6 +282,8 @@ jobs:
           node tools/verify-16kb.test.mjs
           node tools/verify-session-index.test.mjs
           node tools/verify-live-updates.test.mjs
+          node tools/verify-preview-dock.test.mjs
+          node tools/verify-think-split.test.mjs
           node tools/verify-version-update.test.mjs
 
       - name: JNI C syntax check
