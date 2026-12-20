@@ -269,6 +269,8 @@ pi-app/src/main
 │  ├─ DockStyle.kt           dock styling
 │  └─ Pty.java               JNI declarations
 ├─ jni/pty.c                 forkpty + execve + TIOCSWINSZ + SIGWINCH
+│                             (built by tools/build-jni.sh as armv9.2-a+nosve: dotprod/i8mm/bf16
+│                              yes, SVE no — the kernel here does not enable it, SVE would SIGILL)
 └─ assets/
    ├─ index.html app.js app.css      chat UI (~14.2k lines JS / 6.5k lines CSS)
    ├─ miuix-settings.js/.css         settings page

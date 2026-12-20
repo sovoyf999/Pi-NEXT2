@@ -1015,7 +1015,6 @@ class PiService : Service(), RuntimeInstaller.Progress {
             live.setShowBadge(false)
             live.setSound(null, null)
             live.enableVibration(false)
-            live.setSound(null, null)
             nm.createNotificationChannel(live)
         }
     }
@@ -1900,7 +1899,8 @@ class PiService : Service(), RuntimeInstaller.Progress {
          * 把 toolResult / tool_execution_* 里 image 块的 data 清空（文字和 mimeType 保留）。
          */
         private fun trimToolImages(line: String): String {
-            if (line == null || line.length < 131072) return line
+            // line 是非空形参，原来那句 `line == null` 永远为 false（编译器会警告）。
+            if (line.length < 131072) return line
             val live = line.startsWith("{\"type\":\"tool_execution_")
             if (!live && !line.contains(TR_TOOL_RESULT)) return line
             var cuts: ArrayList<IntArray>? = null

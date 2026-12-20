@@ -231,6 +231,8 @@ pi-app/src/main
 │  ├─ DockStyle.kt           底栏样式
 │  └─ Pty.java               JNI 声明
 ├─ jni/pty.c                 forkpty + execve + TIOCSWINSZ + SIGWINCH
+│                             （tools/build-jni.sh 编成 armv9.2-a+nosve：要 dotprod/i8mm/bf16，
+│                              但内核没开 SVE，带 SVE 会 SIGILL）
 └─ assets/
    ├─ index.html app.js app.css      聊天界面（约 14.2k 行 JS / 6.5k 行 CSS）
    ├─ miuix-settings.js/.css          设置页

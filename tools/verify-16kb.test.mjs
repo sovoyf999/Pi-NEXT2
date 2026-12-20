@@ -100,5 +100,28 @@ function runIn(dir) {
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 }
 
+// 5. 含 SVE 指令的库必须红（这台设备内核没开 SVE，装了会 SIGILL）
+//
+// 用人造样本而不是真编一个库：门禁只要在反汇编里看到 z0./ptrue/whilelt 就该报。
+// 这里塞一段伪造的 objdump 输出到临时目录，通过 PATH 让它先被找到。
+{
+  const dir = makeRepo(0x4000);
+  const fakeBin = path.join(dir, "fakebin");
+  fs.mkdirSync(fakeBin, { recursive: true });
+  const fakeObjdump = path.join(fakeBin, "objdump");
+  fs.writeFileSync(fakeObjdump, `#!/bin/sh
+echo "  4005a0:\t25 8e 4a 04\tadd\tz0.s, z0.s, z1.s"
+`);
+  fs.chmodSync(fakeObjdump, 0o755);
+  try {
+    const r = spawnSync(process.execPath, [path.join(dir, "tools/verify-16kb.mjs")], {
+      cwd: dir, encoding: "utf8", timeout: 120000,
+      env: { ...process.env, PATH: fakeBin + path.delimiter + (process.env.PATH || "") },
+    });
+    chk("rejects_sve_instructions", r.status !== 0 && /含 SVE 指令/.test((r.stdout || "") + (r.stderr || "")),
+      ((r.stdout || "") + (r.stderr || "")).slice(-400));
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+}
+
 console.log(`16KB gate self-test: ${pass} pass, ${fail} fail`);
 process.exit(fail ? 1 : 0);

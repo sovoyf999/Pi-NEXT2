@@ -16,6 +16,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import zlib from "node:zlib";
+import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -23,6 +24,15 @@ const PAGE_16K = 0x4000;
 
 let passed = 0;
 const problems = [];
+
+/** 在 PATH 里找一个可执行文件（CI 与本机都可能有不同的 llvm 工具名）。 */
+function lookTool(name) {
+  for (const d of String(process.env.PATH || "").split(path.delimiter).filter(Boolean)) {
+    const p = path.join(d, name);
+    try { fs.accessSync(p, fs.constants.X_OK); if (fs.statSync(p).isFile()) return p; } catch { /* next */ }
+  }
+  return null;
+}
 
 /** 解析 ELF 的 PT_LOAD 对齐值；不是 ELF 返回 null。 */
 function loadAligns(buf) {
@@ -80,6 +90,39 @@ function checkElf(name, buf) {
   assert.ok(n > 0, "jniLibs 里一个 .so 都没找到");
   console.log(`jniLibs: 检查了 ${n} 个 .so`);
   passed++;
+}
+
+// 1b. jniLibs 里不得出现 SVE 指令
+//
+// 和 16 KB 对齐同一类问题：只在特定设备上炸，普通手机上完全正常。
+// clang 21 按 `-march=armv9-a` / `-mcpu=cortex-x4` 这类目标会生成 SVE 指令，
+// 但多数安卓内核没给用户态开 SVE（本机 /proc/cpuinfo 的 Features 里没有 sve），
+// 带 SVE 的库一加载就 SIGILL。上游 LLVM 22 才修（PR #176340）。
+// 门禁只看 jniLibs（我们自己编的那两个），不去扫 usr.zip 里的第三方库。
+{
+  const dir = path.join(root, "pi-app/src/main/jniLibs");
+  const objdump = lookTool("objdump") || lookTool("llvm-objdump");
+  if (!objdump) {
+    console.log("SKIP SVE check (no objdump)");
+  } else {
+    let scanned = 0;
+    for (const abi of fs.existsSync(dir) ? fs.readdirSync(dir) : []) {
+      for (const f of fs.readdirSync(path.join(dir, abi))) {
+        if (!f.endsWith(".so")) continue;
+        const p = path.join(dir, abi, f);
+        const r = spawnSync(objdump, ["-d", p], { encoding: "utf8", maxBuffer: 32 * 1024 * 1024 });
+        if (r.status !== 0) continue;
+        // z0..z31 寄存器、ptrue、whilelt 都只出现在 SVE 里
+        const hit = (r.stdout || "").match(/\bz\d+\.|\bptrue\b|\bwhilelt\b/);
+        if (hit) {
+          problems.push(`jniLibs/${abi}/${f}: 含 SVE 指令（${hit[0]}）—— 内核没开 SVE 的设备上会 SIGILL；用 tools/build-jni.sh 重编（带 +nosve）`);
+        }
+        scanned++;
+      }
+    }
+    console.log(`jniLibs: SVE 检查了 ${scanned} 个 .so`);
+    passed++;
+  }
 }
 
 // 2. usr.zip
