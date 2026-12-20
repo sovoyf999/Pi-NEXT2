@@ -343,7 +343,7 @@ jobs:
           packages: "platforms;android-37.2 build-tools;37.0.0"
 
       - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@d9d69bd53b82c40a04b07db222e699e178d0a04e # v6.5.0
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
           cache-read-only: ${{ github.ref != 'refs/heads/main' }}
 
@@ -398,7 +398,7 @@ jobs:
           echo "::notice::云端产物不含 usr.zip，不是可发布的安装包；发布请用带运行时的本地构建。"
 
       - name: Upload build report
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-build-report
           path: pi-app/build/outputs/apk/release/output-metadata.json
