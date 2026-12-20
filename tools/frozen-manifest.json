@@ -66,7 +66,7 @@
         ".github/workflows/sync-agent-labels.yml": "8ec7e108dd41716759d957ca750a4cd6c77eef084fe6b75ea49a13897a35a7b8",
         ".github/workflows/pr-cleanup.yml": "ae8cca4a3b2427682a2f8646c2f0eefe7de1bc0415be9d3b7badec3cc3720803",
         ".github/workflows/ci-refresh-open-prs.yml": "4bd435c05df8bbdf0ec9897abf8afa28d639522155e69bdd3d816b49bec1cf27",
-        ".github/workflows/release.yml": "bfc9367b6a512ab8093c3d8564e1bc90899363d398902787bfcbf767fee8fa45",
+        ".github/workflows/release.yml": "3b0fb6b692540d4db1591d065a9acd3918b310d3b3c2b55f1661f4facfc83349",
         ".github/PULL_REQUEST_TEMPLATE.md": "f5726d7a5b568970d0428983d43a7327007d5151c7e20f167c46b53aef0fa214",
         "scripts/sync_agent_labels.py": "536c38e1084ad4362114e99bfac3ebebed5fd164b2a8289b48ca9a0ad72e78e8",
         "scripts/sync_issue_checklist.py": "de5277ffa1fb7d76c846b1ddd8183dce2dd487183b1b8724b05b343ab8481b07",

@@ -53,7 +53,10 @@ jobs:
             echo "::error::找不到 tag $TAG"; exit 1
           fi
           sha=$(git rev-list -n 1 "refs/tags/$TAG")
-          git fetch origin main --depth=1 || true
+          # 不能加 --depth=1：截断成单提交浅历史后，tag 指向的旧提交就不在
+          # 可达范围里，main 只要在 tag 之后前进过一次就会误报「不在 main 上」。
+          # checkout 本身是 fetch-depth: 0 的全量克隆，这次 fetch 只更新 ref。
+          git fetch origin main || true
           if git merge-base --is-ancestor "$sha" origin/main; then
             echo "tag $TAG 的提交已在 main 上 ✓"
           else
