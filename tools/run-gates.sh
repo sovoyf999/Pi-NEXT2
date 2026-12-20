@@ -34,6 +34,10 @@ for f in tools/verify-webview-ui.mjs tools/verify-css-vars.mjs tools/verify-pi-r
     run "$f" node "$f"
 done
 
+# 防篡改与核心冻结也在 CI 里跑，这里漏掉过 → 改了 workflow 忘了刷新冻结清单，
+# 本地 71 道全绿、Release 校验才红。补上。
+run tools/check-anti-tamper.mjs node tools/check-anti-tamper.mjs
+
 for f in tools/verify-*.test.mjs tools/check-anti-tamper.test.mjs; do
     case "$f" in
         tools/verify-session-index.test.mjs) continue ;;  # 要 kotlinc，单独跑
