@@ -1,0 +1,31 @@
+{
+  "// 用途": "对 assets 下的浏览器侧 JS 做类型推断检查（不产出文件）。",
+  "// 为什么不含 pi-memory/pi-subagent": "它们是 Pi 的 Node 扩展，用 node:fs / process / typebox，属于 Node 环境。",
+  "// 为什么不含 miuix-settings": "它是 Vue 的打包产物（压缩后的变量名），源码不在本仓。",
+  "compilerOptions": {
+    "target": "ES2019",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "lib": [
+      "ES2019",
+      "DOM",
+      "DOM.Iterable"
+    ],
+    "allowJs": true,
+    "checkJs": true,
+    "noEmit": true,
+    "strict": false,
+    "noImplicitAny": false,
+    "skipLibCheck": true,
+    "forceConsistentCasingInFileNames": true,
+    "types": []
+  },
+  "include": [
+    "assets-globals.d.ts",
+    "../../pi-app/src/main/assets/app.js",
+    "../../pi-app/src/main/assets/extras.js",
+    "../../pi-app/src/main/assets/glass-editor.js",
+    "../../pi-app/src/main/assets/accent-wheel.js"
+  ],
+  "// 为什么不含 pi-permission": "它也是 Pi 的 Node 扩展（用 process / node:fs）。"
+}

@@ -1,0 +1,52 @@
+name: Bug 报告
+description: 某个功能不对、崩了、或者显示错乱
+labels: ["bug", "agent:ready"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        请尽量把「看到的」和「期望的」分开写。能复现的步骤比截图更有用。
+        如果是安全问题，请不要开 issue，按 SECURITY.md 的渠道私下报告。
+  - type: input
+    id: version
+    attributes:
+      label: 版本
+      description: 设置 → 关于 里的 versionName 与 versionCode，或 APK 文件名
+      placeholder: "1.4.2 (95)"
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: 设备与系统
+      placeholder: "Redmi K70 Pro / Android 16 (SDK 36)"
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤
+      placeholder: |
+        1. 打开抽屉 → 扩展 → 技能
+        2. 看面板最底部的「新建技能」按钮
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: 期望行为
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: 实际行为
+      description: 有截图请直接拖进来
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: 日志（可选）
+      description: 设置 → 诊断 里的输出，或崩溃栈
+      render: text

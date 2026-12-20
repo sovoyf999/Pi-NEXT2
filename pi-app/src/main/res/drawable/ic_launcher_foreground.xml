@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Official Pi logo, paths taken verbatim from pi-logo-official.svg (800x800 viewBox).
+  Transform: scale 0.0825 (= 66/800) and translate 21 (= (108-66)/2), so the
+  artwork occupies the centered 66x66 adaptive-icon safe zone. The mark's own
+  bounding box (165.29..634.72) then maps to 34.64..73.36 (centered at 54),
+  unclipped with padding inside the safe zone.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <group
+        android:scaleX="0.0825"
+        android:scaleY="0.0825"
+        android:translateX="21"
+        android:translateY="21">
+
+        <path
+            android:fillColor="#F09082"
+            android:pathData="M165.29 165.29H517.36V400H400V282.65H165.29Z" />
+        <path
+            android:fillColor="#4D9ABF"
+            android:pathData="M165.29 282.65H282.65V400H400V517.36H282.65V634.72H165.29Z" />
+        <path
+            android:fillColor="#F1BE58"
+            android:pathData="M517.36 400H634.72V634.72H517.36Z" />
+    </group>
+</vector>

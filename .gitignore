@@ -1,0 +1,27 @@
+.gradle/
+.kotlin/
+.idea/
+*.iml
+local.properties
+**/build/
+*.hprof
+hs_err_*.log
+
+# Keystores and build outputs never enter the repository.
+*.jks
+*.keystore
+*.apk
+*.aab
+
+# The local Pi runtime pack is distributed through Releases, not Git.
+pi-app/src/main/assets/usr.zip
+# Python bytecode
+__pycache__/
+*.pyc
+
+# TS toolchain（锁文件要提交，node_modules 不进仓库）
+node_modules/
+
+# 本地 IDE / 代理工作区
+.claude/
+.pi/locks/

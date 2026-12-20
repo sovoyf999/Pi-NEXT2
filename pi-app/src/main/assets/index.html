@@ -1,0 +1,1188 @@
+<!doctype html>
+<html lang="zh-CN" class="native-shell">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file: 'unsafe-inline'; style-src 'self' file: 'unsafe-inline'; img-src 'self' file: data: blob: http://127.0.0.1:*; font-src 'self' file: data:; media-src 'self' file: data: blob: http://127.0.0.1:*; connect-src 'self' file: http://127.0.0.1:* http://localhost:* ws://127.0.0.1:* ws://localhost:*; frame-src 'self' file: data: blob:; child-src 'self' file: data: blob:; base-uri 'none'; form-action 'none'">
+<meta name="color-scheme" content="light dark">
+<title>Pi</title>
+<link rel="stylesheet" href="xterm.css">
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="liquid-glass.css">
+<link rel="stylesheet" href="miuix-settings.css">
+<link rel="stylesheet" href="glass-editor.css">
+<!-- ui-style.css 必须最后加载：它只做覆盖，选择器都带 body.ui-* 前缀。 -->
+<link rel="stylesheet" href="ui-style.css">
+</head>
+<body class="light native-shell">
+<script>(function(){try{var t=localStorage.getItem('pi.theme')||'system';var dark=t==='dark'||(t==='system'&&window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches);document.body.classList.toggle('dark',dark);document.body.classList.toggle('light',!dark);document.documentElement.classList.toggle('m-theme-dark',dark);document.documentElement.style.backgroundColor=dark?'#111214':'#f2f3f5';
+// 界面风格也要在首帧前定下来，否则会先闪一下默认风格。
+var us=localStorage.getItem('pi.uiStyle')==='material'?'material':'miuix';document.body.classList.add('ui-'+us);document.body.setAttribute('data-ui-style',us);
+// 强调色：保存过的颜色要在首帧前画上，否则会先按 CSS 默认色画一帧，再被 app.js 改掉。
+// 没保存过时不写内联 —— CSS 默认值已与 app.js 的默认色（#0071e3）一致；写了内联会盖住层叠，CSS 变量门禁就测不到真值。
+var ac=localStorage.getItem('pi.accent')||'';var am=/^#?([0-9a-f]{6})([0-9a-f]{2})?$/i.exec(ac);if(am){ac='#'+am[1]+(am[2]||'');var n=parseInt(am[1],16),r=(n>>16)&255,g=(n>>8)&255,b=n&255;function ch(v){v/=255;return v<=.03928?v/12.92:Math.pow((v+.055)/1.055,2.4)}var lum=.2126*ch(r)+.7152*ch(g)+.0722*ch(b);document.body.style.setProperty('--accent',ac);document.body.style.setProperty('--on-accent',lum>.179?'#101215':'#ffffff');document.body.style.setProperty('--accent-text',ac);}}catch(e){}})();</script>
+
+<svg id="icon-sprite" width="0" height="0" aria-hidden="true" style="position:absolute;overflow:hidden">
+  <symbol id="i-pi-mark" viewBox="0 0 800 800"><path fill="#F09082" d="M165.29 165.29H517.36V400H400V282.65H165.29Z"/><path fill="#4D9ABF" d="M165.29 282.65H282.65V400H400V517.36H282.65V634.72H165.29Z"/><path fill="#F1BE58" d="M517.36 400H634.72V634.72H517.36Z"/></symbol>
+  <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.4-3.4"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7.5A2.5 2.5 0 0 1 5.5 5H10l2 2h6.5A2.5 2.5 0 0 1 21 9.5v7A2.5 2.5 0 0 1 18.5 19h-13A2.5 2.5 0 0 1 3 16.5z"/></symbol>
+  <symbol id="i-terminal" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M7 9l3 3-3 3M13 15h4"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-chat" viewBox="0 0 24 24"><path d="M20.5 11.5a8.5 8.5 0 0 1-8.5 8.5H8l-4.5 2 1.2-4.2A8.5 8.5 0 1 1 20.5 11.5z"/><path d="M8.5 11.5h.01M12 11.5h.01M15.5 11.5h.01"/></symbol>
+  <symbol id="i-projects" viewBox="0 0 24 24"><path d="M12 3l9 5-9 5-9-5z"/><path d="M3 12l9 5 9-5M3 16l9 5 9-5"/></symbol>
+  <symbol id="i-timeline" viewBox="0 0 24 24"><circle cx="6" cy="6" r="2.2"/><circle cx="6" cy="18" r="2.2"/><path d="M6 8.2v7.6M8.5 12H14a4 4 0 0 0 4-4V6"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24"><path d="M6.5 3h7L19 8.5V21h-12.5z"/><path d="M13.5 3v5.5H19"/></symbol>
+  <symbol id="i-book" viewBox="0 0 24 24"><path d="M4.5 5.5A2.5 2.5 0 0 1 7 3h13v15.5H7A2.5 2.5 0 0 0 4.5 21z"/><path d="M4.5 18.5A2.5 2.5 0 0 1 7 16h13"/><path d="M8.5 7h7"/></symbol>
+  <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="9" cy="6" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="7" cy="18" r="2"/></symbol>
+  <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 2L4.5 14H11l-1 8 8.5-12H12z"/></symbol>
+  <!-- 能力：三个开关条，与「任务」的闪电、「模型」的滑杆区分开 -->
+  <symbol id="i-toggle" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="5" rx="2.5"/><circle cx="17.5" cy="7" r="1.4"/><rect x="3" y="14.5" width="18" height="5" rx="2.5"/><circle cx="6.5" cy="17" r="1.4"/></symbol>
+  <!-- 大纲：右侧带层级的列表，与「时间线」的竖线节点区分开 -->
+  <symbol id="i-outline" viewBox="0 0 24 24"><path d="M4 6h16M8 12h12M11 18h9"/><path d="M4 12h.01M7 18h.01"/></symbol>
+  <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.2 3 14.8 0 18M12 3c-3 3.2-3 14.8 0 18"/></symbol>
+  <!-- 关于：圆圈里的 i，与「库」的书本区分开 -->
+  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5"/><path d="M12 7.6h.01"/></symbol>
+  <symbol id="i-apps" viewBox="0 0 24 24"><rect x="4" y="4" width="6.5" height="6.5" rx="1.6"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.6"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.6"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.6"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5.2l3.2 2"/></symbol>
+  <symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 20V11M10 20V4M16 20v-6M22 20H2"/></symbol>
+  <symbol id="i-speaker" viewBox="0 0 24 24"><path d="M4 9.5h4L14 5v14l-6-4.5H4z"/><path d="M17 8.5a5 5 0 0 1 0 7M19.5 6a8.5 8.5 0 0 1 0 12"/></symbol>
+  <symbol id="i-bookmark" viewBox="0 0 24 24"><path d="M6 3.5h12V21l-6-4.2L6 21z"/></symbol>
+  <symbol id="i-bell" viewBox="0 0 24 24"><path d="M18 9a6 6 0 0 0-12 0c0 6-2 7-2 7h16s-2-1-2-7"/><path d="M10 20a2 2 0 0 0 4 0"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M5 15V6.5A1.5 1.5 0 0 1 6.5 5H15"/></symbol>
+  <symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="15.5" r="4"/><path d="M11 12.5L20 3.5M17 6.5l3 3M14.5 9l2.5 2.5"/></symbol>
+  <symbol id="i-attach" viewBox="0 0 24 24"><path d="M20.5 11l-8.7 8.7a5.2 5.2 0 0 1-7.4-7.4L13 3.7a3.6 3.6 0 0 1 5.1 5.1l-8.6 8.6a2 2 0 0 1-2.9-2.9L14.8 6"/></symbol>
+  <symbol id="i-camera" viewBox="0 0 24 24"><path d="M3.5 7.5h4L9 4.5h6l1.5 3h4v12h-17z"/><circle cx="12" cy="13" r="3.6"/></symbol>
+  <symbol id="i-scan" viewBox="0 0 24 24"><path d="M4 8V5.5A1.5 1.5 0 0 1 5.5 4H8M16 4h2.5A1.5 1.5 0 0 1 20 5.5V8M20 16v2.5a1.5 1.5 0 0 1-1.5 1.5H16M8 20H5.5A1.5 1.5 0 0 1 4 18.5V16M4 12h16"/></symbol>
+  <symbol id="i-cpu" viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="2"/><rect x="10" y="10" width="4" height="4" rx="1"/><path d="M9 7V4M15 7V4M9 20v-3M15 20v-3M7 9H4M7 15H4M20 9h-3M20 15h-3"/></symbol>
+  <symbol id="i-compress" viewBox="0 0 24 24"><path d="M4 14h6v6M20 10h-6V4M14 10l6-6M10 14l-6 6"/></symbol>
+  <symbol id="i-dollar" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 6.5v11M15 9.2c0-1.1.2-1.3-1.9-3-1.9s-3 .8-3 1.9 1 1.7 3 2 3 1 3 2-1.3 1.9-3 1.9-3-.8-3-1.9"/></symbol>
+  <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 13.5a5 5 0 0 0 7.1 0l1.9-1.9a5 5 0 0 0-7.1-7.1L11 5.4"/><path d="M14 10.5a5 5 0 0 0-7.1 0L5 12.4a5 5 0 0 0 7.1 7.1l1.8-1.8"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5.5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="18.5" cy="12" r="1.3"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.4-5.7"/><path d="M20 4v4.5h-4.5"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="i-pencil" viewBox="0 0 24 24"><path d="M4 20l4.2-1L19 8.2 15.8 5 5 15.8z"/><path d="M13.8 7l3.2 3.2"/></symbol>
+  <symbol id="i-share" viewBox="0 0 24 24"><path d="M12 16V3.5M7.5 8L12 3.5 16.5 8M4.5 20h15"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9.5 7V4h5v3M6.5 7l1 13h9l1-13M10 11v5.5M14 11v5.5"/></symbol>
+  <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></symbol>
+  <symbol id="i-arrow-up" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
+  <symbol id="i-chevron-right" viewBox="0 0 24 24"><path d="M9 5.5l6.5 6.5L9 18.5"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.4 8-8 9-4.6-1-8-4-8-9V6z"/><path d="M8.8 12l2.2 2.2 4.2-4.4"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M19.1 4.9l-1.4 1.4M6.3 17.7l-1.4 1.4"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7"/></symbol>
+  <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6.5" y="6.5" width="11" height="11" rx="2.2" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-steer" viewBox="0 0 24 24"><path d="M4 5v6a4 4 0 0 0 4 4h12"/><path d="M15.5 10.5L20 15l-4.5 4.5"/></symbol>
+  <symbol id="i-queue" viewBox="0 0 24 24"><path d="M4 6h16M4 12h9"/><path d="M4 18h6"/><circle cx="17.5" cy="16" r="4"/><path d="M17.5 14.2V16l1.3 1"/></symbol>
+  <symbol id="i-dock-chat" viewBox="0 0 24 24"><path d="M21 6h-2v9H6v2c0 .55.45 1 1 1h11l4 4V7c0-.55-.45-1-1-1zm-4 6V3c0-.55-.45-1-1-1H3c-.55 0-1 .45-1 1v14l4-4h10c.55 0 1-.45 1-1z"/></symbol>
+  <symbol id="i-dock-projects" viewBox="0 0 24 24"><path d="M11.99 18.54l-7.37-5.73L3 14.07l9 7 9-7-1.63-1.27-7.38 5.74zM12 16l7.36-5.73L21 9l-9-7-9 7 1.63 1.27L12 16z"/></symbol>
+  <symbol id="i-dock-bookmark" viewBox="0 0 24 24"><path d="M17 3H7c-1.1.2 0-2 .9-2 2v16l7-3 7 3V5c0-1.1.2-.9-2-2-2z"/></symbol>
+  <symbol id="i-dock-settings" viewBox="0 0 24 24"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.488.488 0 0 0-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.484.484 0 0 0-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"/></symbol>
+  <symbol id="i-dock-usage" viewBox="0 0 24 24"><path d="M3 3v18h18V3H3zm16 16h-5v-5h5v5zm-7-4h4v-4h-4v4zm-6-2h4v-4H7v4zm13-6H4v14h16V7z"/></symbol>
+</svg>
+
+<div id="ambient" aria-hidden="true"><svg id="ambientArt" aria-hidden="true"></svg><span class="blob b1"></span><span class="blob b2"></span><span class="blob b3"></span></div>
+
+<div id="app">
+  <header id="topbar" class="lg-glass">
+    <button id="menuBtn" class="icon-btn" aria-label="菜单"><svg class="icon"><use href="#i-menu"></use></svg></button>
+    <span class="tb-mark" aria-hidden="true"><svg class="icon pi-mark"><use href="#i-pi-mark"></use></svg></span>
+    <div class="titles">
+      <div id="title">Pi</div>
+      <div id="subtitle">workspace</div>
+    </div>
+    <div class="top-actions">
+      <button id="searchBtn" class="icon-btn" title="搜索"><svg class="icon"><use href="#i-search"></use></svg></button>
+      <button id="filesBtn" class="icon-btn" title="文件"><svg class="icon"><use href="#i-folder"></use></svg></button>
+      <button id="termBtn" class="icon-btn" title="终端"><svg class="icon"><use href="#i-terminal"></use></svg></button>
+      <button id="modelBtn" class="chip">模型</button>
+      <button id="newBtn" class="icon-btn accent-btn" title="新会话"><svg class="icon"><use href="#i-plus"></use></svg></button>
+    </div>
+  </header>
+
+  <div id="ctxBar"><span id="ctxText">上下文 —</span><span id="ctxRight"></span><div id="ctxBarTrack"><div id="ctxBarFill"></div></div></div>
+  <div id="extStatus" class="hidden"></div>
+
+  <main id="chatScroll">
+    <div id="chat"></div>
+    <div id="empty" class="empty">
+      <div class="big-logo"><svg class="icon pi-mark" aria-hidden="true"><use href="#i-pi-mark"></use></svg></div>
+      <div class="empty-title">有什么要做的？</div>
+      <div class="empty-sub">Pi 会在本地工作区里读写文件、跑命令。</div>
+      <div class="home-grid">
+        <button class="home-card" id="homeResume"><span class="home-k">继续上次</span><b>—</b><small>—</small></button>
+        <button class="home-card" id="homeUsage"><span class="home-k">今日用量</span><b>—</b><small>tokens</small></button>
+        <button class="home-card" id="homeFiles"><span class="home-k">最近文件</span><b>—</b><small>—</small></button>
+        <button class="home-card" id="homeTasks"><span class="home-k">并行任务</span><b>0</b><small>全部空闲</small></button>
+      </div>
+      <div class="hints">
+        <button class="hint" data-hint="看看这个项目里有什么">看看这个项目里有什么</button>
+        <button class="hint" data-hint="解释一下当前的目录结构">解释一下当前的目录结构</button>
+        <button class="hint" data-hint="帮我写一个 Python 脚本">帮我写一个 Python 脚本</button>
+      </div>
+    </div>
+  </main>
+  <button id="jumpBottom" class="hidden" aria-label="回到底部">↓</button>
+
+  <div id="composerWrap">
+    <div id="taskStrip" class="hidden"></div>
+    <div id="slashMenu" class="hidden"></div>
+    <div id="extWidget" class="hidden"></div>
+    <div id="queuePanel" class="queue-panel hidden"></div>
+    <div id="attachChips" class="hidden"></div>
+    <div id="composer" class="lg-glass lg-glass--card">
+      <div class="composer-row">
+        <button id="attachBtn" class="composer-attach" title="附件"><svg class="icon"><use href="#i-plus"></use></svg></button>
+        <button id="voiceBtn" class="composer-attach" title="语音输入"><svg class="icon"><use href="#i-mic"></use></svg></button>
+        <textarea id="input" rows="1" placeholder="给 Pi 派个活…" enterkeyhint="send" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
+        <div id="sendKeys" class="send-keys">
+          <button id="stopBtn" class="send-key stop-key hidden" title="停止生成" aria-label="停止生成">■</button>
+          <button id="sendBtn" class="send-key send-main" title="发送" aria-label="发送" disabled>↑</button>
+        </div>
+      </div>
+      <!-- 状态行是输入卡的一部分：同一张卡、同一条边，不再单独浮一条玻璃 -->
+      <div id="statusLine">
+        <canvas id="curveLoader" width="36" height="36" aria-hidden="true"></canvas>
+        <span id="statusDot"></span>
+        <span id="statusText">连接中</span>
+        <span id="statusTimer" class="hidden"></span>
+        <span id="modelName"></span>
+        <button id="thinkChip" class="think-chip" title="思考强度: Auto">思考 Auto</button>
+        <span class="status-spacer"></span>
+        <button id="accessChip" class="access-chip" title="工具确认: 开">确认 开</button>
+        <span id="queueMode" class="queue-mode hidden" role="group" aria-label="运行中发送方式">
+          <button type="button" class="qm-opt" data-qm="steer" aria-pressed="false" title="插入当前轮：发送后立刻插入正在跑的这一轮"><svg class="icon"><use href="#i-steer"></use></svg><span>插入</span></button>
+          <button type="button" class="qm-opt" data-qm="followUp" aria-pressed="false" title="排队下一轮：本轮结束后再发送"><svg class="icon"><use href="#i-queue"></use></svg><span>排队</span></button>
+        </span>
+      </div>
+    </div>
+    <input id="attachInput" type="file" accept="*/*" multiple class="hidden">
+    <div id="composerHint">Enter 发送 · Shift+Enter 换行</div>
+  </div>
+
+  <nav id="dock" aria-label="主导航">
+    <div class="dock-inner">
+      <span class="dock-bg" aria-hidden="true"></span>
+      <span id="dockBlob" class="dock-blob" aria-hidden="true"></span>
+      <button class="dock-item on" data-dock="chat" aria-label="对话">
+        <span class="dock-glyph"><span class="dock-ico"><svg class="icon"><use href="#i-dock-chat"></use></svg></span><span class="dock-label" data-i18n>对话</span></span>
+      </button>
+      <button class="dock-item" data-dock="usage" aria-label="用量">
+        <span class="dock-glyph"><span class="dock-ico"><svg class="icon"><use href="#i-dock-usage"></use></svg></span><span class="dock-label" data-i18n>用量</span></span>
+      </button>
+      <button class="dock-item" data-dock="bookmarks" aria-label="收藏">
+        <span class="dock-glyph"><span class="dock-ico"><svg class="icon"><use href="#i-dock-bookmark"></use></svg></span><span class="dock-label" data-i18n>收藏</span></span>
+      </button>
+      <button class="dock-item" data-dock="settings" aria-label="设置">
+        <span class="dock-glyph"><span class="dock-ico"><svg class="icon"><use href="#i-dock-settings"></use></svg></span><span class="dock-label" data-i18n>设置</span></span>
+      </button>
+    </div>
+  </nav>
+
+  <section id="filesPage" class="page hidden">
+    <header class="subbar">
+      <button id="filesBack" class="icon-btn" aria-label="返回">‹</button>
+      <div id="filesTitle" class="subbar-title">工作区</div>
+      <button id="filesNewFile" class="icon-btn" title="新建文件"><svg class="icon"><use href="#i-plus"></use></svg></button>
+      <button id="filesMkdir" class="icon-btn" title="新建文件夹"><svg class="icon"><use href="#i-folder"></use></svg></button>
+      <button id="filesRefresh" class="chip">刷新</button>
+    </header>
+    <div id="filesList"></div>
+    <div id="filePreview" class="hidden">
+      <header class="subbar">
+        <button id="previewBack" class="icon-btn" aria-label="返回">‹</button>
+        <div id="previewTitle" class="subbar-title">文件</div>
+        <button id="previewEdit" class="chip">编辑</button>
+        <button id="previewShare" class="chip">分享</button>
+        <button id="previewCopy" class="chip">复制路径</button>
+        <button id="previewConvert" class="chip hidden">转换</button>
+        <button id="previewOcr" class="chip hidden">识别文字</button>
+      </header>
+      <div id="previewBody"></div>
+    </div>
+  </section>
+
+  <section id="termPage" class="page hidden">
+    <header class="subbar">
+      <button id="termBack" class="icon-btn" aria-label="返回">‹</button>
+      <div class="subbar-title" id="termTitle">终端 · Pi</div>
+      <button id="termMode" class="chip">Shell</button>
+      <button id="termRestart" class="chip">重启</button>
+    </header>
+    <div id="term"></div>
+    <div id="keys">
+      <button data-send="esc" title="Esc">esc</button>
+      <button data-send="tab" title="Tab">tab</button>
+      <button data-send="cc" title="Ctrl+C">^C</button>
+      <button data-send="cd" title="Ctrl+D">^D</button>
+      <button data-send="cl" title="Ctrl+L">^L</button>
+      <span class="sep"></span>
+      <button data-send="left" title="左">←</button>
+      <button data-send="up" title="上">↑</button>
+      <button data-send="down" title="下">↓</button>
+      <button data-send="right" title="右">→</button>
+      <span class="sep"></span>
+      <button data-act="redraw" title="重绘">⟳</button>
+      <button id="fontdec" title="缩小字号">A−</button>
+      <button id="fontinc" title="放大字号">A+</button>
+      <button data-act="focus" title="键盘">⌨</button>
+    </div>
+  </section>
+
+  <div id="scrim" class="hidden"></div>
+  <aside id="drawer" class="hidden" aria-label="会话与工具">
+    <div class="dw-top">
+      <span class="dw-logo"><svg class="icon pi-mark" aria-hidden="true"><use href="#i-pi-mark"></use></svg></span>
+      <div class="dw-id"><b>Pi</b><small id="drawerVersion">本地运行</small></div>
+      <button class="dw-close" id="drawerClose" aria-label="收起"><svg class="icon"><use href="#i-x"></use></svg></button>
+    </div>
+    <button class="dw-new" id="drawerNew"><span class="dw-plus"><svg class="icon"><use href="#i-plus"></use></svg></span><span>新建对话</span></button>
+    <div class="dw-strip" aria-label="工具">
+      <button class="dw-tool" id="drawerProjects"><svg class="icon"><use href="#i-projects"></use></svg><span data-i18n>项目</span></button>
+      <button class="dw-tool" id="drawerFiles"><svg class="icon"><use href="#i-folder"></use></svg><span data-i18n>文件</span></button>
+      <button class="dw-tool" id="drawerTerm"><svg class="icon"><use href="#i-terminal"></use></svg><span data-i18n>终端</span></button>
+      <button class="dw-tool" id="drawerModel"><svg class="icon"><use href="#i-sliders"></use></svg><span data-i18n>模型</span></button>
+    </div>
+    <details class="dw-more">
+      <summary data-i18n>更多工具</summary>
+      <div class="dw-strip dw-strip-more" aria-label="更多工具">
+        <button class="dw-tool" id="drawerLineage"><svg class="icon"><use href="#i-timeline"></use></svg><span>时间线</span></button>
+        <button class="dw-tool" id="drawerLibrary"><svg class="icon"><use href="#i-book"></use></svg><span>库</span></button>
+        <button class="dw-tool" id="drawerGit"><svg class="icon"><use href="#i-projects"></use></svg><span>Git</span></button>
+        <button class="dw-tool" id="drawerExt"><svg class="icon"><use href="#i-apps"></use></svg><span>扩展</span></button>
+        <button class="dw-tool" id="drawerSys"><svg class="icon"><use href="#i-sliders"></use></svg><span>系统</span></button>
+        <button class="dw-tool" id="drawerComp"><svg class="icon"><use href="#i-cpu"></use></svg><span>组件</span></button>
+        <button class="dw-tool" id="drawerSched"><svg class="icon"><use href="#i-clock"></use></svg><span>定时</span></button>
+        <button class="dw-tool" id="drawerUsage"><svg class="icon"><use href="#i-chart"></use></svg><span>用量</span></button>
+        <button class="dw-tool" id="drawerBookmarks"><svg class="icon"><use href="#i-bookmark"></use></svg><span>收藏</span></button>
+        <button class="dw-tool" id="drawerOutline"><svg class="icon"><use href="#i-outline"></use></svg><span>大纲</span></button>
+        <button class="dw-tool" id="drawerNotices"><svg class="icon"><use href="#i-bell"></use></svg><span>通知</span><i class="dw-badge hidden" id="noticeBadge"></i></button>
+        <button class="dw-tool" id="drawerTasks"><svg class="icon"><use href="#i-bolt"></use></svg><span>任务</span><i class="dw-badge hidden" id="taskBadge"></i></button>
+        <button class="dw-tool" id="drawerSettings"><svg class="icon"><use href="#i-sun"></use></svg><span>设置</span></button>
+        <button class="dw-tool" id="drawerLogin"><svg class="icon"><use href="#i-key"></use></svg><span>登录</span></button>
+        <button class="dw-tool" id="drawerAbout"><svg class="icon"><use href="#i-info"></use></svg><span>关于</span></button>
+      </div>
+    </details>
+    <div class="dw-listhead"><span>全部对话</span><span class="dw-count" id="drawerCount"></span></div>
+    <label class="dw-search"><svg class="icon"><use href="#i-search"></use></svg><input id="drawerSearch" placeholder="搜索对话" autocomplete="off" spellcheck="false"></label>
+    <div id="drawerRecent" class="dw-list"></div>
+    <div class="dw-bottom">
+      <div class="dw-path" id="workspacePath"></div>
+      <div class="dw-actions">
+        <button id="drawerRefresh"><svg class="icon"><use href="#i-refresh"></use></svg>刷新</button>
+        <button id="drawerCopyPath"><svg class="icon"><use href="#i-copy"></use></svg>路径</button>
+      </div>
+    </div>
+  </aside>
+
+  <div id="sheetScrim" class="hidden"></div>
+  <div id="modelSheet" class="app-sheet hidden">
+    <div class="sheet-handle"></div>
+    <div class="sheet-head">
+      <div class="sheet-title">选择模型</div>
+      <button id="sheetClose" class="icon-btn"><svg class="icon"><use href="#i-x"></use></svg></button>
+    </div>
+    <div id="thinkWrap" class="think-wrap hidden">
+      <div class="think-title">思考强度</div>
+      <div id="thinkLevels" class="think-levels"></div>
+    </div>
+    <label class="ms-search" id="msSearchWrap">
+      <svg class="icon"><use href="#i-search"></use></svg>
+      <input id="modelSearch" placeholder="搜索模型或接口" autocomplete="off" spellcheck="false">
+      <button id="modelSearchClear" class="ms-clear hidden" type="button" aria-label="清空">
+        <svg class="icon"><use href="#i-x"></use></svg>
+      </button>
+    </label>
+    <div class="ms-bar">
+      <span id="modelCount" class="ms-count"></span>
+      <button id="modelQuickClose" class="ms-provider" type="button">关闭</button>
+    </div>
+    <div id="modelList" class="ms-list"></div>
+  </div>
+
+  <div id="loginScrim" class="hidden"></div>
+  <div id="loginSheet" class="hidden">
+    <div class="sheet-handle"></div>
+    <div class="sheet-head">
+      <div class="sheet-title">接口与型号</div>
+      <button id="loginClose" class="icon-btn"><svg class="icon"><use href="#i-x"></use></svg></button>
+    </div>
+    <div id="pvBody" class="pv-body">
+      <div class="pv-summary">
+        <div class="pv-sum-item"><span class="pv-sum-num" id="pvCount">0</span><span class="pv-sum-lbl">个接口</span></div>
+        <div class="pv-sum-item pv-sum-using"><span class="pv-sum-lbl">当前在用</span><span class="pv-sum-val" id="pvUsing">—</span></div>
+      </div>
+      <div class="pv-sum-item pv-sum-default"><span class="pv-sum-lbl">默认接口</span><span class="pv-sum-val" id="pvDefault">—</span></div>
+      <label class="field-label">选择接口</label>
+      <select id="pvSelect" class="login-input"></select>
+      <div id="pvPlanPresets" class="pv-plan-presets"></div>
+      <div id="pvEditor" class="pv-editor"></div>
+      <div id="oauthFlow" class="hidden">
+        <div id="oauthStatus" class="auth-status"></div>
+        <div id="deviceCode" class="device-code hidden"></div>
+        <div id="oauthUrlRow" class="hidden">
+          <button id="oauthOpen" class="primary-btn">打开登录页</button>
+          <button id="oauthBrowser" class="link-btn">用系统浏览器</button>
+        </div>
+        <div id="oauthCodeRow" class="hidden">
+          <input id="authCode" class="login-input" placeholder="粘贴授权码 / 回调地址">
+          <button id="authSubmit" class="primary-btn">提交</button>
+        </div>
+        <button id="authCancel" class="link-btn">取消登录</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="sessionScrim" class="hidden"></div>
+  <div id="sessionSheet" class="hidden">
+    <div class="sheet-handle"></div>
+    <div class="sheet-head">
+      <div class="sheet-title">历史会话</div>
+      <button id="sessionClose" class="icon-btn"><svg class="icon"><use href="#i-x"></use></svg></button>
+    </div>
+    <input id="sessionSearch" class="session-search" placeholder="搜索会话" autocomplete="off" spellcheck="false">
+    <div id="sessionList"></div>
+  </div>
+
+  <div id="gitScrim" class="hidden"></div>
+  <div id="gitSheet" class="hidden" role="dialog" aria-label="Git">
+    <div class="sheet-handle"></div>
+    <div class="sheet-head">
+      <div class="sheet-title">Git</div>
+      <button id="gitRefresh" class="icon-btn" title="刷新"><svg class="icon"><use href="#i-refresh"></use></svg></button>
+      <button id="gitClose" class="icon-btn"><svg class="icon"><use href="#i-x"></use></svg></button>
+    </div>
+    <div class="sheet-sub">查看当前工作区的改动、勾选文件提交、切换分支。只提交到本地，不会推送。</div>
+    <div class="git-bar">
+      <span id="gitBranch" class="git-branch">—</span>
+      <select id="gitBranchSel" class="git-branch-sel" aria-label="切换分支"></select>
+      <button id="gitLogBtn" class="set-btn">历史</button>
+    </div>
+    <div id="gitStatusList" class="git-list"></div>
+    <div class="git-commit">
+      <input id="gitCommitMsg" class="git-commit-msg" placeholder="提交说明（只提交勾选的文件，不推送）" autocomplete="off">
+      <button id="gitCommitBtn" class="set-btn primary">提交</button>
+    </div>
+    <pre id="gitDiffView" class="git-diff hidden"></pre>
+    <div id="gitLogView" class="git-log hidden"></div>
+  </div>
+
+  <div id="libraryScrim" class="hidden"></div>
+  <div id="librarySheet" class="hidden">
+    <div class="sheet-handle"></div>
+    <div class="sheet-head">
+      <div class="sheet-title">库</div>
+      <button id="libraryClose" class="icon-btn"><svg class="icon"><use href="#i-x"></use></svg></button>
+    </div>
+    <div id="libraryList" class="library-list"></div>
+  </div>
+
+  <div id="searchScrim" class="hidden"></div>
+  <div id="searchSheet" class="hidden" role="dialog" aria-label="搜索">
+    <div class="sheet-handle"></div>
+    <div class="search-top">
+      <div class="search-field">
+        <svg class="icon search-field-ico" aria-hidden="true"><use href="#i-search"></use></svg>
+        <input id="searchInput" type="text" placeholder="搜索会话、消息、文件…" autocomplete="off" spellcheck="false" enterkeyhint="search">
+        <button id="searchClear" class="search-clear hidden" type="button" aria-label="清空搜索"><svg class="icon" aria-hidden="true"><use href="#i-x"></use></svg></button>
+      </div>
+      <button id="searchClose" class="search-cancel" type="button">取消</button>
+    </div>
+    <div id="searchResults" class="search-results"></div>
+  </div>
+
+  <div id="convertScrim" class="hidden"></div>
+  <div id="convertSheet" class="hidden" role="dialog" aria-label="转换格式">
+    <div class="sheet-handle"></div>
+    <div class="sheet-head">
+      <div class="sheet-title">转换格式</div>
+      <button id="convertClose" class="icon-btn"><svg class="icon"><use href="#i-x"></use></svg></button>
+    </div>
+    <div id="convertBody" class="ext-body"></div>
+  </div>
+
+  <div id="compScrim" class="hidden"></div>
+  <div id="compSheet" class="hidden" role="dialog" aria-label="组件">
+    <div class="sheet-handle"></div>
+    <div class="sheet-head">
+      <div class="sheet-title">组件</div>
+      <button id="compRefresh" class="icon-btn" title="刷新"><svg class="icon"><use href="#i-refresh"></use></svg></button>
+      <button id="compClose" class="icon-btn"><svg class="icon"><use href="#i-x"></use></svg></button>
+    </div>
+    <div id="compBody" class="ext-body"></div>
+  </div>
+
+  <div id="extScrim" class="hidden"></div>
+  <div id="sysScrim" class="hidden"></div>
+  <div id="sysSheet" class="hidden" role="dialog" aria-label="系统">
+    <div class="sheet-handle"></div>
+    <div class="sheet-head">
+      <div class="sheet-title">系统</div>
+      <button id="sysRefresh" class="icon-btn" title="刷新"><svg class="icon"><use href="#i-refresh"></use></svg></button>
+      <button id="sysClose" class="icon-btn"><svg class="icon"><use href="#i-x"></use></svg></button>
+    </div>
+    <div id="sysBody" class="sys-body"></div>
+    <div class="ext-acts">
+      <button id="sysAuth" class="set-btn" type="button">申请 Shizuku 授权</button>
+      <button id="sysStorage" class="set-btn" type="button">授予存储权限</button>
+    </div>
+  </div>
+
+  <div id="extSheet" class="hidden">
+    <div class="sheet-handle"></div>
+    <div class="sheet-head">
+      <div class="sheet-title" data-i18n>扩展</div>
+      <button id="extClose" class="icon-btn"><svg class="icon"><use href="#i-x"></use></svg></button>
+    </div>
+    <div id="piBrowserBar" class="pi-browser-entry">
+      <input id="piBrowserInput" class="login-input" type="url" placeholder="https://…" autocapitalize="off" spellcheck="false" autocomplete="off">
+      <button id="piBrowserOpen" class="set-btn primary" type="button">打开</button>
+    </div>
+    <div id="extBody" class="ext-body"></div>
+    <div class="ext-acts">
+      <button id="extMcp" class="set-btn">MCP 服务器</button>
+      <button id="extSkills" class="set-btn">技能</button>
+      <button id="extInstall" class="set-btn primary">在终端安装</button>
+    </div>
+  </div>
+
+  <div id="lineageScrim" class="hidden"></div>
+  <div id="lineageSheet" class="hidden">
+    <div class="sheet-handle"></div>
+    <div class="sheet-head">
+      <div class="sheet-title">时间线</div>
+      <button id="lineageClose" class="icon-btn"><svg class="icon"><use href="#i-x"></use></svg></button>
+    </div>
+    <div class="sheet-sub">所有对话按天排好。点一条就能接着那段上下文继续聊。</div>
+    <div id="lineageList" class="lineage-list"></div>
+  </div>
+
+  <div id="diagScrim" class="hidden"></div>
+  <div id="diagSheet" class="hidden">
+    <div class="sheet-handle"></div>
+    <div class="sheet-head">
+      <div class="sheet-title">诊断与修复</div>
+      <button id="diagClose" class="icon-btn"><svg class="icon"><use href="#i-x"></use></svg></button>
+    </div>
+    <div class="sheet-sub">先复制诊断，再决定是否重启。安全模式会关闭扩展、技能和 MCP。</div>
+    <div id="diagBody" class="diag-body"></div>
+    <div class="diag-actions">
+      <button id="diagCopy" class="set-btn primary">复制诊断</button>
+      <button id="diagApp" class="set-btn">应用设置</button>
+      <button id="diagSafe" class="set-btn danger">安全模式重启</button>
+    </div>
+  </div>
+
+  <div id="thinkScrim" class="hidden"></div>
+  <div id="thinkSheet" class="hidden">
+    <div class="sheet-handle"></div>
+    <div class="sheet-head">
+      <div class="sheet-title">思考强度</div>
+      <button id="thinkClose" class="icon-btn"><svg class="icon"><use href="#i-x"></use></svg></button>
+    </div>
+    <div class="sheet-sub">选一个档位。模型不支持时会自动忽略；档位越高通常越慢。</div>
+    <div id="thinkList" class="think-list"></div>
+  </div>
+
+  <div id="forkScrim" class="hidden"></div>
+  <div id="forkSheet" class="hidden">
+    <div class="sheet-handle"></div>
+    <div class="sheet-head">
+      <div class="sheet-title">编辑并重发</div>
+      <button id="forkClose" class="icon-btn"><svg class="icon"><use href="#i-x"></use></svg></button>
+    </div>
+    <div class="sheet-sub">选一条你发过的消息，从它之前分叉出新会话；原文会填回输入框，改完再发。</div>
+    <div id="forkList" class="fork-list"></div>
+  </div>
+
+  <div id="schedScrim" class="hidden"></div>
+  <div id="schedSheet" class="hidden">
+    <div class="sheet-handle"></div>
+    <div class="sheet-head">
+      <div class="sheet-title">定时任务</div>
+      <button id="schedClose" class="icon-btn"><svg class="icon"><use href="#i-x"></use></svg></button>
+    </div>
+    <div class="sched-form">
+      <input id="schedTime" type="time" class="sched-time" value="09:00">
+      <input id="schedPrompt" class="sched-prompt" placeholder="到点后发给 Pi 的话" autocomplete="off">
+      <button id="schedAdd" class="set-btn primary">添加</button>
+    </div>
+    <div class="sched-hint">按本机时间每天触发，应用关闭也会运行（需要通知和精确闹钟权限）；到点时如果 Pi 正在跑，会排队发送。</div>
+    <div id="schedList" class="sched-list"></div>
+  </div>
+
+  <div id="extuiScrim" class="hidden"></div>
+  <div id="extuiSheet" class="hidden">
+    <div class="sheet-handle"></div>
+    <div class="sheet-head"><div class="sheet-title" id="extuiTitle">确认</div></div>
+    <div id="extuiMessage" class="extui-message"></div>
+    <div id="extuiOptions" class="extui-options"></div>
+    <div class="extui-acts">
+      <button id="extuiDeny" class="set-btn">拒绝</button>
+      <button id="extuiAllow" class="set-btn primary">允许</button>
+    </div>
+  </div>
+
+  <section id="usagePage" class="page page-usage hidden">
+    <header class="page-head">
+      <button id="usageBack" class="icon-btn page-back" aria-label="返回">‹</button>
+      <div class="page-title-wrap">
+        <div id="usageTitle" class="page-title" data-i18n>用量</div>
+        <div class="page-sub">tokens · 缓存 · 花费</div>
+      </div>
+      <button id="usageExport" class="chip">导出</button>
+      <button id="usageRefresh" class="icon-btn" title="刷新" aria-label="刷新"><svg class="icon"><use href="#i-refresh"></use></svg></button>
+      <button id="usageClosePage" class="icon-btn" title="返回对话" aria-label="关闭"><svg class="icon"><use href="#i-x"></use></svg></button>
+    </header>
+    <div class="usage-scroll" id="usageScroll">
+      <div id="quotaCards" class="quota-cards"></div>
+      <div id="usageBody" class="usage-body"></div>
+    </div>
+  </section>
+
+  <div id="outlineScrim" class="hidden sheet-scrim"></div>
+  <div id="outlineSheet" class="app-sheet hidden">
+    <div class="sheet-handle"></div>
+    <div class="sheet-head">
+      <div class="sheet-title">会话大纲</div>
+      <button id="outlineClose" class="icon-btn"><svg class="icon"><use href="#i-x"></use></svg></button>
+    </div>
+    <div id="outlineList" class="outline-list"></div>
+  </div>
+
+  <div id="noticeScrim" class="hidden sheet-scrim"></div>
+  <div id="noticeSheet" class="app-sheet hidden">
+    <div class="sheet-handle"></div>
+    <div class="sheet-head">
+      <div class="sheet-title">通知</div>
+      <button id="noticeClear" class="chip">清空</button>
+      <button id="noticeClose" class="icon-btn"><svg class="icon"><use href="#i-x"></use></svg></button>
+    </div>
+    <div id="noticeFilters" class="notice-filters">
+      <button type="button" data-nf="all" class="on">全部</button>
+      <button type="button" data-nf="error">错误</button>
+      <button type="button" data-nf="task">任务</button>
+    </div>
+    <div id="noticeList" class="notice-list"></div>
+  </div>
+
+  <div id="storageScrim" class="hidden sheet-scrim"></div>
+  <div id="storageSheet" class="app-sheet hidden">
+    <div class="sheet-handle"></div>
+    <div class="sheet-head">
+      <div class="sheet-title">存储与清理</div>
+      <button id="storageRefresh" class="chip">刷新</button>
+      <button id="storageClose" class="icon-btn"><svg class="icon"><use href="#i-x"></use></svg></button>
+    </div>
+    <div class="storage-body">
+      <div class="storage-hero"><b id="storageTotal">—</b><span id="storageFree">可用 —</span></div>
+      <div id="storageBars" class="storage-bars"></div>
+      <div class="storage-actions">
+        <button class="set-btn" data-clean="cache">清理缓存</button>
+        <button class="set-btn" data-clean="logs">清理日志</button>
+        <button class="set-btn" data-clean="tmp">清理临时文件</button>
+        <button class="set-btn danger" data-clean="attachments">清理附件</button>
+      </div>
+      <div class="storage-note">工作区、会话、运行时和配置不会被清理。</div>
+    </div>
+  </div>
+
+  <div id="skillScrim" class="hidden sheet-scrim"></div>
+  <div id="skillSheet" class="app-sheet hidden">
+    <div class="sheet-handle"></div>
+    <div class="sheet-head">
+      <div class="sheet-title">技能</div>
+      <button id="skillClose" class="icon-btn"><svg class="icon"><use href="#i-x"></use></svg></button>
+    </div>
+    <div class="sheet-sub">技能就是一份 SKILL.md。启动时只把名字和描述交给模型，真要用的时候才读全文，所以写多少都不占上下文。</div>
+    <div class="mcp-body" id="skillBody"></div>
+    <div class="mcp-acts">
+      <button id="skillNew" class="set-btn primary">新建技能</button>
+    </div>
+  </div>
+
+  <div id="skillEditScrim" class="hidden sheet-scrim"></div>
+  <div id="skillEditSheet" class="app-sheet hidden">
+    <div class="sheet-handle"></div>
+    <div class="sheet-head">
+      <div class="sheet-title" id="skillEditTitle">新建技能</div>
+      <button id="skillEditSave" class="chip">保存</button>
+      <button id="skillEditClose" class="icon-btn"><svg class="icon"><use href="#i-x"></use></svg></button>
+    </div>
+    <div class="mcp-form">
+      <label class="field-label">名字（小写字母、数字、-；也是 /skill: 后面的命令名）</label>
+      <input id="skillId" class="login-input" placeholder="pdf-tools" autocapitalize="off" spellcheck="false">
+      <label class="field-label">描述（模型靠这句话决定要不要用这个技能，写清「什么时候用」）</label>
+      <textarea id="skillDesc" class="login-input" rows="2" placeholder="处理 PDF：拆页、合并、提取文字、加水印" spellcheck="false"></textarea>
+      <div class="mi-row mcp-inline-row"><span class="mi-row-main"><b>只在手动调用时使用</b><small>disable-model-invocation：模型不会自己挑它，只能 /skill:名字</small></span><button class="mi-switch" id="skillHidden">关</button></div>
+      <label class="field-label">正文（Markdown，写具体步骤和命令）</label>
+      <textarea id="skillBodyText" class="login-input mcp-skill-body" rows="10" placeholder="# PDF 工具&#10;&#10;拆页：`qpdf --split-pages ...`" spellcheck="false"></textarea>
+      <div class="mcp-note">保存后 Pi 会自动重载，斜杠菜单里就能看到 /skill:目录名。</div>
+      <div id="skillEditError" class="auth-status"></div>
+    </div>
+  </div>
+
+  <div id="mcpScrim" class="hidden sheet-scrim"></div>
+  <div id="mcpSheet" class="app-sheet hidden">
+    <div class="sheet-handle"></div>
+    <div class="sheet-head">
+      <div class="sheet-title">MCP 服务器</div>
+      <button id="mcpRefresh" class="chip">检查连接</button>
+      <button id="mcpClose" class="icon-btn"><svg class="icon"><use href="#i-x"></use></svg></button>
+    </div>
+    <div class="mcp-body" id="mcpBody"></div>
+    <div class="mcp-acts">
+      <button id="mcpAdd" class="set-btn primary">添加服务器</button>
+      <button id="mcpRaw" class="set-btn">编辑 mcp.json</button>
+      <button id="mcpLogBtn" class="set-btn">日志</button>
+    </div>
+  </div>
+
+  <div id="mcpEditScrim" class="hidden sheet-scrim"></div>
+  <div id="mcpEditSheet" class="app-sheet hidden">
+    <div class="sheet-handle"></div>
+    <div class="sheet-head">
+      <div class="sheet-title" id="mcpEditTitle">添加 MCP 服务器</div>
+      <button id="mcpEditSave" class="chip">保存</button>
+      <button id="mcpEditClose" class="icon-btn"><svg class="icon"><use href="#i-x"></use></svg></button>
+    </div>
+    <div class="mcp-form">
+      <label class="field-label">名字（字母、数字、_ 和 -）</label>
+      <input id="mcpName" class="login-input" placeholder="filesystem" autocapitalize="off" spellcheck="false">
+      <label class="field-label">连接方式</label>
+      <div class="mcp-tabs">
+        <button class="mcp-tab on" data-kind="stdio">本地命令（stdio）</button>
+        <button class="mcp-tab" data-kind="http">远程地址（HTTP）</button>
+      </div>
+      <div id="mcpStdioPane">
+        <label class="field-label">命令</label>
+        <input id="mcpCommand" class="login-input" placeholder="npx" autocapitalize="off" spellcheck="false">
+        <label class="field-label">参数（每行一个）</label>
+        <textarea id="mcpArgs" class="login-input" rows="3" placeholder="-y&#10;@modelcontextprotocol/server-filesystem&#10;." spellcheck="false"></textarea>
+      </div>
+      <div id="mcpHttpPane" class="hidden">
+        <label class="field-label">服务器地址</label>
+        <input id="mcpUrl" class="login-input" placeholder="https://example.com/mcp" autocapitalize="off" spellcheck="false">
+        <label class="field-label">请求头（每行 KEY: VALUE）</label>
+        <textarea id="mcpHeaders" class="login-input" rows="2" placeholder="Authorization: Bearer ${TOKEN}" spellcheck="false"></textarea>
+        <div class="mcp-note">需要 OAuth 的服务器留空请求头，保存后点「登录」。</div>
+      </div>
+      <label class="field-label">说明（会写进系统提示，方便模型知道这服务器能做什么）</label>
+      <input id="mcpDesc" class="login-input" placeholder="搜索和读取产品文档" spellcheck="false">
+      <label class="field-label">工具暴露方式</label>
+      <div class="mcp-tabs" id="mcpExposure">
+        <button class="mcp-tab on" data-exp="codemode">codemode</button>
+        <button class="mcp-tab" data-exp="deferred">deferred</button>
+        <button class="mcp-tab" data-exp="direct">direct</button>
+        <button class="mcp-tab" data-exp="hidden">hidden</button>
+      </div>
+      <div class="mcp-note" id="mcpExpHint">codemode：工具通过一段脚本调用，不占上下文（默认）。</div>
+      <div id="mcpEditError" class="auth-status"></div>
+    </div>
+  </div>
+
+  <div id="mcpLogScrim" class="hidden sheet-scrim"></div>
+  <div id="mcpLogSheet" class="app-sheet hidden">
+    <div class="sheet-handle"></div>
+    <div class="sheet-head">
+      <div class="sheet-title">MCP 日志</div>
+      <button id="mcpLogRefresh" class="chip">刷新</button>
+      <button id="mcpLogClose" class="icon-btn"><svg class="icon"><use href="#i-x"></use></svg></button>
+    </div>
+    <pre id="mcpLogText" class="mcp-log"></pre>
+  </div>
+
+  <div id="taskScrim" class="hidden sheet-scrim"></div>
+  <div id="taskSheet" class="app-sheet hidden">
+    <div class="sheet-handle"></div>
+    <div class="sheet-head">
+      <div class="sheet-title">后台任务与子代理</div>
+      <button id="taskClose" class="icon-btn"><svg class="icon"><use href="#i-x"></use></svg></button>
+    </div>
+    <div id="taskList" class="task-list"></div>
+  </div>
+
+  <div id="helpScrim" class="hidden sheet-scrim"></div>
+  <div id="updateScrim" class="hidden sheet-scrim"></div>
+  <div id="updateSheet" class="app-sheet hidden">
+    <div class="sheet-handle"></div>
+    <div class="sheet-head">
+      <div class="sheet-title">更新</div>
+      <button id="updateClose" class="icon-btn"><svg class="icon"><use href="#i-x"></use></svg></button>
+    </div>
+    <div class="upd-body">
+      <div class="mi-sec">版本</div>
+      <div class="mi-card">
+        <div class="mi-row">
+          <span class="mi-ico"><svg class="icon"><use href="#i-pi-mark"></use></svg></span>
+          <span class="mi-row-main"><b>Pi-NEXT</b><small id="updAppVer">—</small></span>
+          <span class="upd-state" id="updAppState"></span>
+        </div>
+        <div class="mi-row">
+          <span class="mi-ico">⌘</span>
+          <span class="mi-row-main"><b>Pi 运行时</b><small id="updRuntimeVer">—</small></span>
+          <span class="upd-state" id="updRuntimeState">—</span>
+        </div>
+        <div class="mi-row mi-actions-row" id="updRuntimeRow">
+          <button class="mi-pill" id="updPiCheck">检查 Pi 新版本</button>
+          <button class="mi-pill" id="updPiUpdate">更新 Pi</button>
+          <button class="mi-pill hidden" id="updPiRollback">回退</button>
+        </div>
+        <div class="mi-row upd-msg-row hidden" id="updPiMsgRow">
+          <span class="upd-msg" id="updPiMsg"></span>
+        </div>
+        <div class="mi-row upd-bar-row hidden" id="updPiBarRow">
+          <div class="upd-bar"><i id="updPiBarFill"></i></div>
+          <span class="upd-bar-pct" id="updPiBarPct"></span>
+        </div>
+        <div class="mi-row mi-actions-row">
+          <button class="mi-pill" id="updCheck">检查更新</button>
+          <button class="mi-pill" id="updNotes">更新日志</button>
+          <button class="mi-pill" id="updOpenRelease">打开 Release 页</button>
+        </div>
+        <div class="mi-row upd-msg-row"><span class="upd-msg" id="updMsg">还没检查过</span></div>
+        <div class="mi-row upd-actions hidden" id="updActionsRow">
+          <button class="mi-pill primary" id="updDownload">下载并安装</button>
+          <span class="upd-progress" id="updProgress"></span>
+        </div>
+        <div class="upd-notes hidden" id="updNotesBox"></div>
+      </div>
+      <div class="mi-sec">自动检查</div>
+      <div class="mi-card">
+        <div class="mi-row">
+          <span class="mi-ico">◔</span>
+          <span class="mi-row-main"><b>启动时检查更新</b><small>只请求公开的 Release 接口，不含任何本机信息</small></span>
+          <button class="mi-switch" id="updAutoCheck">开</button>
+        </div>
+        <div class="mi-row">
+          <span class="mi-ico">⇩</span>
+          <span class="mi-row-main"><b>下载位置</b><small class="mono">工作区 downloads/</small></span>
+        </div>
+        <div class="mi-row">
+          <span class="mi-ico">ⓘ</span>
+          <span class="mi-row-main"><b>关于更新</b><small>侧载版本需要你手动确认安装；安装后原数据与密钥保留</small></span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="helpSheet" class="app-sheet hidden">
+    <div class="sheet-handle"></div>
+    <div class="sheet-head">
+      <div class="sheet-title">帮助与手势</div>
+      <button id="helpClose" class="icon-btn"><svg class="icon"><use href="#i-x"></use></svg></button>
+    </div>
+    <div class="help-body">
+      <div class="help-sec">快捷操作</div>
+      <div class="help-item"><b>新建对话</b><span>右上角 +；有空闲并行槽时会直接开新槽</span></div>
+      <div class="help-item"><b>切换任务</b><span>顶部会话条，按最近活动从左到右排列</span></div>
+      <div class="help-item"><b>更多动作</b><span>输入框左侧 +：附件、模型、大纲、通知、存储、分享</span></div>
+      <div class="help-item"><b>回到底部</b><span>往上翻后右下角出现 ↓；思考卡内部有自己的 ↓</span></div>
+      <div class="help-sec">手势</div>
+      <div class="help-item"><b>左边缘右滑</b><span>打开侧边栏</span></div>
+      <div class="help-item"><b>右边缘左滑</b><span>返回上一层</span></div>
+      <div class="help-item"><b>长按会话</b><span>置顶、重命名、导出、删除</span></div>
+      <div class="help-sec">数据位置</div>
+      <div class="help-item"><b>工作区</b><span>应用私有 home/workspace；共享目录为 /sdcard/cccodroid</span></div>
+      <div class="help-item"><b>会话与密钥</b><span>home/.pi/；不会上传，导出前请自行检查内容</span></div>
+      <div class="help-item"><b>日志</b><span>files/logs，可在存储与清理里删除</span></div>
+    </div>
+  </div>
+
+  <div id="artifactScrim" class="hidden"></div>
+  <div id="artifactSheet" class="hidden">
+    <div class="sheet-handle"></div>
+    <div class="sheet-head">
+      <div class="sheet-title">产出文件</div>
+      <button id="artifactClose" class="icon-btn"><svg class="icon"><use href="#i-x"></use></svg></button>
+    </div>
+    <div id="artifactList" class="artifact-list"></div>
+  </div>
+
+  <div id="bookmarkScrim" class="hidden"></div>
+  <div id="bookmarkSheet" class="hidden">
+    <div class="sheet-handle"></div>
+    <div class="sheet-head">
+      <div class="sheet-title">收藏</div>
+      <button id="bookmarkClose" class="icon-btn"><svg class="icon"><use href="#i-x"></use></svg></button>
+    </div>
+    <div id="bookmarkList" class="bookmark-list"></div>
+  </div>
+
+  <div id="projectScrim" class="hidden"></div>
+  <div id="projectSheet" class="hidden">
+    <div class="sheet-handle"></div>
+    <div class="sheet-head">
+      <div class="sheet-title">项目</div>
+      <button id="projectClose" class="icon-btn"><svg class="icon"><use href="#i-x"></use></svg></button>
+    </div>
+    <div class="sheet-sub">项目就是工作区里的独立文件夹。切换后，Pi 和终端都在这个目录里工作，会话也各归各的。</div>
+    <div id="projectList" class="project-list"></div>
+  </div>
+
+  <div id="configScrim" class="hidden"></div>
+  <div id="configSheet" class="hidden">
+    <div class="sheet-handle"></div>
+    <div class="sheet-head">
+      <div class="sheet-title" id="configTitle">Pi 配置</div>
+      <button id="configSave" class="chip">保存</button>
+      <button id="configClose" class="icon-btn"><svg class="icon"><use href="#i-x"></use></svg></button>
+    </div>
+    <div class="config-hint" id="configHint"></div>
+    <textarea id="configText" class="config-text" spellcheck="false"></textarea>
+  </div>
+
+  <div id="plusScrim" class="hidden"></div>
+  <div id="plusSheet" class="hidden">
+    <div class="sheet-handle"></div>
+    <div class="sheet-head">
+      <div class="sheet-title" data-i18n>更多</div>
+      <button id="plusClose" class="icon-btn"><svg class="icon"><use href="#i-x"></use></svg></button>
+    </div>
+    <div class="plus-grid">
+      <button class="plus-tile" id="plusAttach"><span><svg class="icon"><use href="#i-attach"></use></svg></span>附加文件</button>
+      <button class="plus-tile" id="plusCamera"><span><svg class="icon"><use href="#i-camera"></use></svg></span>拍照</button>
+      <button class="plus-tile" id="plusShot"><span><svg class="icon"><use href="#i-scan"></use></svg></span>截屏</button>
+      <button class="plus-tile" id="plusBrowse"><span><svg class="icon"><use href="#i-folder"></use></svg></span>浏览文件</button>
+    </div>
+    <div class="plus-list">
+      <button class="plus-row" id="plusModel"><span><svg class="icon"><use href="#i-cpu"></use></svg></span>模型与思考强度<b id="plusModelVal"></b></button>
+      <div class="plus-think">
+        <div class="plus-think-head"><span>思考强度</span><small id="plusThinkNote"></small></div>
+        <div id="plusThinkLevels" class="think-levels"></div>
+      </div>
+      <button class="plus-row" id="plusFork"><span><svg class="icon"><use href="#i-timeline"></use></svg></span>编辑历史消息<b>分叉</b></button>
+      <button class="plus-row" id="plusNew"><span><svg class="icon"><use href="#i-plus"></use></svg></span>新建会话</button>
+      <button class="plus-row" id="plusArtifacts"><span><svg class="icon"><use href="#i-file"></use></svg></span>产出文件<b id="plusArtifactCount"></b></button>
+      <button class="plus-row" id="plusCopyAll"><span><svg class="icon"><use href="#i-copy"></use></svg></span>复制全文</button>
+      <button class="plus-row" id="plusShare"><span><svg class="icon"><use href="#i-share"></use></svg></span>分享 Markdown</button>
+      <button class="plus-row" data-cmd="/context"><span><svg class="icon"><use href="#i-chart"></use></svg></span>上下文占用<b>/context</b></button>
+      <button class="plus-row" data-cmd="/compact"><span><svg class="icon"><use href="#i-compress"></use></svg></span>压缩上下文<b>/compact</b></button>
+      <button class="plus-row" data-cmd="/cost"><span><svg class="icon"><use href="#i-dollar"></use></svg></span>花费<b>/cost</b></button>
+      <button class="plus-row" data-cmd="/usage"><span><svg class="icon"><use href="#i-chart"></use></svg></span>用量<b>/usage</b></button>
+      <button class="plus-row" data-cmd="/config"><span><svg class="icon"><use href="#i-sun"></use></svg></span>配置<b>/config</b></button>
+      <button class="plus-row" data-cmd="/mcp"><span><svg class="icon"><use href="#i-link"></use></svg></span>MCP 服务器<b>/mcp</b></button>
+      <button class="plus-row" data-cmd="/skills"><span><svg class="icon"><use href="#i-apps"></use></svg></span>技能<b>/skills</b></button>
+    </div>
+  </div>
+
+  <div id="miuixSettingsRoot" class="hidden"></div>
+
+  <div id="permScrim" class="hidden sheet-scrim"></div>
+  <div id="permSheet" class="app-sheet hidden" role="dialog" aria-label="权限确认">
+    <div class="sheet-handle"></div>
+    <div class="sheet-head">
+      <div class="sheet-title" data-i18n>权限确认</div>
+      <button id="permClose" class="icon-btn" aria-label="关闭"><svg class="icon"><use href="#i-x"></use></svg></button>
+    </div>
+    <div class="perm-lead">选择 Pi 在改文件、跑命令、联网前要不要先问你。切换后重启 Pi 生效。</div>
+    <div class="perm-list" id="permList">
+      <button class="perm-opt" type="button" data-perm="deny"><b>全部拒绝</b><span>任何工具都不执行，只能聊天和看历史</span></button>
+      <button class="perm-opt" type="button" data-perm="safe"><b>只读规划</b><span>只读文件、搜索和出计划；改文件、跑命令直接拒绝</span></button>
+      <button class="perm-opt" type="button" data-perm="ask"><b>逐项确认</b><span>读文件不问；改文件、跑命令、联网前先问你</span></button>
+      <button class="perm-opt" type="button" data-perm="auto"><b>自动接受编辑</b><span>改文件不问，跑命令还要问</span></button>
+      <button class="perm-opt danger" type="button" data-perm="allow"><b>全部放行</b><span>什么都不问。Pi 可以不经你同意删文件、跑任意命令</span></button>
+    </div>
+    <div class="perm-foot">凭据文件（API Key、SSH 私钥、.env）始终禁止读取；随时可以改回更安全的档位。</div>
+  </div>
+  <div id="permConfirmScrim" class="hidden sheet-scrim"></div>
+  <div id="permConfirm" class="app-sheet hidden" role="alertdialog" aria-label="确认全部放行">
+    <div class="sheet-handle"></div>
+    <div class="sheet-head"><div class="sheet-title danger">全部放行？</div></div>
+    <div class="perm-confirm-body">
+      <p>开启后，Pi 执行<strong>任何命令、修改或删除文件、联网请求</strong>都不会再弹确认，也不再给你反悔的机会。</p>
+      <p>只有在你完全信任当前模型和任务内容时才开启；建议任务结束后切回「逐项确认」。</p>
+      <div class="perm-confirm-acts">
+        <button id="permConfirmCancel" class="mi-pill">取消</button>
+        <button id="permConfirmOk" class="mi-pill danger">我了解风险，确认放行</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="settingsScrim" class="hidden"></div>
+  <div id="settingsSheet" class="settings-page hidden">
+    <header class="mi-top">
+      <button id="settingsClose" class="mi-back" aria-label="返回">←</button>
+      <div class="mi-top-text"><div class="mi-title" data-i18n>设置</div><div class="mi-sub" id="settingsVersion">Pi-NEXT</div></div>
+    </header>
+    <div class="mi-scroll">
+      <div class="mi-sec">模型与思考</div>
+      <div class="mi-card">
+        <button class="mi-row" id="setModelRow">
+          <span class="mi-ico">◎</span><span class="mi-row-main"><b>当前模型</b><small id="setModel">—</small></span><span class="mi-chev">›</span>
+        </button>
+        <button class="mi-row" id="setProvider">
+          <span class="mi-ico">⇄</span><span class="mi-row-main"><b>接口与 API Key</b><small>切换厂商、填 Key、自定义接口</small></span><span class="mi-chev">›</span>
+        </button>
+        <div class="mi-row">
+          <span class="mi-ico"><svg class="icon"><use href="#i-cpu"></use></svg></span><span class="mi-row-main"><b>默认思考强度</b><small>新会话使用；模型不支持时自动忽略</small></span>
+        </div>
+        <div class="mi-think-chips" id="setThinkChips"></div>
+      </div>
+
+      <div class="mi-sec">上下文压缩</div>
+      <div class="mi-card">
+        <div class="mi-row"><span class="mi-ico">▭</span><span class="mi-row-main"><b>自动压缩上下文</b><small>快占满上下文窗口时，自动把旧消息总结掉腾地方</small></span><button class="mi-switch" id="setCompaction">开</button></div>
+        <div class="mi-row"><span class="mi-ico">↧</span><span class="mi-row-main"><b>预留 token</b><small>剩余上下文低于这个数就触发压缩（默认 16384）</small></span><span class="mi-acts"><input type="number" id="setReserveTokens" class="mi-num" inputmode="numeric" min="0" step="1024" placeholder="16384"><span class="mi-val">tok</span></span></div>
+        <div class="mi-row"><span class="mi-ico">↤</span><span class="mi-row-main"><b>保留最近 token</b><small>最近这么多 token 原样保留，不参与总结（默认 20000）</small></span><span class="mi-acts"><input type="number" id="setKeepRecentTokens" class="mi-num" inputmode="numeric" min="0" step="1000" placeholder="20000"><span class="mi-val">tok</span></span></div>
+      </div>
+
+      <div class="mi-sec">消息队列与默认工具</div>
+      <div class="mi-card">
+        <div class="mi-row"><span class="mi-ico">↪</span><span class="mi-row-main"><b>运行中插入的消息</b><small>steeringMode：逐条投递，或一次全部投递</small></span><span class="mi-acts"><button class="mi-pill" data-steer="one-at-a-time">逐条</button><button class="mi-pill" data-steer="all">一次全部</button></span></div>
+        <div class="mi-row"><span class="mi-ico">⤷</span><span class="mi-row-main"><b>排到下一轮的消息</b><small>followUpMode：每完成一轮投递一条，或收尾时全部投递</small></span><span class="mi-acts"><button class="mi-pill" data-follow="one-at-a-time">逐条</button><button class="mi-pill" data-follow="all">一次全部</button></span></div>
+        <div class="mi-row"><span class="mi-ico">⚙</span><span class="mi-row-main"><b>默认工具</b><small>defaultTools：留空用 read,bash,edit,write；写名字替换默认集合；+名字 追加，-名字 移除</small></span></div>
+        <div class="mi-tools-input"><input id="setDefaultTools" class="mi-num-wide" placeholder="read, bash, edit, write" autocapitalize="off" spellcheck="false" autocomplete="off"></div>
+      </div>
+
+      <div class="mi-sec">能力</div>
+      <div class="mi-card">
+        <div class="mi-row"><span class="mi-ico">⌘</span><span class="mi-row-main"><b>bash 命令</b><small>运行 shell 命令、构建和测试</small></span><button class="mi-switch" data-pref="tool_bash">开</button></div>
+        <div class="mi-row"><span class="mi-ico">◫</span><span class="mi-row-main"><b>读取文件</b><small>读取工作区内容</small></span><button class="mi-switch" data-pref="tool_read">开</button></div>
+        <div class="mi-row"><span class="mi-ico"><svg class="icon"><use href="#i-pencil"></use></svg></span><span class="mi-row-main"><b>编辑文件</b><small>精确修改已有文件</small></span><button class="mi-switch" data-pref="tool_edit">开</button></div>
+        <div class="mi-row"><span class="mi-ico">＋</span><span class="mi-row-main"><b>写入文件</b><small>新建或整体覆盖文件</small></span><button class="mi-switch" data-pref="tool_write">开</button></div>
+        <div class="mi-row"><span class="mi-ico"><svg class="icon"><use href="#i-apps"></use></svg></span><span class="mi-row-main"><b>技能</b><small>加载 ~/.pi/agent/skills</small></span><button class="mi-switch" data-pref="skills">开</button></div>
+        <div class="mi-row"><span class="mi-ico"><svg class="icon"><use href="#i-link"></use></svg></span><span class="mi-row-main"><b>MCP 服务器</b><small>连接 ~/.pi/agent/mcp.json</small></span><button class="mi-switch" data-pref="mcp">开</button></div>
+        <div class="mi-row"><span class="mi-ico"><svg class="icon"><use href="#i-apps"></use></svg></span><span class="mi-row-main"><b>扩展</b><small>加载第三方扩展；工具确认始终生效</small></span><button class="mi-switch" data-pref="extensions">开</button></div>
+      </div>
+
+      <div class="mi-sec">权限</div>
+      <div class="mi-card">
+        <button class="mi-row" id="openPermSheet"><span class="mi-ico"><svg class="icon"><use href="#i-shield"></use></svg></span><span class="mi-row-main"><b>权限确认档位</b><small id="permLevelLabel">逐项确认</small></span><span class="mi-chev">›</span></button>
+        <div class="mi-row"><span class="mi-ico"><svg class="icon"><use href="#i-shield"></use></svg></span><span class="mi-row-main"><b>工具确认</b><small>总开关；关闭等于全部放行</small></span><button class="mi-switch" id="approveTools" data-pref="approve_tools">开</button></div>
+        <div class="mi-row"><span class="mi-ico">⌘</span><span class="mi-row-main"><b>bash 前确认</b><small>每次执行命令前询问</small></span><button class="mi-switch" data-pref="approve_bash">开</button></div>
+        <div class="mi-row"><span class="mi-ico"><svg class="icon"><use href="#i-pencil"></use></svg></span><span class="mi-row-main"><b>编辑前确认</b><small>每次修改文件前询问</small></span><button class="mi-switch" data-pref="approve_edit">开</button></div>
+        <div class="mi-row"><span class="mi-ico">＋</span><span class="mi-row-main"><b>写入前确认</b><small>每次新建/覆盖文件前询问</small></span><button class="mi-switch" data-pref="approve_write">开</button></div>
+        <div class="mi-row mi-actions-row">
+          <button class="mi-pill danger" id="allowAll">全部放行</button>
+          <button class="mi-pill" id="approveAll">全部确认</button>
+        </div>
+      </div>
+
+      <div class="mi-sec">提示词</div>
+      <div class="mi-card">
+        <button class="mi-row" id="editAppendPrompt"><span class="mi-ico"><svg class="icon"><use href="#i-pencil"></use></svg></span><span class="mi-row-main"><b>追加提示词</b><small>APPEND_SYSTEM.md，对每轮生效</small></span><span class="mi-chev">›</span></button>
+        <button class="mi-row" id="editAgents"><span class="mi-ico">▤</span><span class="mi-row-main"><b>全局 AGENTS.md</b><small>Pi 的用户级长期说明</small></span><span class="mi-chev">›</span></button>
+        <button class="mi-row" id="editMemory"><span class="mi-ico">◈</span><span class="mi-row-main"><b>长期记忆</b><small>MEMORY.md：偏好、事实与项目约定，跨会话注入</small></span><span class="mi-chev">›</span></button>
+      </div>
+
+      <div class="mi-sec">外观</div>
+      <div class="mi-card">
+        <div class="mi-row"><span class="mi-ico"><svg class="icon"><use href="#i-sun"></use></svg></span><span class="mi-row-main"><b>主题</b><small>浅色 / 深色 / 跟随系统</small></span><span class="mi-acts"><button class="mi-pill" id="themeLight">浅色</button><button class="mi-pill" id="themeDark">深色</button><button class="mi-pill" id="themeAuto">自动</button></span></div>
+        <div class="mi-row" id="uiStyleRow"><span class="mi-ico">◈</span><span class="mi-row-main"><b>界面风格</b><small>Miuix / Material，随时切换</small></span><span class="mi-acts"><button class="mi-pill" data-style="miuix">Miuix</button><button class="mi-pill" data-style="material">Material</button></span></div>
+        <button class="mi-row" id="openGlassEditor"><span class="mi-ico">◐</span><span class="mi-row-main"><b>液态玻璃</b><small>模糊、透镜、颜色、不透明度</small></span><span class="mi-chev">›</span></button>
+        <div class="mi-row accent-row"><span class="mi-ico"><svg class="icon"><use href="#i-sun"></use></svg></span><span class="mi-row-main"><b>强调色</b><small>系统蓝 / 暖橙 / 青绿，或色相轮盘</small></span><span class="mi-acts"><button class="mi-dot blue" data-accent="#3482ff"></button><button class="mi-dot orange" data-accent="#c25f3f"></button><button class="mi-dot green" data-accent="#2e8b57"></button><button class="mi-dot" style="background:#7c5cff" data-accent="#7c5cff" title="紫"></button><button class="mi-dot" style="background:#e0508d" data-accent="#e0508d" title="粉"></button><button class="mi-dot" style="background:#0fa3a3" data-accent="#0fa3a3" title="青"></button><button class="mi-pill" id="openAccentWheel">轮盘</button></span></div>
+        <div class="mi-row"><span class="mi-ico">Aa</span><span class="mi-row-main"><b>聊天字号</b><small>12–22 px</small></span><span class="mi-acts"><button class="mi-pill" id="fontMinus">A−</button><span id="setFont" class="mi-val">15</span><button class="mi-pill" id="fontPlus">A+</button></span></div>
+        <div class="mi-row"><span class="mi-ico">▤</span><span class="mi-row-main"><b>紧凑模式</b><small>缩小消息和卡片间距</small></span><button class="mi-switch" id="compactMode">关</button></div>
+        <div class="mi-row"><span class="mi-ico">Aa</span><span class="mi-row-main"><b>界面字号</b><small>整个界面的缩放</small></span><span class="mi-acts"><button class="mi-pill" id="uiScaleSmall">小</button><button class="mi-pill" id="uiScaleNormal">标准</button><button class="mi-pill" id="uiScaleBig">大</button></span></div>
+        <div class="mi-row"><span class="mi-ico">⏎</span><span class="mi-row-main"><b>回车键</b><small id="enterHint">Enter 发送 · Shift+Enter 换行</small></span><span class="mi-acts"><button class="mi-pill" id="enterSend">发送</button><button class="mi-pill" id="enterNewline">换行</button></span></div>
+      </div>
+
+      <div class="mi-sec">后台与电池</div>
+      <div class="mi-card">
+        <div class="mi-row"><span class="mi-ico">电</span><span class="mi-row-main"><b>电池优化白名单</b><small id="setBattery">避免后台任务被系统冻结</small></span><button class="mi-pill" id="setBatteryBtn">去设置</button></div>
+        <div class="mi-row"><span class="mi-ico">◔</span><span class="mi-row-main"><b>每日用量上限</b><small>达到后停止发送，防止空烧</small></span></div>
+        <div class="mi-budget-chips" id="setBudgetChips"></div>
+        <button class="mi-row" id="openUsageRow"><span class="mi-ico"><svg class="icon"><use href="#i-chart"></use></svg></span><span class="mi-row-main"><b>用量与花费</b><small>本会话 tokens、缓存与花费</small></span><span class="mi-chev">›</span></button>
+      </div>
+
+      <div class="mi-sec">数据与关于</div>
+      <div class="mi-card">
+        <div class="mi-row"><span class="mi-ico"><svg class="icon"><use href="#i-folder"></use></svg></span><span class="mi-row-main"><b>工作区</b><small id="setWorkspace" class="mono"></small></span></div>
+        <button class="mi-row" id="setNewSession"><span class="mi-ico">＋</span><span class="mi-row-main"><b>新建会话</b><small>清空当前上下文，开始新对话</small></span><span class="mi-chev">›</span></button>
+        <button class="mi-row" id="applyPiSettings"><span class="mi-ico">⟳</span><span class="mi-row-main"><b>应用设置并重启 Pi</b><small>能力、权限和提示词改动需要重启</small></span><span class="mi-chev">›</span></button>
+        <button class="mi-row" id="openStorageRow"><span class="mi-ico"><svg class="icon"><use href="#i-folder"></use></svg></span><span class="mi-row-main"><b>存储与清理</b><small id="storageSummary">工作区 · 会话 · 缓存 · 日志</small></span><span class="mi-chev">›</span></button>
+        <button class="mi-row" id="exportBackupRow"><span class="mi-ico">⇩</span><span class="mi-row-main"><b>导出备份</b><small>工作区、会话、技能与提示词；不含 API Key</small></span><span class="mi-chev">›</span></button>
+        <button class="mi-row" id="exportBackupEncRow"><span class="mi-ico">🔒</span><span class="mi-row-main"><b>加密备份</b><small>口令加密（AES-256-GCM），可选包含接口密钥</small></span><span class="mi-chev">›</span></button>
+        <button class="mi-row" id="restoreBackupRow"><span class="mi-ico">⇧</span><span class="mi-row-main"><b>恢复备份</b><small>从 /sdcard/cccodroid 的 .pibk 文件恢复，失败自动回滚</small></span><span class="mi-chev">›</span></button>
+        <button class="mi-row" id="openUpdateRow">
+          <span class="mi-ico"><svg class="icon"><use href="#i-refresh"></use></svg></span>
+          <span class="mi-row-main"><b>检查更新</b><small id="setUpdateHint">版本与运行时、更新日志、下载安装</small></span>
+          <span class="mi-chev">›</span>
+        </button>
+        <button class="mi-row" id="openHelpRow"><span class="mi-ico"><svg class="icon"><use href="#i-book"></use></svg></span><span class="mi-row-main"><b>帮助与手势</b><small>快捷操作、手势、数据位置</small></span><span class="mi-chev">›</span></button>
+        <button class="mi-row" id="openGithub"><span class="mi-ico">⌂</span><span class="mi-row-main"><b>GitHub 项目</b><small>sovoyf999/Pi-NEXT2</small></span><span class="mi-chev">›</span></button>
+        <div class="mi-row"><span class="mi-ico">ⓘ</span><span class="mi-row-main"><b>Pi-NEXT</b><small id="aboutVersion">本地执行 · 不上传文件</small></span></div>
+      </div>
+      <div class="mi-foot" id="settingsFoot">本地运行时 · 调试签名的侧载版本</div>
+    </div>
+  </div>
+  <div id="welcome" class="hidden" role="dialog" aria-modal="true" aria-label="Pi-NEXT 设置向导">
+  <div class="w-ambient" aria-hidden="true"><i class="w-blob b1"></i><i class="w-blob b2"></i><i class="w-blob b3"></i></div>
+  <header class="w-head">
+    <button id="wBack" class="w-back hidden" aria-label="上一步">‹</button>
+    <div class="w-brand"><span class="w-brand-mark"><svg class="icon pi-mark" aria-hidden="true"><use href="#i-pi-mark"></use></svg></span><span>Pi-NEXT</span></div>
+    <button id="wSkip" class="w-skip">跳过</button>
+  </header>
+  <div class="w-progress" id="wProgress" role="progressbar" aria-valuemin="1" aria-valuemax="4" aria-valuenow="1"><i></i><i></i><i></i><i></i></div>
+  <div class="w-scroll" id="wScroll">
+    <section class="w-step on" data-step="0">
+      <div class="w-logo">
+        <canvas id="wCurve" width="260" height="260" aria-hidden="true"></canvas>
+        <span class="w-logo-pi"><svg class="icon pi-mark" aria-hidden="true"><use href="#i-pi-mark"></use></svg></span>
+      </div>
+      <div class="w-kicker">STEP 1 · LOCAL FIRST</div>
+      <h1 class="w-title">把 Pi 装进口袋</h1>
+      <p class="w-body">在手机上本地运行 Pi agent。文件、命令和会话都留在这台设备，不经过远程 IDE。</p>
+      <div class="w-card w-features">
+        <div class="w-feature"><span class="w-ico"><svg class="icon"><use href="#i-terminal"></use></svg></span><span><b>本地执行</b><small>Node、Pi、bash 终端都在应用私有目录里跑</small></span></div>
+        <div class="w-feature"><span class="w-ico"><svg class="icon"><use href="#i-cpu"></use></svg></span><span><b>模型自由</b><small>Anthropic、OpenAI、自定义兼容接口都能接</small></span></div>
+        <div class="w-feature"><span class="w-ico"><svg class="icon"><use href="#i-shield"></use></svg></span><span><b>留在后台</b><small>长任务锁屏也能继续，退出应用也不丢会话</small></span></div>
+      </div>
+    </section>
+
+    <section class="w-step" data-step="1">
+      <div class="w-kicker">STEP 2 · 接口</div>
+      <h1 class="w-title">连接你的模型</h1>
+      <p class="w-body">填一个 API Key，或者用账号登录。密钥只保存在本机，不会上传到别的地方。</p>
+      <div class="w-card w-api" id="wApiCard">
+        <div class="w-status-row">
+          <span class="w-dot" id="wApiDot"></span>
+          <b id="wApiTitle">尚未配置</b>
+          <button id="wApiRefresh" class="w-link">刷新</button>
+        </div>
+        <p class="w-status-desc" id="wApiDesc">配置后 Pi 才能调用模型。支持 Anthropic / OpenAI / 自定义兼容接口。</p>
+        <button id="wApiConfig" class="w-soft-btn">配置接口</button>
+      </div>
+      <div class="w-card w-setting w-trust">
+        <span class="w-setting-ico"><svg class="icon"><use href="#i-shield"></use></svg></span>
+        <span class="w-setting-main"><b>密钥只在本机</b><small>保存到 ~/.pi/agent/auth.json，不经过我们的服务器。</small></span>
+      </div>
+      <div class="w-note" id="wApiNote">也可以稍后在「登录模型」里配置。没有接口时，聊天会提示先登录。</div>
+    </section>
+
+    <section class="w-step" data-step="2">
+      <div class="w-kicker">STEP 3 · 后台</div>
+      <h1 class="w-title">让 Pi 留在后台</h1>
+      <p class="w-body">长任务需要前台服务。把应用加入电池白名单，锁屏后才不容易被系统停掉。</p>
+      <div class="w-card w-setting" id="wBatteryCard">
+        <span class="w-setting-ico"><svg class="icon"><use href="#i-bolt"></use></svg></span>
+        <span class="w-setting-main"><b>电池优化</b><small id="wBatteryDesc">正在检查…</small></span>
+        <button id="wBatteryBtn" class="w-soft-btn small">去设置</button>
+      </div>
+      <div class="w-card w-setting">
+        <span class="w-setting-ico"><svg class="icon"><use href="#i-shield"></use></svg></span>
+        <span class="w-setting-main"><b>自启动与后台限制</b><small>部分定制系统需在应用设置里允许自启动</small></span>
+        <button id="wAppSettingsBtn" class="w-soft-btn small">打开</button>
+      </div>
+      <div class="w-note">如果锁屏后任务中断，先检查这里；不需要的时候也可以随时撤掉。</div>
+    </section>
+
+    <section class="w-step" data-step="3">
+      <div class="w-kicker">STEP 4 · 完成</div>
+      <h1 class="w-title">准备就绪</h1>
+      <p class="w-body">配置已经收好。发条消息，Pi 就在当前工作区里开始干活。</p>
+      <div class="w-card w-summary" id="wSummary"></div>
+      <div class="w-card w-setting w-reopen">
+        <span class="w-setting-ico"><svg class="icon"><use href="#i-sliders"></use></svg></span>
+        <span class="w-setting-main"><b>随时回来</b><small>设置 → 设置向导，可以重新检查接口和后台设置。</small></span>
+      </div>
+      <div class="w-note">工作区：<span class="mono" id="wWorkspace"></span>（应用私有目录）</div>
+    </section>
+  </div>
+  <footer class="w-foot">
+    <button id="wSecondary" class="w-ghost hidden">稍后配置</button>
+    <button id="wPrimary" class="w-cta">开始设置</button>
+  </footer>
+</div>
+</div>
+
+<div id="toast" class="hidden"></div>
+
+<div id="dlgScrim" class="hidden"></div>
+<div id="dlgBox" class="hidden" role="dialog" aria-modal="true">
+  <div class="dlg-title" id="dlgTitle">提示</div>
+  <div class="dlg-msg" id="dlgMsg"></div>
+  <input class="dlg-input hidden" id="dlgInput" autocomplete="off">
+  <div class="dlg-acts">
+    <button class="dlg-btn" id="dlgCancel">取消</button>
+    <button class="dlg-btn primary" id="dlgOk">确定</button>
+  </div>
+</div>
+
+<script src="xterm.js"></script>
+<script src="addon-fit.js"></script>
+<script src="marked.js"></script>
+<script src="purify.js"></script>
+<script src="pi-protocol.js"></script>
+<script src="app.js"></script>
+<script src="git-core.js"></script>
+<script src="git-panel.js"></script>
+<script src="sched-core.js"></script>
+<script src="quota-core.js"></script>
+<script src="quota-panel.js"></script>
+<script src="office-core.js"></script>
+<script src="path-core.js"></script>
+<script src="session-export.js"></script>
+<script src="export-browser.js"></script>
+<script src="system-core.js"></script>
+<script src="system-panel.js"></script>
+<script src="extras.js"></script>
+<script src="components-core.js"></script>
+<script src="components-panel.js"></script>
+<script src="components-convert.js"></script>
+<script src="ui-style.js"></script>
+<script>
+(function(){
+  if (!Array.prototype.at) Object.defineProperty(Array.prototype,'at',{value:function(n){n=Math.trunc(n)||0;if(n<0)n+=this.length;return n<0||n>=this.length?undefined:this[n]},writable:true,configurable:true});
+  if (!Array.prototype.toSorted) Object.defineProperty(Array.prototype,'toSorted',{value:function(cmp){var a=Array.prototype.slice.call(this);return a.sort(cmp)},writable:true,configurable:true});
+  if (!Array.prototype.findLast) Object.defineProperty(Array.prototype,'findLast',{value:function(fn,thisArg){for(var i=this.length-1;i>=0;i--){if(fn.call(thisArg,this[i],i,this))return this[i]}return undefined},writable:true,configurable:true});
+  if (!Array.prototype.findLastIndex) Object.defineProperty(Array.prototype,'findLastIndex',{value:function(fn,thisArg){for(var i=this.length-1;i>=0;i--){if(fn.call(thisArg,this[i],i,this))return i}return -1},writable:true,configurable:true});
+  if (!String.prototype.at) Object.defineProperty(String.prototype,'at',{value:function(n){n=Math.trunc(n)||0;if(n<0)n+=this.length;return n<0||n>=this.length?undefined:this[n]},writable:true,configurable:true});
+  if (!Object.hasOwn) Object.defineProperty(Object,'hasOwn',{value:function(o,k){return Object.prototype.hasOwnProperty.call(o,k)},writable:true,configurable:true});
+  if (window.matchMedia) {
+    var _mm = window.matchMedia;
+    window.matchMedia = function(q){ var m=_mm.call(window,q); if (m && !m.addEventListener) m.addEventListener=function(t,f){m.addListener(f)}; if (m && !m.removeEventListener) m.removeEventListener=function(t,f){m.removeListener(f)}; return m; };
+  }
+  if (typeof Element !== 'undefined' && !Element.prototype.scrollIntoView) Element.prototype.scrollIntoView = function(){};
+})();
+</script>
+<script src="miuix-settings.js"></script>
+<script src="accent-wheel.js"></script>
+
+<div id="accentWheelSheet" class="hidden" role="dialog" aria-modal="true" aria-label="强调色轮盘">
+  <div class="aw-picker ms-picker">
+    <div class="aw-head"><b>强调色</b><button id="accentWheelClose" type="button" class="icon-btn" aria-label="关闭" onclick="if(window.piCloseAccentWheel)window.piCloseAccentWheel();else{var e=document.getElementById('accentWheelSheet');if(e)e.classList.add('hidden');}">×</button></div>
+    <div class="ms-wheel-wrap"><canvas id="msAccentWheel"></canvas><i class="ms-wheel-dot"></i></div>
+    <div class="aw-foot"><button id="accentWheelDone" type="button" class="mi-pill" onclick="if(window.piCloseAccentWheel)window.piCloseAccentWheel();else{var e=document.getElementById('accentWheelSheet');if(e)e.classList.add('hidden');}">完成</button></div>
+  </div>
+</div>
+
+<div id="glassEditor" class="ge hidden" role="dialog" aria-modal="true" aria-label="液态玻璃外观">
+  <div class="ge-stage" aria-hidden="true">
+    <div class="ge-orb ge-orb-a"></div>
+    <div class="ge-orb ge-orb-b"></div>
+    <div class="ge-orb ge-orb-c"></div>
+    <div class="ge-stage-line">实时预览</div>
+  </div>
+  <div class="ge-sheet">
+    <div class="ge-grab"></div>
+    <div class="ge-head">
+      <div class="ge-head-text">
+        <div class="ge-title">液态玻璃</div>
+        <div class="ge-sub"><span id="geCount">实时预览</span> · <span id="geDirty">未修改</span></div>
+      </div>
+      <button class="ge-close" id="geClose" aria-label="关闭">×</button>
+    </div>
+    <div class="ge-search-wrap">
+      <span class="ge-search-ico">⌕</span>
+      <input id="geSearch" class="ge-search" placeholder="搜索玻璃参数…" autocomplete="off" spellcheck="false">
+    </div>
+    <div class="ge-presets" id="gePresets">
+      <button class="ge-chip" data-preset="clear">清透玻璃</button>
+      <button class="ge-chip" data-preset="soft">柔和玻璃</button>
+      <button class="ge-chip" data-preset="default">默认</button>
+    </div>
+    <div class="ge-list" id="geList"></div>
+    <div class="ge-foot">
+      <button class="ge-btn ghost" id="geReset">恢复默认</button>
+      <div class="ge-foot-right">
+        <button class="ge-btn" id="geCancel">取消</button>
+        <button class="ge-btn primary" id="geSave">保存</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="glass-editor.js"></script>
+</body>
+</html>

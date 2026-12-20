@@ -1,0 +1,443 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # Docs Fast-Path / fail-closed 路由。scripts/ci_router.py 只把「可证明是纯文档」
+  # 的 PR 放进轻量车道；未知路径、路由自身输入、main push 一律全量。
+  # 路由单测在 tests/test_ci_router.py（CI 的 Python 步骤会跑）。
+  route:
+    name: CI Route
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      mode: ${{ steps.route.outputs.mode }}
+      run_heavy: ${{ steps.route.outputs.run_heavy }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Route changed paths
+        id: route
+        env:
+          GITHUB_BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: python3 scripts/ci_router.py --github-output
+
+  verify:
+    name: Harness & Static Gates
+    needs: route
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: "22.22"
+
+      # 缓存命中就跳过下载/安装；key 绑 package-lock.json，内容寻址即不可变。
+      - name: Restore npm cache
+        id: npm-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: node_modules
+          key: npm-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+
+      - name: Install npm dependencies
+        if: steps.npm-cache.outputs.cache-hit != 'true'
+        run: npm ci
+
+      - name: JavaScript syntax
+        run: |
+          node tools/build-app.mjs
+          node tools/verify-app-ts.mjs
+          node --check pi-app/src/main/assets/app.js
+          node --check pi-app/src/main/assets/extras.js
+          node --check pi-app/src/main/assets/miuix-settings.js
+          node --check pi-app/src/main/assets/glass-editor.js
+          node --check pi-app/src/main/assets/accent-wheel.js
+          node --check pi-app/src/main/assets/pi-permission.js
+          node --check pi-app/src/main/assets/pi-subagent.js
+          node --check pi-app/src/main/assets/pi-memory.js
+          node --check pi-app/src/main/assets/pi-ask.js
+          node --check pi-app/src/main/assets/ui-style.js
+          node --check pi-app/src/main/assets/pi-todo.js
+          node --check pi-app/src/main/assets/pi-plan.js
+          node --check pi-app/src/main/assets/pi-discipline.js
+          node --check pi-app/src/main/assets/pi-governance.js
+          node --check pi-app/src/main/assets/pi-protocol.js
+          node --check pi-app/src/main/assets/pi-webfetch.js
+          node --check pi-app/src/main/assets/pi-shizuku.js
+          node --check pi-app/src/main/assets/pi-websearch.js
+          node --check pi-app/src/main/assets/i18n-data.js
+          node --check pi-app/src/main/assets/git-core.js
+          node --check pi-app/src/main/assets/git-panel.js
+          node --check pi-app/src/main/assets/sched-core.js
+          node --check pi-app/src/main/assets/quota-core.js
+          node --check pi-app/src/main/assets/quota-panel.js
+          node --check pi-app/src/main/assets/office-core.js
+          node --check pi-app/src/main/assets/path-core.js
+          node --check pi-app/src/main/assets/session-export.js
+          node --check pi-app/src/main/assets/export-browser.js
+          node --check pi-app/src/main/assets/system-core.js
+          node --check pi-app/src/main/assets/system-panel.js
+          node --check pi-app/src/main/assets/components-core.js
+          node --check pi-app/src/main/assets/components-panel.js
+          node --check pi-app/src/main/assets/components-convert.js
+          node --check permission-extension.js
+
+      - name: Unit gates (pure Node)
+        run: |
+          node tools/verify-permission-unit.mjs
+          node tools/verify-subagent-unit.mjs
+          node tools/verify-webfetch-unit.mjs
+          node tools/verify-office-unit.mjs
+          node tools/verify-path-unit.mjs
+          node tools/verify-browser-unit.mjs
+          node tools/verify-system-unit.mjs
+          node tools/verify-component-unit.mjs
+          node tools/verify-governance-unit.mjs
+          node tools/governance-engine.test.mjs
+          node tools/governance-labels.test.mjs
+          node tools/sync-issue-checklist.test.mjs
+          node tools/verify-ask-unit.mjs
+          node tools/verify-workflow-unit.mjs
+          node tools/verify-builtin-skills.mjs
+          node tools/verify-backup-unit.mjs
+          node tools/verify-git-unit.mjs
+          node tools/verify-schedule-unit.mjs
+          node tools/verify-quota-unit.mjs
+
+      - name: Python agent-lane controller tests
+        run: python3 -m unittest discover -s tests -v
+
+      - name: WebView UI gate (headless chromium)
+        # 纯文档 PR 走 Fast-Path：这些需要编译/真浏览器/类型推断的步骤跳过。
+        if: needs.route.outputs.run_heavy == 'true'
+        # 前五道门禁全是静态文本检查，没有一条会真正执行 app.js。这一道跑真页面：
+        # 从 @JavascriptInterface 生成假 bridge，注入探针，断言页面渲染出来且没报错。
+        # runner 上有 chromium（ubuntu-latest 预装 google-chrome）；没有时门禁自己 SKIP。
+        run: node tools/verify-webview-ui.mjs
+
+      - name: CSS computed-style gate
+        # 纯文档 PR 走 Fast-Path：这些需要编译/真浏览器/类型推断的步骤跳过。
+        if: needs.route.outputs.run_heavy == 'true'
+        # app.css 里的变量被 body.light / body.dark / #dock 反复覆盖，
+        # 结构重排可能改了层叠顺序却通过语法检查。真浏览器算一遍 stylesheet。
+        run: node tools/verify-css-vars.mjs
+
+      - name: Pi runtime update gate
+        # 纯文档 PR 走 Fast-Path：这些需要编译/真浏览器/类型推断的步骤跳过。
+        if: needs.route.outputs.run_heavy == 'true'
+        # 页面按钮 → app.js → WebBridge → PiUpdater.kt 四环的静态契约。
+        # 这一环断掉的表现是「点了没反应」，只能靠静态检查发现。
+        run: node tools/verify-pi-runtime.mjs
+
+      - name: Keyboard position gate (real chromium)
+        # 纯文档 PR 走 Fast-Path：这些需要编译/真浏览器/类型推断的步骤跳过。
+        if: needs.route.outputs.run_heavy == 'true'
+        # 这个 bug 修了四轮：每次都是读代码推理，从没把四种布局情形跑一遍。
+        # 现在连「整页被顶飞」（根滚动器被推、顶栏跑出视口）一起量。
+        run: node tools/verify-keyboard-pos.mjs
+
+      - name: Session search index gate
+        # 用户反馈「会话多了以后搜索慢」：旧实现每按一次键都把每个 .jsonl 从头读
+        # 一遍。这条门禁用 kotlinc 真编译 SessionIndex.kt 跑真文件，断言中文两字
+        # 命中、增量（没改的文件不重读）、预算淘汰；没有 kotlinc 的环境跳过真跑。
+        run: node tools/verify-session-index.mjs
+
+      - name: 16 KB page alignment gate
+        # Android 15+ 的 16 KB 页设备上，PT_LOAD 对齐 < 0x4000 的 .so 会被装载器
+        # 拒绝 —— 表现是「普通手机正常，新设备装不上/一用就崩」。只读，不构建。
+        run: node tools/verify-16kb.mjs
+
+      - name: Version update decision gate
+        # 改名 Pi-NEXT 时版本序列从 1.7.2 重启到 0.1β，仓库里还留着 v1.x 旧 tag。
+        # 纯比数字会把旧版判成「有新版」，用户点下去被降回改名前的包。
+        run: node tools/verify-version-update.mjs
+
+      - name: Live Updates progress gate
+        # 页面事件 → bridge → 通知四环，断在哪一环都只是「切出去看不到」。
+        run: node tools/verify-live-updates.mjs
+
+      - name: i18n dictionary gate
+        # 用户两次反馈「只补了英文，其他语言没补」——原因是没人逐键比过八份字典。
+        run: node tools/verify-i18n.mjs
+
+      - name: Accent ink gate
+        # 切强调色时按钮文字从白变黑：旧实现用亮度阈值一刀切，预设色跨在两侧。
+        run: node tools/verify-accent-ink.mjs
+
+      - name: Fermix integration gate
+        # 纯文档 PR 走 Fast-Path：这些需要编译/真浏览器/类型推断的步骤跳过。
+        if: needs.route.outputs.run_heavy == 'true'
+        # Fermix Stage-1 构建脚本 / API<29 兼容头 / SSOT pin / THIRD-PARTY 合规登记。
+        run: node tools/verify-fermix.mjs
+
+      - name: Fermix JNI pilot ABI gate (golden header + ASan/UBSan contract test)
+        # 纯文档 PR 走 Fast-Path：这些需要编译/真浏览器/类型推断的步骤跳过。
+        if: needs.route.outputs.run_heavy == 'true'
+        # 试点模块 fmx_rules.fmx：黄金 ABI 头快照 + arm64 ELF 符号 + 宿主契约测试。
+        run: node tools/verify-fmx-abi.mjs
+
+      - name: Doc Tavern review suite gate
+        # 四角色对抗评审套件（README/RUBRIC/SOP/模板 + personas）必须齐全且互相引用。
+        run: node tools/verify-doc-tavern.mjs
+
+      - name: Protocol bundle gate
+        # 纯文档 PR 走 Fast-Path：这些需要编译/真浏览器/类型推断的步骤跳过。
+        if: needs.route.outputs.run_heavy == 'true'
+        run: node tools/verify-protocol.mjs
+
+      - name: TS protocol layer (typecheck + bundle freshness + unit tests)
+        # 纯文档 PR 走 Fast-Path：这些需要编译/真浏览器/类型推断的步骤跳过。
+        if: needs.route.outputs.run_heavy == 'true'
+        # 协议层用 TS 写、esbuild 打成单 IIFE。这里做三件事：
+        # 1) tsc 严格类型检查；2) 重新打包并与提交的 pi-protocol.js 比对——
+        # 改了 TS 忘了重新打包就红；3) 跑 17 项归约/分帧单测。
+        run: |
+          node_modules/.bin/tsc -p tools/ts/tsconfig.json
+          node tools/build-protocol.mjs
+          git diff --exit-code -- pi-app/src/main/assets/pi-protocol.js
+          node tools/verify-protocol.test.mjs
+
+      - name: UI style gate (Miuix / Material 两套风格实测)
+        # 纯文档 PR 走 Fast-Path：这些需要编译/真浏览器/类型推断的步骤跳过。
+        if: needs.route.outputs.run_heavy == 'true'
+        # 换风格最容易做成「变量写了但被后段 !important 盖掉」，静态检查看不出来。
+        # 这条用 headless chromium 在「两套风格 × 浅色/深色」四组下读计算样式。
+        run: |
+          node tools/verify-ui-style.mjs
+
+      - name: Lint gate (ESLint 四条基础规则 + tsc --checkJs)
+        # 纯文档 PR 走 Fast-Path：这些需要编译/真浏览器/类型推断的步骤跳过。
+        if: needs.route.outputs.run_heavy == 'true'
+        # app.js 一万多行没有 lint 历史，一次开全量会刷出几千条告警。
+        # 这里只开 no-undef / no-unused-vars / eqeqeq 三条阻断规则（no-var 记
+        # warning），外加 tsc --checkJs 对浏览器侧 JS 做类型推断。
+        run: |
+          node tools/verify-lint.mjs
+
+      - name: Gate self-tests (门禁自测)
+        # 门禁脚本自己也要有测试：一个悄悄失效的门禁比没有门禁更危险。
+        run: |
+          node tools/verify-permission-unit.test.mjs
+          node tools/verify-subagent-unit.test.mjs
+          node tools/verify-webfetch-unit.test.mjs
+          node tools/verify-backup-unit.test.mjs
+          node tools/verify-git-unit.test.mjs
+          node tools/verify-quota-unit.test.mjs
+          node tools/verify-office-unit.test.mjs
+          node tools/verify-path-unit.test.mjs
+          node tools/verify-browser-unit.test.mjs
+          node tools/verify-schedule-unit.test.mjs
+          node tools/verify-system-unit.test.mjs
+          node tools/verify-component-unit.test.mjs
+          node tools/verify-ask-unit.test.mjs
+          node tools/verify-pi-runtime.test.mjs
+          node tools/verify-keyboard-pos.test.mjs
+          node tools/verify-app-ts.test.mjs
+          node tools/verify-i18n.test.mjs
+          node tools/verify-accent-ink.test.mjs
+          node tools/verify-governance.test.mjs
+          node tools/check-anti-tamper.test.mjs
+          node tools/verify-pr-governance.test.mjs
+          node tools/verify-webview-ui.test.mjs
+          node tools/verify-css-vars.test.mjs
+          node tools/verify-protocol.test.mjs
+          node tools/verify-lint.test.mjs
+          node tools/verify-ui-style.test.mjs
+          node tools/verify-governance-unit.test.mjs
+          node tools/verify-fermix.test.mjs
+          node tools/verify-fmx-abi.test.mjs
+          node tools/verify-doc-tavern.test.mjs
+          node tools/verify-builtin-skills.test.mjs
+          node tools/verify-16kb.test.mjs
+          node tools/verify-session-index.test.mjs
+          node tools/verify-live-updates.test.mjs
+          node tools/verify-version-update.test.mjs
+
+      - name: JNI C syntax check
+        # 纯文档 PR 走 Fast-Path：这些需要编译/真浏览器/类型推断的步骤跳过。
+        if: needs.route.outputs.run_heavy == 'true'
+        run: |
+          set -eu
+          for c in "${JAVA_HOME:-}" "${JAVA_HOME_21_X64:-}" "${JAVA_HOME_17_X64:-}"; do
+            [ -n "$c" ] && [ -f "$c/include/jni.h" ] && JNI_INC="$c/include" && break
+          done
+          if [ -z "${JNI_INC:-}" ]; then
+            found="$(find /usr/lib/jvm -name jni.h -path '*/include/jni.h' 2>/dev/null | head -n 1 || true)"
+            [ -n "$found" ] && JNI_INC="$(dirname "$found")"
+          fi
+          if [ -z "${JNI_INC:-}" ] || [ ! -f "${JNI_INC}/jni.h" ]; then
+            echo "::error::runner 上找不到 jni.h（JAVA_HOME / \$JAVA_HOME_2x_X64 / /usr/lib/jvm 全部落空）。" >&2
+            echo "::error::这是环境缺 JDK，不是代码问题；请确认 runs-on 仍为 ubuntu-latest 或显式加 setup-java。" >&2
+            exit 1
+          fi
+          echo "JNI headers: $JNI_INC"
+          gcc -fsyntax-only -Wall -Wextra -I"$JNI_INC" -I"$JNI_INC/linux" pi-app/src/main/jni/pty.c pi-app/src/main/jni/fmx_rules_jni.c
+
+      - name: Actionlint (workflow YAML)
+        uses: raven-actions/actionlint@b2c081142d48083ced1b35912160cab58b91b816 # v2.3.0
+        with:
+          # shellcheck 不装在 runner 上就只做 actionlint 本身的语法/表达式检查
+          shellcheck: "false"
+
+      - name: Governance & supply-chain hygiene gate
+        env:
+          SKIP_PIN_CHECK: "0"
+        run: node tools/verify-governance.mjs
+
+      - name: Anti-tamper & core freeze gate
+        env:
+          GITHUB_BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: node tools/check-anti-tamper.mjs
+
+  # 云端真正编译 Java/Kotlin。
+  # 之前 CI 只做 node --check 与 gcc -fsyntax-only，Java 侧一个语法错误都发现不了，
+  # 发布产物完全依赖设备本地编译后手工上传 —— 可复现性无从谈起。
+  #
+  # usr.zip 不在仓库里（131 MB，走 Release 分发），但编译不需要它：
+  # 它只在 RuntimeInstaller 运行时才被解压。所以这里照常 assembleRelease，
+  # 只是打出来的 APK 不含运行时，仅用于证明「源码能编译、资源能链接」。
+  android-build:
+    name: Android Build (compile + assemble)
+    needs: route
+    if: needs.route.outputs.run_heavy == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Setup JDK 21
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+        with:
+          packages: "platforms;android-37.2 build-tools;37.0.0"
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@d9d69bd53b82c40a04b07db222e699e178d0a04e # v6.5.0
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+
+      - name: Assemble release (runtime pack absent, compile-only artifact)
+        run: |
+          set -eu
+          if [ ! -f pi-app/src/main/assets/usr.zip ]; then
+            echo "::notice::仓库不含 usr.zip（走 Release 分发），本次产物只用于验证编译与资源链接。"
+          fi
+          # 插件/依赖要从 Google、Maven Central、Gradle Plugin Portal 现拉，一次 DNS
+          # 抖动或单个 5xx 就会让整轮变红（实测过一次：Kotlin 2.4.20 明明已发布，
+          # 却报 "was not found in any of the following sources"）。构建本身是幂等的，
+          # 所以只在「依赖解析失败」这种瞬时错误上重试，编译错误不重试——那重试也不会好。
+          LOG="${RUNNER_TEMP:-/tmp}/retry.log"
+          run_build() {
+            # $1 = extra gradle flag (empty on the first attempt)
+            ./gradlew :pi-app:assembleRelease --no-daemon --stacktrace $1 \
+              -x lintVitalAnalyzeRelease -x lintVitalRelease
+          }
+          if run_build ""; then
+            exit 0
+          fi
+          echo "::warning::首次构建失败，重试一次以排除依赖解析的瞬时故障。"
+          # 重试必须带 --refresh-dependencies：Gradle 会把「某模块不存在」这个结论
+          # 也缓存下来，不刷新的话第二次只花 7 秒就返回同样的错误（实测过，
+          # 而真正走网络的构建要 2 分半），等于根本没重试。
+          # 日志落盘再判退出码：写成 `if run_build | tee log` 取到的是 tee 的状态，
+          # 无论 gradle 成功与否都会判成功。
+          if run_build "--refresh-dependencies" > "$LOG" 2>&1; then
+            echo "::notice::重试后构建成功（首次失败属瞬时故障）。"
+            exit 0
+          fi
+          tail -n 60 "$LOG"
+          if grep -qiE 'was not found in any of the following sources|could not resolve|Could not GET|Read timed out|Connection reset' "$LOG"; then
+            echo "::error::重试后仍无法解析依赖，是仓库/网络问题，不是代码问题。"
+          fi
+          exit 1
+
+      - name: Report artifact
+        run: |
+          set -eu
+          # keystore 不进仓库，所以 CI 里 build type 不带签名配置，AGP 会把产物
+          # 命名为 *-unsigned.apk。两种名字都接受，只要能证明编译与资源链接通过。
+          apk=$(ls pi-app/build/outputs/apk/release/*.apk 2>/dev/null | head -1)
+          test -n "$apk" || { echo "::error::assembleRelease 没有产出 APK"; exit 1; }
+          ls -l "$apk"
+          sha256sum "$apk"
+          aapt2 dump badging "$apk" 2>/dev/null | head -1 || true
+          case "$apk" in
+            *-unsigned.apk) echo "::notice::云端无 keystore，产物未签名。" ;;
+          esac
+          echo "::notice::云端产物不含 usr.zip，不是可发布的安装包；发布请用带运行时的本地构建。"
+
+      - name: Upload build report
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: release-build-report
+          path: pi-app/build/outputs/apk/release/output-metadata.json
+          retention-days: 7
+          if-no-files-found: warn
+
+  # Aggregator-Only 门禁：分支保护只锁这一个 job 名，不锁 verify / android-build /
+  # 未来任何分片名。skipped 仅在路由判定为纯文档车道时视为通过，其余一律 Fail。
+  ci-gate:
+    name: ci-gate
+    needs: [route, verify, android-build]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Aggregate results
+        env:
+          ROUTE_MODE: ${{ needs.route.outputs.mode }}
+          RUN_HEAVY: ${{ needs.route.outputs.run_heavy }}
+          ROUTE_RESULT: ${{ needs.route.result }}
+          VERIFY_RESULT: ${{ needs.verify.result }}
+          ANDROID_RESULT: ${{ needs.android-build.result }}
+        run: |
+          set -eu
+          echo "route=$ROUTE_RESULT mode=$ROUTE_MODE run_heavy=$RUN_HEAVY verify=$VERIFY_RESULT android=$ANDROID_RESULT"
+          if [ "$ROUTE_RESULT" != "success" ]; then
+            echo "::error::CI Route 未成功（$ROUTE_RESULT）：路由不可信即视为失败"
+            exit 1
+          fi
+          if [ "$VERIFY_RESULT" != "success" ]; then
+            echo "::error::Harness & Static Gates 未成功（$VERIFY_RESULT）"
+            exit 1
+          fi
+          if [ "$RUN_HEAVY" = "true" ] && [ "$ANDROID_RESULT" != "success" ]; then
+            echo "::error::Android Build 未成功（$ANDROID_RESULT）"
+            exit 1
+          fi
+          if [ "$RUN_HEAVY" != "true" ] && [ "$ANDROID_RESULT" != "skipped" ]; then
+            echo "::error::文档车道下 Android Build 应为 skipped，实际 $ANDROID_RESULT"
+            exit 1
+          fi
+          echo "ci-gate OK"

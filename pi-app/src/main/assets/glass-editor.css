@@ -1,0 +1,281 @@
+/* Liquid glass editor — layout inspired by Folia / 反水内核 的「液态玻璃外观」.
+   The real native dock floats over the stage at the bottom, so every slider
+   adjusts the actual shader in real time. */
+
+#glassEditor {
+  position: fixed;
+  inset: 0;
+  z-index: 420;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity .22s ease;
+}
+#glassEditor.open { opacity: 1; pointer-events: auto; }
+#glassEditor.hidden { display: none; }
+
+#glassEditor .ge-stage {
+  position: absolute;
+  left: 0; right: 0; bottom: 0;
+  height: 168px;
+  overflow: hidden;
+  background: linear-gradient(118deg, #8fb5ff 0%, #b9a2ff 38%, #ffb08f 72%, #ffd9a8 100%);
+}
+#glassEditor .ge-stage::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(0,0,0,.02), rgba(0,0,0,.30));
+}
+#glassEditor .ge-orb {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(2px);
+  opacity: .85;
+}
+#glassEditor .ge-orb-a {
+  width: 190px; height: 190px; left: -40px; bottom: -70px;
+  background: radial-gradient(circle at 35% 30%, #fff6, #4f7dff 60%, #1d3fbf);
+}
+#glassEditor .ge-orb-b {
+  width: 130px; height: 130px; right: 8%; bottom: -34px;
+  background: radial-gradient(circle at 30% 25%, #fff7, #ff7a59 58%, #b93a2c);
+}
+#glassEditor .ge-orb-c {
+  width: 84px; height: 84px; left: 46%; top: 10px;
+  background: radial-gradient(circle at 30% 30%, #fffc, #6ee7c8 60%, #1f9b83);
+}
+#glassEditor .ge-stage-line {
+  position: absolute;
+  right: 16px; top: 12px;
+  font-size: 11px; letter-spacing: .08em;
+  color: rgba(255,255,255,.85);
+  text-shadow: 0 1px 4px rgba(0,0,0,.25);
+}
+
+#glassEditor .ge-sheet {
+  position: absolute;
+  left: 0; right: 0;
+  top: 6vh;
+  bottom: 168px;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg2, #fff);
+  color: var(--fg, #17181a);
+  border-radius: 26px 26px 0 0;
+  border-top: 1px solid var(--line, rgba(127,127,127,.2));
+  box-shadow: 0 -18px 60px rgba(0,0,0,.22);
+  overflow: hidden;
+  transform: translateY(18px);
+  transition: transform .24s cubic-bezier(.2,.8,.2,1);
+}
+#glassEditor.open .ge-sheet { transform: translateY(0); }
+#glassEditor .ge-grab {
+  width: 38px; height: 4px; border-radius: 2px;
+  background: var(--fg3, #9a9da2); opacity: .45;
+  margin: 8px auto 2px;
+}
+#glassEditor .ge-head {
+  display: flex; align-items: flex-start; gap: 10px;
+  padding: 8px 18px 6px;
+}
+#glassEditor .ge-head-text { flex: 1; min-width: 0; }
+#glassEditor .ge-title {
+  font-size: 22px; font-weight: 650; letter-spacing: .01em;
+}
+#glassEditor .ge-sub {
+  margin-top: 3px; font-size: 12px; color: var(--fg2, #5f6266);
+}
+#glassEditor .ge-close {
+  width: 34px; height: 34px; border-radius: 50%;
+  border: 0; background: var(--bg4, rgba(127,127,127,.14));
+  color: var(--fg2, #5f6266); font-size: 22px; line-height: 1;
+  display: flex; align-items: center; justify-content: center;
+  margin-top: 2px;
+}
+#glassEditor .ge-close:active { transform: scale(.92); }
+
+#glassEditor .ge-search-wrap {
+  position: relative;
+  margin: 4px 18px 0;
+}
+#glassEditor .ge-search-ico {
+  position: absolute; left: 12px; top: 50%; transform: translateY(-50%);
+  font-size: 16px; color: var(--fg3, #9a9da2); pointer-events: none;
+}
+#glassEditor .ge-search {
+  width: 100%; box-sizing: border-box;
+  height: 38px; padding: 0 12px 0 34px;
+  border-radius: 12px; border: 1px solid transparent;
+  background: var(--bg4, rgba(127,127,127,.10));
+  color: var(--fg, #17181a); font-size: 14px; outline: none;
+}
+#glassEditor .ge-search:focus {
+  border-color: color-mix(in srgb, var(--accent, #3482ff) 55%, transparent);
+  background: var(--bg3, rgba(127,127,127,.06));
+}
+
+#glassEditor .ge-presets {
+  flex: 0 0 auto;
+  display: flex; align-items: center; gap: 8px;
+  height: 46px;
+  padding: 4px 18px;
+  overflow-x: auto; overflow-y: hidden;
+  scrollbar-width: none;
+}
+#glassEditor .ge-presets::-webkit-scrollbar { display: none; }
+#glassEditor .ge-chip {
+  flex: 0 0 auto;
+  height: 30px; padding: 0 14px;
+  border-radius: 15px; border: 1px solid var(--line, rgba(127,127,127,.22));
+  background: transparent; color: var(--fg2, #5f6266);
+  font-size: 12.5px;
+}
+#glassEditor .ge-chip:active { transform: scale(.96); }
+#glassEditor .ge-chip.on {
+  border-color: transparent;
+  background: var(--accent, #3482ff);
+  color: #fff;
+}
+
+#glassEditor .ge-list {
+  flex: 1 1 auto; min-height: 0;
+  overflow-y: auto; overscroll-behavior: contain;
+  padding: 2px 18px 18px;
+  -webkit-overflow-scrolling: touch;
+}
+#glassEditor .ge-group { margin-top: 14px; }
+#glassEditor .ge-group-head {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 2px 2px 8px;
+  font-size: 12px; font-weight: 650; letter-spacing: .08em;
+  color: var(--fg3, #7b7e84);
+  text-transform: uppercase;
+}
+#glassEditor .ge-group-head span:last-child {
+  font-weight: 400; letter-spacing: 0; color: var(--fg3, #9a9da2);
+}
+#glassEditor .ge-card {
+  border-radius: 16px;
+  background: var(--bg3, rgba(127,127,127,.06));
+  overflow: hidden;
+}
+#glassEditor .ge-row {
+  padding: 11px 14px 9px;
+  border-bottom: 1px solid var(--line, rgba(127,127,127,.10));
+}
+#glassEditor .ge-row:last-child { border-bottom: 0; }
+#glassEditor .ge-row-top {
+  display: flex; align-items: center; gap: 10px;
+  min-height: 22px;
+}
+#glassEditor .ge-label {
+  flex: 1; font-size: 14px; color: var(--fg, #17181a);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+#glassEditor .ge-val {
+  font-variant-numeric: tabular-nums;
+  font-size: 12.5px; color: var(--fg2, #5f6266);
+  min-width: 54px; text-align: right;
+}
+#glassEditor .ge-unit {
+  display: inline-block; min-width: 18px; margin-left: 2px;
+  color: var(--fg3, #9a9da2); font-size: 11px;
+}
+#glassEditor .ge-slider {
+  -webkit-appearance: none; appearance: none;
+  width: 100%; height: 26px; margin: 2px 0 0;
+  background: transparent; outline: none;
+}
+#glassEditor .ge-slider::-webkit-slider-runnable-track {
+  height: 6px; border-radius: 3px;
+  background: linear-gradient(90deg,
+    color-mix(in srgb, var(--accent, #3482ff) 85%, transparent) var(--fill, 50%),
+    var(--bg4, rgba(127,127,127,.16)) var(--fill, 50%));
+}
+#glassEditor .ge-slider::-webkit-slider-thumb {
+  -webkit-appearance: none; appearance: none;
+  width: 22px; height: 22px; margin-top: -8px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 34% 28%, #fff, #f4f6fb 55%, #dfe5f2);
+  border: .5px solid rgba(0,0,0,.12);
+  box-shadow: 0 1px 4px rgba(0,0,0,.22), 0 4px 12px rgba(0,0,0,.10);
+}
+#glassEditor .ge-slider::-moz-range-track {
+  height: 6px; border-radius: 3px; background: var(--bg4, #e6e6e8);
+}
+#glassEditor .ge-slider::-moz-range-thumb {
+  width: 22px; height: 22px; border: 0; border-radius: 50%;
+  background: #fff; box-shadow: 0 1px 4px rgba(0,0,0,.22);
+}
+#glassEditor .ge-row.ge-toggle { display: flex; align-items: center; }
+#glassEditor .ge-toggle .ge-label { font-size: 14px; }
+#glassEditor .ge-switch {
+  position: relative; width: 46px; height: 28px; flex: 0 0 auto;
+  border-radius: 14px; border: 0;
+  background: var(--bg4, rgba(127,127,127,.2));
+  transition: background .18s ease;
+}
+#glassEditor .ge-switch::after {
+  content: ""; position: absolute; top: 3px; left: 3px;
+  width: 22px; height: 22px; border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 4px rgba(0,0,0,.24);
+  transition: transform .2s cubic-bezier(.2,.8,.2,1);
+}
+#glassEditor .ge-switch.on { background: var(--accent, #3482ff); }
+#glassEditor .ge-switch.on::after { transform: translateX(18px); }
+
+#glassEditor .ge-color-row { display: flex; align-items: center; gap: 10px; }
+#glassEditor .ge-swatch {
+  width: 42px; height: 28px; padding: 0;
+  border-radius: 9px; border: 1px solid rgba(127,127,127,.35);
+  background: transparent; overflow: hidden;
+}
+#glassEditor .ge-swatch input {
+  width: 56px; height: 40px; margin: -6px;
+  border: 0; padding: 0; background: transparent;
+}
+#glassEditor .ge-auto {
+  height: 26px; padding: 0 10px; border-radius: 13px;
+  border: 1px solid var(--line, rgba(127,127,127,.22));
+  background: transparent; color: var(--fg2, #5f6266);
+  font-size: 11.5px;
+}
+#glassEditor .ge-auto.on {
+  border-color: transparent; background: var(--accent, #3482ff); color: #fff;
+}
+
+#glassEditor .ge-empty {
+  padding: 40px 0; text-align: center;
+  color: var(--fg3, #9a9da2); font-size: 13px;
+}
+
+#glassEditor .ge-foot {
+  flex: 0 0 auto;
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 10px;
+  padding: 10px 18px calc(10px + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid var(--line, rgba(127,127,127,.16));
+  background: color-mix(in srgb, var(--bg2, #fff) 92%, transparent);
+  backdrop-filter: blur(18px);
+}
+#glassEditor .ge-foot-right { display: flex; gap: 8px; }
+#glassEditor .ge-btn {
+  height: 38px; padding: 0 18px; border-radius: 12px;
+  border: 1px solid var(--line, rgba(127,127,127,.22));
+  background: transparent; color: var(--fg, #17181a);
+  font-size: 14px; font-weight: 550;
+}
+#glassEditor .ge-btn.ghost { border-color: transparent; color: var(--fg2, #5f6266); padding: 0 10px; }
+#glassEditor .ge-btn.primary {
+  border-color: transparent;
+  background: var(--accent, #3482ff);
+  color: #fff;
+  box-shadow: 0 6px 18px color-mix(in srgb, var(--accent, #3482ff) 32%, transparent);
+}
+#glassEditor .ge-btn:active { transform: scale(.96); }
+
+body.ge-open #app { overflow: hidden; }
+@media (max-height: 680px) {
+  #glassEditor .ge-sheet { top: 2vh; }
+}

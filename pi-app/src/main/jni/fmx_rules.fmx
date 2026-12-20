@@ -1,0 +1,69 @@
+module fmx_rules;
+
+// 纯计算、无系统调用：判断 POSIX 风格路径是否落在给定根目录内（防路径穿越）。
+// 规则：
+//  - path / root 都必须是绝对路径（以 '/' 开头），且各自不允许 "."、".." 段、
+//    空段（连续 '/'）或结尾多余 '/'；
+//  - path 必须等于 root，或以 root + "/" 为前缀（root 为 "/" 时任意合法绝对路径都在其内）。
+
+fn is_slash(b: u8) -> bool {
+    return b == 47 as u8;
+}
+
+fn valid_abs_path(p: [u8]) -> bool {
+    let n: usize = p.len;
+    if n == 0 {
+        return false;
+    }
+    if !is_slash(p[0]) {
+        return false;
+    }
+    var seg_start: usize = 1;
+    var j: usize = 1;
+    while j <= n {
+        let at_end: bool = j == n;
+        if at_end || is_slash(p[j]) {
+            let seg_len: usize = j - seg_start;
+            if seg_len == 0 && j != n {
+                return false;
+            }
+            if seg_len == 0 && j == n && n > 1 {
+                return false;
+            }
+            if seg_len == 1 && p[seg_start] == 46 as u8 {
+                return false;
+            }
+            if seg_len == 2 && p[seg_start] == 46 as u8 && p[seg_start + 1] == 46 as u8 {
+                return false;
+            }
+            seg_start = j + 1;
+        }
+        j += 1;
+    }
+    return true;
+}
+
+export "C" fn fmx_path_within_root(path: [u8], root: [u8]) -> bool {
+    if !valid_abs_path(path) || !valid_abs_path(root) {
+        return false;
+    }
+    let plen: usize = path.len;
+    let rlen: usize = root.len;
+    if plen < rlen {
+        return false;
+    }
+    var i: usize = 0;
+    while i < rlen {
+        if path[i] != root[i] {
+            return false;
+        }
+        i += 1;
+    }
+    if rlen == 1 {
+        return true;
+    }
+    if plen == rlen {
+        return true;
+    }
+    return is_slash(path[rlen]);
+}

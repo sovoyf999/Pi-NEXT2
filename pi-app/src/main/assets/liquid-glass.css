@@ -1,0 +1,2113 @@
+/* ==========================================================================
+ * Liquid Glass UI CSS (通用液态玻璃组件样式库)
+ * --------------------------------------------------------------------------
+ * 纯 CSS、零依赖、基于 CSS 变量驱动，可直接引入任意前端项目使用。
+ *
+ * 核心视觉原理（无 SVG 滤镜 / 无 Canvas / 纯 CSS）：
+ *   1. 极低透明度白底：rgba(255, 255, 255, 0.05)，保持通透不发灰
+ *   2. 背景高斯模糊：backdrop-filter: blur(10px)
+ *   3. 对角双向内阴影高光：
+ *      inset  2px  2px 2px rgba(255, 255, 255, 0.5),
+ *      inset -2px -2px 2px rgba(255, 255, 255, 0.5)
+ *      在圆角/圆形边缘自然形成左上+右下高亮、另外两角衰减的曲面玻璃折射边缘。
+ * ========================================================================== */
+
+:root {
+  /* 液态玻璃基础变量 */
+  --lg-blur: 10px;
+  --lg-bg: rgba(255, 255, 255, 0.05);
+  --lg-bg-hover: rgba(255, 255, 255, 0.3);
+  --lg-rim-size: 2px;
+  --lg-rim-blur: 2px;
+  --lg-rim-color: rgba(255, 255, 255, 0.5);
+  --lg-radius: 24px;
+  --lg-text: #ffffff;
+  --lg-transition: opacity .2s ease-out, transform .2s ease-out, background-color .2s ease-out, border-color .2s ease-out, box-shadow .2s ease-out;
+
+  /* 悬浮浮层（Modal / Dropdown / Toast / Tooltip）专用通透底色，防止底层文字透出干扰阅读 */
+  --lg-overlay-bg: rgba(14, 24, 42, 0.84);
+
+  /* 液态凝胶主按钮变量（主色蓝 / 警示红） */
+  --lg-accent: #0279ff;
+  --lg-accent-highlight: #8abeff;
+  --lg-danger: #ff1d40;
+  --lg-danger-highlight: #ff7a7a;
+}
+
+/* ==========================================================================
+ * 1. 通用液态玻璃原子类（可直接加在任意 div / button / nav / card 上）
+ * ========================================================================== */
+
+.lg-glass {
+  background: var(--lg-bg);
+  backdrop-filter: blur(var(--lg-blur));
+  -webkit-backdrop-filter: blur(var(--lg-blur));
+  border-radius: var(--lg-radius);
+  box-shadow:
+    inset var(--lg-rim-size) var(--lg-rim-size) var(--lg-rim-blur) var(--lg-rim-color),
+    inset calc(var(--lg-rim-size) * -1) calc(var(--lg-rim-size) * -1) var(--lg-rim-blur) var(--lg-rim-color);
+  color: var(--lg-text);
+  box-sizing: border-box;
+  transition: var(--lg-transition);
+}
+
+/* 形状修饰符 */
+.lg-glass--pill {
+  border-radius: 9999px;
+}
+
+.lg-glass--circle {
+  border-radius: 50%;
+}
+
+.lg-glass--card {
+  border-radius: 20px;
+}
+
+/* 悬停交互修饰符 */
+.lg-glass--interactive {
+  cursor: pointer;
+  outline: none;
+}
+
+.lg-glass--interactive:focus-visible {
+  box-shadow:
+    inset var(--lg-rim-size) var(--lg-rim-size) var(--lg-rim-blur) var(--lg-rim-color),
+    inset calc(var(--lg-rim-size) * -1) calc(var(--lg-rim-size) * -1) var(--lg-rim-blur) var(--lg-rim-color),
+    0 0 0 3px rgba(2, 121, 255, 0.35);
+}
+
+.lg-glass--interactive:hover {
+  background: var(--lg-bg-hover);
+  transform: scale(1.05);
+}
+
+.lg-glass--interactive:active {
+  transform: scale(0.98);
+}
+
+/* 浅色背景适配变体 */
+.lg-glass--light {
+  --lg-bg: rgba(255, 255, 255, 0.45);
+  --lg-bg-hover: rgba(255, 255, 255, 0.72);
+  --lg-rim-color: rgba(255, 255, 255, 0.85);
+  --lg-text: #1a2433;
+  box-shadow:
+    inset var(--lg-rim-size) var(--lg-rim-size) var(--lg-rim-blur) var(--lg-rim-color),
+    inset calc(var(--lg-rim-size) * -1) calc(var(--lg-rim-size) * -1) var(--lg-rim-blur) rgba(255, 255, 255, 0.65),
+    0 8px 24px rgba(15, 35, 65, 0.08);
+}
+
+/* 不支持 backdrop-filter 的旧浏览器降级方案 */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .lg-glass {
+    background: rgba(20, 28, 42, 0.72);
+  }
+  .lg-glass--light {
+    background: rgba(255, 255, 255, 0.88);
+  }
+}
+
+/* ==========================================================================
+ * 2. 液态玻璃胶囊搜索栏 (.lg-search-bar)
+ * ========================================================================== */
+
+.lg-search-bar {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  max-width: 620px;
+  min-height: 92px;
+  padding: 18px 22px;
+  border-radius: 54px;
+  background: var(--lg-bg);
+  backdrop-filter: blur(var(--lg-blur));
+  -webkit-backdrop-filter: blur(var(--lg-blur));
+  box-shadow:
+    inset var(--lg-rim-size) var(--lg-rim-size) var(--lg-rim-blur) var(--lg-rim-color),
+    inset calc(var(--lg-rim-size) * -1) calc(var(--lg-rim-size) * -1) var(--lg-rim-blur) var(--lg-rim-color);
+  box-sizing: border-box;
+  transition: var(--lg-transition);
+}
+
+/* 左侧半透明毛玻璃图标徽章 */
+.lg-search-bar__icon {
+  flex-shrink: 0;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(
+    circle at 35% 30%,
+    rgba(255, 255, 255, 0.42) 0%,
+    rgba(255, 255, 255, 0.18) 100%
+  );
+  box-shadow:
+    inset 1px 1px 1.5px rgba(255, 255, 255, 0.55),
+    inset -1px -1px 1.5px rgba(255, 255, 255, 0.2);
+  color: #ffffff;
+}
+
+.lg-search-bar__icon svg {
+  width: 22px;
+  height: 22px;
+  display: block;
+}
+
+.lg-search-bar__input {
+  flex: 1;
+  min-width: 0;
+  height: 48px;
+  margin: 0 20px;
+  padding: 0;
+  background: transparent;
+  border: none;
+  outline: none;
+  color: #ffffff;
+  font-size: 20px;
+  line-height: 1.5;
+  font-family: inherit;
+}
+
+.lg-search-bar__input::placeholder {
+  color: rgba(255, 255, 255, 0.92);
+}
+
+/* 紧凑尺寸变体 */
+.lg-search-bar--compact {
+  min-height: 56px;
+  padding: 8px 10px 8px 12px;
+  border-radius: 9999px;
+}
+
+.lg-search-bar--compact .lg-search-bar__icon {
+  width: 36px;
+  height: 36px;
+}
+
+.lg-search-bar--compact .lg-search-bar__icon svg {
+  width: 17px;
+  height: 17px;
+}
+
+.lg-search-bar--compact .lg-search-bar__input {
+  height: 36px;
+  margin: 0 12px;
+  font-size: 15px;
+}
+
+.lg-search-bar--compact .lg-gel-btn {
+  min-width: 84px;
+  height: 40px;
+  font-size: 15px;
+}
+
+/* 展开激活态（平滑过渡为纯白卡片） */
+.lg-search-bar.is-active {
+  background: #ffffff;
+  border-radius: 32px;
+  box-shadow: 0 16px 40px rgba(0, 22, 46, 0.18);
+}
+
+.lg-search-bar.is-active .lg-search-bar__icon {
+  background: rgba(2, 121, 255, 0.1);
+  color: var(--lg-accent);
+  box-shadow: none;
+}
+
+.lg-search-bar.is-active .lg-search-bar__input {
+  color: #1a2433;
+}
+
+.lg-search-bar.is-active .lg-search-bar__input::placeholder {
+  color: #8c96a6;
+}
+
+/* ==========================================================================
+ * 3. 高光凝胶胶囊按钮 (.lg-gel-btn)
+ * ========================================================================== */
+
+.lg-gel-btn {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 116px;
+  height: 54px;
+  padding: 0 24px;
+  border: none;
+  border-radius: 9999px;
+  background: var(--lg-accent);
+  box-shadow:
+    inset -1.2px -1.2px 1px rgba(255, 255, 255, 0.3),
+    inset 1.2px 1.2px 2px var(--lg-accent-highlight);
+  color: #ffffff;
+  font-size: 20px;
+  font-weight: 500;
+  line-height: 1;
+  cursor: pointer;
+  outline: none;
+  transition: transform 0.2s ease, filter 0.2s ease, box-shadow 0.2s ease;
+}
+
+.lg-gel-btn:hover {
+  transform: scale(1.05);
+}
+
+.lg-gel-btn:active {
+  transform: scale(0.98);
+}
+
+.lg-gel-btn:focus-visible {
+  box-shadow:
+    inset -1.2px -1.2px 1px rgba(255, 255, 255, 0.3),
+    inset 1.2px 1.2px 2px var(--lg-accent-highlight),
+    0 0 0 3px rgba(2, 121, 255, 0.35);
+}
+
+/* 危险/警示红变体 */
+.lg-gel-btn--danger {
+  background: var(--lg-danger);
+  box-shadow:
+    inset -1.2px -1.2px 1px rgba(255, 255, 255, 0.3),
+    inset 1.2px 1.2px 2px var(--lg-danger-highlight);
+}
+
+/* ==========================================================================
+ * 4. 圆形液态玻璃快捷按钮 (.lg-orb-btn)
+ * ========================================================================== */
+
+.lg-orb-btn {
+  position: relative;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  width: 96px;
+  height: 96px;
+  padding: 8px;
+  border: none;
+  border-radius: 50%;
+  background: var(--lg-bg);
+  backdrop-filter: blur(var(--lg-blur));
+  -webkit-backdrop-filter: blur(var(--lg-blur));
+  box-shadow:
+    inset var(--lg-rim-size) var(--lg-rim-size) var(--lg-rim-blur) var(--lg-rim-color),
+    inset calc(var(--lg-rim-size) * -1) calc(var(--lg-rim-size) * -1) var(--lg-rim-blur) var(--lg-rim-color);
+  color: #ffffff;
+  text-decoration: none;
+  overflow: hidden;
+  cursor: pointer;
+  outline: none;
+  box-sizing: border-box;
+  transition: var(--lg-transition);
+}
+
+.lg-orb-btn:hover {
+  background: var(--lg-bg-hover);
+  transform: scale(1.05);
+}
+
+.lg-orb-btn:active {
+  transform: scale(0.97);
+}
+
+.lg-orb-btn__icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 50px;
+  height: 50px;
+}
+
+.lg-orb-btn__icon img,
+.lg-orb-btn__icon svg {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+
+.lg-orb-btn__label {
+  position: relative;
+  z-index: 2;
+  color: #ffffff;
+  font-size: 13px;
+  line-height: 1.3;
+  text-align: center;
+  white-space: nowrap;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+}
+
+/* 大号变体 (114px) */
+.lg-orb-btn--lg {
+  width: 114px;
+  height: 114px;
+}
+
+.lg-orb-btn--lg .lg-orb-btn__icon {
+  width: 60px;
+  height: 60px;
+}
+
+.lg-orb-btn--lg .lg-orb-btn__label {
+  font-size: 15px;
+}
+
+/* ==========================================================================
+ * 5. 延伸表面样式（顶部玻璃导航 / 悬浮胶囊条）
+ * ========================================================================== */
+
+.lg-glass-nav {
+  background: rgba(255, 255, 255, 0.8);
+  backdrop-filter: blur(36px);
+  -webkit-backdrop-filter: blur(36px);
+  box-shadow: inset 0 -2px 2px rgba(255, 255, 255, 0.5);
+}
+
+.lg-glass-float {
+  background: rgba(255, 255, 255, 0.8);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1px solid #ffffff;
+  border-radius: 32px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+}
+
+/* ==========================================================================
+ * 6. 常用 UI 组件套件（共享同一套 CSS 变量，支持实时调参）
+ *    Modal / Dropdown / Tabs / Toast / Switch / Input / Tooltip /
+ *    Progress / Badge / Dock
+ * ========================================================================== */
+
+/* ---------- 6.1 Modal 弹窗 ---------- */
+.lg-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(5, 12, 24, 0.45);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.28s ease, visibility 0.28s ease;
+}
+
+.lg-modal-backdrop.is-open {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+}
+
+.lg-modal {
+  position: relative;
+  width: 100%;
+  max-width: 480px;
+  padding: 26px 28px;
+  border-radius: 28px;
+  background: var(--lg-overlay-bg);
+  backdrop-filter: blur(calc(var(--lg-blur) + 8px));
+  -webkit-backdrop-filter: blur(calc(var(--lg-blur) + 8px));
+  box-shadow:
+    inset var(--lg-rim-size) var(--lg-rim-size) var(--lg-rim-blur) var(--lg-rim-color),
+    inset calc(var(--lg-rim-size) * -1) calc(var(--lg-rim-size) * -1) var(--lg-rim-blur) var(--lg-rim-color),
+    0 24px 60px rgba(0, 10, 28, 0.42);
+  color: var(--lg-text);
+  box-sizing: border-box;
+  transform: translateY(16px) scale(0.95);
+  transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1), background 0.3s ease;
+}
+
+.lg-modal-backdrop.is-open .lg-modal {
+  transform: translateY(0) scale(1);
+}
+
+.lg-modal__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+.lg-modal__title {
+  margin: 0;
+  font-size: 19px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.lg-modal__close {
+  flex-shrink: 0;
+  width: 34px;
+  height: 34px;
+  border: none;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(255, 255, 255, 0.1);
+  box-shadow:
+    inset 1px 1px 1.5px rgba(255, 255, 255, 0.45),
+    inset -1px -1px 1.5px rgba(255, 255, 255, 0.3);
+  color: inherit;
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+  outline: none;
+  transition: background 0.2s ease, transform 0.2s ease;
+}
+
+.lg-modal__close:hover {
+  background: rgba(255, 255, 255, 0.26);
+  transform: scale(1.08);
+}
+
+.lg-modal__body {
+  font-size: 14px;
+  line-height: 1.65;
+  opacity: 0.92;
+  margin-bottom: 24px;
+}
+
+.lg-modal__footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+}
+
+/* ---------- 6.2 Dropdown 下拉菜单 ---------- */
+.lg-dropdown {
+  position: relative;
+  display: inline-block;
+}
+
+.lg-dropdown__trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 18px;
+  border: none;
+  border-radius: 9999px;
+  background: var(--lg-bg);
+  backdrop-filter: blur(var(--lg-blur));
+  -webkit-backdrop-filter: blur(var(--lg-blur));
+  box-shadow:
+    inset var(--lg-rim-size) var(--lg-rim-size) var(--lg-rim-blur) var(--lg-rim-color),
+    inset calc(var(--lg-rim-size) * -1) calc(var(--lg-rim-size) * -1) var(--lg-rim-blur) var(--lg-rim-color);
+  color: var(--lg-text);
+  font-size: 14px;
+  font-family: inherit;
+  outline: none;
+  cursor: pointer;
+  transition: var(--lg-transition);
+}
+
+.lg-dropdown__trigger:focus-visible {
+  box-shadow:
+    inset var(--lg-rim-size) var(--lg-rim-size) var(--lg-rim-blur) var(--lg-rim-color),
+    inset calc(var(--lg-rim-size) * -1) calc(var(--lg-rim-size) * -1) var(--lg-rim-blur) var(--lg-rim-color),
+    0 0 0 3px rgba(2, 121, 255, 0.35);
+}
+
+.lg-dropdown__trigger:hover,
+.lg-dropdown.is-open .lg-dropdown__trigger {
+  background: var(--lg-bg-hover);
+}
+
+.lg-dropdown__chevron {
+  width: 15px;
+  height: 15px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.25s ease;
+}
+
+.lg-dropdown.is-open .lg-dropdown__chevron {
+  transform: rotate(180deg);
+}
+
+.lg-dropdown__menu {
+  position: absolute;
+  top: calc(100% + 10px);
+  left: 0;
+  z-index: 600;
+  min-width: 210px;
+  padding: 8px;
+  border-radius: 20px;
+  background: var(--lg-overlay-bg);
+  backdrop-filter: blur(calc(var(--lg-blur) + 8px));
+  -webkit-backdrop-filter: blur(calc(var(--lg-blur) + 8px));
+  box-shadow:
+    inset var(--lg-rim-size) var(--lg-rim-size) var(--lg-rim-blur) var(--lg-rim-color),
+    inset calc(var(--lg-rim-size) * -1) calc(var(--lg-rim-size) * -1) var(--lg-rim-blur) var(--lg-rim-color),
+    0 16px 36px rgba(0, 12, 30, 0.34);
+  color: var(--lg-text);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translateY(-6px) scale(0.96);
+  transform-origin: top left;
+  transition: opacity 0.22s ease, transform 0.22s ease, visibility 0.22s ease;
+}
+
+.lg-dropdown--right .lg-dropdown__menu {
+  left: auto;
+  right: 0;
+  transform-origin: top right;
+}
+
+.lg-dropdown.is-open .lg-dropdown__menu {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: translateY(0) scale(1);
+}
+
+.lg-dropdown__item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: none;
+  border-radius: 12px;
+  background: transparent;
+  color: inherit;
+  font-size: 14px;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  box-sizing: border-box;
+  transition: background 0.18s ease, transform 0.18s ease;
+}
+
+.lg-dropdown__item:hover {
+  background: rgba(255, 255, 255, 0.2);
+}
+
+.lg-dropdown__item.is-active {
+  background: rgba(2, 121, 255, 0.28);
+  box-shadow: inset 1px 1px 1.5px rgba(138, 190, 255, 0.45);
+}
+
+.lg-dropdown__item--danger {
+  color: #ff8595;
+}
+
+.lg-dropdown__item--danger:hover {
+  background: rgba(255, 29, 64, 0.22);
+}
+
+.lg-dropdown__divider {
+  height: 1px;
+  margin: 6px 8px;
+  background: rgba(255, 255, 255, 0.16);
+}
+
+/* ---------- 6.3 Tabs 分段选项卡 ---------- */
+.lg-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px;
+  border-radius: 9999px;
+  background: var(--lg-bg);
+  backdrop-filter: blur(var(--lg-blur));
+  -webkit-backdrop-filter: blur(var(--lg-blur));
+  box-shadow:
+    inset var(--lg-rim-size) var(--lg-rim-size) var(--lg-rim-blur) var(--lg-rim-color),
+    inset calc(var(--lg-rim-size) * -1) calc(var(--lg-rim-size) * -1) var(--lg-rim-blur) var(--lg-rim-color);
+  color: var(--lg-text);
+}
+
+.lg-tabs__item {
+  padding: 8px 18px;
+  border: none;
+  border-radius: 9999px;
+  background: transparent;
+  color: inherit;
+  font-size: 14px;
+  font-family: inherit;
+  opacity: 0.78;
+  cursor: pointer;
+  outline: none;
+  transition: opacity .18s ease-out, background-color .18s ease-out, transform .18s ease-out;
+}
+
+.lg-tabs__item:hover {
+  opacity: 1;
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.lg-tabs__item.is-active {
+  opacity: 1;
+  background: rgba(255, 255, 255, 0.26);
+  box-shadow:
+    inset 1.2px 1.2px 1.5px rgba(255, 255, 255, 0.6),
+    inset -1.2px -1.2px 1.5px rgba(255, 255, 255, 0.35),
+    0 2px 10px rgba(0, 0, 0, 0.12);
+  font-weight: 500;
+}
+
+/* ---------- 6.4 Toast 轻提示 ---------- */
+.lg-toast-container {
+  position: fixed;
+  top: 24px;
+  right: 24px;
+  z-index: 1200;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  pointer-events: none;
+}
+
+.lg-toast {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 240px;
+  max-width: 360px;
+  padding: 12px 18px;
+  border-radius: 9999px;
+  background: var(--lg-overlay-bg);
+  backdrop-filter: blur(calc(var(--lg-blur) + 8px));
+  -webkit-backdrop-filter: blur(calc(var(--lg-blur) + 8px));
+  box-shadow:
+    inset var(--lg-rim-size) var(--lg-rim-size) var(--lg-rim-blur) var(--lg-rim-color),
+    inset calc(var(--lg-rim-size) * -1) calc(var(--lg-rim-size) * -1) var(--lg-rim-blur) var(--lg-rim-color),
+    0 12px 32px rgba(0, 12, 30, 0.3);
+  color: var(--lg-text);
+  font-size: 14px;
+  pointer-events: auto;
+  animation: lgToastIn 0.28s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.lg-toast.is-leaving {
+  animation: lgToastOut 0.24s ease forwards;
+}
+
+.lg-toast__dot {
+  flex-shrink: 0;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--lg-accent);
+  box-shadow: 0 0 10px currentColor;
+}
+
+.lg-toast--success .lg-toast__dot {
+  background: #22d37a;
+  color: #22d37a;
+}
+
+.lg-toast--warning .lg-toast__dot {
+  background: #ffb020;
+  color: #ffb020;
+}
+
+.lg-toast--error .lg-toast__dot {
+  background: #ff3b5c;
+  color: #ff3b5c;
+}
+
+@keyframes lgToastIn {
+  from {
+    opacity: 0;
+    transform: translateX(24px) scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+}
+
+@keyframes lgToastOut {
+  from {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translateX(24px) scale(0.95);
+  }
+}
+
+/* ---------- 6.5 Switch 开关 & Input 输入框 ---------- */
+.lg-switch {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  user-select: none;
+  font-size: 14px;
+}
+
+.lg-switch input {
+  position: absolute;
+  opacity: 0;
+  width: 0;
+  height: 0;
+}
+
+.lg-switch__track {
+  position: relative;
+  width: 52px;
+  height: 30px;
+  border-radius: 9999px;
+  background: var(--lg-bg);
+  backdrop-filter: blur(var(--lg-blur));
+  -webkit-backdrop-filter: blur(var(--lg-blur));
+  box-shadow:
+    inset var(--lg-rim-size) var(--lg-rim-size) var(--lg-rim-blur) var(--lg-rim-color),
+    inset calc(var(--lg-rim-size) * -1) calc(var(--lg-rim-size) * -1) var(--lg-rim-blur) var(--lg-rim-color);
+  transition: background 0.25s ease, box-shadow 0.25s ease;
+}
+
+.lg-switch__track::after {
+  content: "";
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.92);
+  box-shadow:
+    inset -1px -1px 2px rgba(0, 0, 0, 0.12),
+    0 2px 6px rgba(0, 0, 0, 0.25);
+  transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.lg-switch input:checked + .lg-switch__track {
+  background: var(--lg-accent);
+  box-shadow:
+    inset -1.2px -1.2px 1px rgba(255, 255, 255, 0.35),
+    inset 1.2px 1.2px 2px var(--lg-accent-highlight);
+}
+
+.lg-switch input:checked + .lg-switch__track::after {
+  transform: translateX(22px);
+}
+
+.lg-input {
+  width: 100%;
+  padding: 11px 16px;
+  border: none;
+  border-radius: 16px;
+  background: var(--lg-bg);
+  backdrop-filter: blur(var(--lg-blur));
+  -webkit-backdrop-filter: blur(var(--lg-blur));
+  box-shadow:
+    inset var(--lg-rim-size) var(--lg-rim-size) var(--lg-rim-blur) var(--lg-rim-color),
+    inset calc(var(--lg-rim-size) * -1) calc(var(--lg-rim-size) * -1) var(--lg-rim-blur) var(--lg-rim-color);
+  color: var(--lg-text);
+  font-size: 14px;
+  font-family: inherit;
+  outline: none;
+  box-sizing: border-box;
+  transition: var(--lg-transition);
+}
+
+.lg-input::placeholder {
+  color: currentColor;
+  opacity: 0.6;
+}
+
+.lg-input:focus {
+  background: rgba(255, 255, 255, 0.16);
+  box-shadow:
+    inset 1.5px 1.5px 2px rgba(138, 190, 255, 0.8),
+    inset -1.5px -1.5px 2px rgba(255, 255, 255, 0.65),
+    0 0 0 3px rgba(2, 121, 255, 0.25);
+}
+
+/* ---------- 6.6 Tooltip 纯 CSS 悬浮提示 ---------- */
+.lg-tooltip {
+  position: relative;
+  display: inline-flex;
+}
+
+.lg-tooltip::after {
+  content: attr(data-tooltip);
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 10px);
+  z-index: 700;
+  padding: 7px 13px;
+  border-radius: 12px;
+  background: var(--lg-overlay-bg);
+  backdrop-filter: blur(calc(var(--lg-blur) + 6px));
+  -webkit-backdrop-filter: blur(calc(var(--lg-blur) + 6px));
+  box-shadow:
+    inset var(--lg-rim-size) var(--lg-rim-size) var(--lg-rim-blur) var(--lg-rim-color),
+    inset calc(var(--lg-rim-size) * -1) calc(var(--lg-rim-size) * -1) var(--lg-rim-blur) var(--lg-rim-color),
+    0 8px 22px rgba(0, 12, 30, 0.28);
+  color: var(--lg-text);
+  font-size: 12px;
+  line-height: 1.4;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(-50%, 6px) scale(0.95);
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+.lg-tooltip:hover::after,
+.lg-tooltip:focus-within::after {
+  opacity: 1;
+  transform: translate(-50%, 0) scale(1);
+}
+
+/* ---------- 6.7 Progress 进度条 & Badge 徽章 ---------- */
+.lg-progress {
+  width: 100%;
+  height: 14px;
+  padding: 2px;
+  border-radius: 9999px;
+  background: var(--lg-bg);
+  backdrop-filter: blur(var(--lg-blur));
+  -webkit-backdrop-filter: blur(var(--lg-blur));
+  box-shadow:
+    inset 1.5px 1.5px 2px var(--lg-rim-color),
+    inset -1.5px -1.5px 2px var(--lg-rim-color);
+  overflow: hidden;
+  box-sizing: border-box;
+}
+
+.lg-progress__fill {
+  height: 100%;
+  border-radius: 9999px;
+  background: linear-gradient(90deg, #0279ff 0%, #39b8ff 100%);
+  box-shadow:
+    inset -1px -1px 1px rgba(255, 255, 255, 0.35),
+    inset 1px 1px 2px #9cd2ff;
+  transition: width 0.35s ease;
+}
+
+.lg-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border-radius: 9999px;
+  background: var(--lg-bg);
+  backdrop-filter: blur(var(--lg-blur));
+  -webkit-backdrop-filter: blur(var(--lg-blur));
+  box-shadow:
+    inset 1.5px 1.5px 1.5px var(--lg-rim-color),
+    inset -1.5px -1.5px 1.5px var(--lg-rim-color);
+  font-size: 12px;
+  line-height: 1.2;
+}
+
+.lg-badge__dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #22d37a;
+}
+
+.lg-badge--blue .lg-badge__dot {
+  background: #2fa4ff;
+}
+
+.lg-badge--amber .lg-badge__dot {
+  background: #ffb020;
+}
+
+/* ---------- 6.8 Dock 悬浮工具栏 ---------- */
+.lg-dock {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 9999px;
+  background: var(--lg-bg);
+  backdrop-filter: blur(var(--lg-blur));
+  -webkit-backdrop-filter: blur(var(--lg-blur));
+  box-shadow:
+    inset var(--lg-rim-size) var(--lg-rim-size) var(--lg-rim-blur) var(--lg-rim-color),
+    inset calc(var(--lg-rim-size) * -1) calc(var(--lg-rim-size) * -1) var(--lg-rim-blur) var(--lg-rim-color),
+    0 12px 30px rgba(0, 12, 30, 0.25);
+}
+
+.lg-dock__btn {
+  width: 44px;
+  height: 44px;
+  border: none;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(255, 255, 255, 0.08);
+  color: inherit;
+  cursor: pointer;
+  outline: none;
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), background 0.22s ease;
+}
+
+.lg-dock__btn:hover {
+  background: rgba(255, 255, 255, 0.28);
+  transform: translateY(-4px) scale(1.12);
+}
+
+.lg-dock__btn.is-active {
+  background: var(--lg-accent);
+  color: #ffffff;
+  box-shadow:
+    inset -1px -1px 1px rgba(255, 255, 255, 0.35),
+    inset 1px 1px 2px var(--lg-accent-highlight);
+}
+
+
+/* ==========================================================================
+ * 7. 管理后台核心组件套件（参考 Ant Design 后台常用组件体系）
+ *    包含：Table 表格 / Pagination 分页 / Select 选择器 / Checkbox & Radio /
+ *         InputNumber / Textarea / DatePicker / Drawer 抽屉 / Alert 警告提示 /
+ *         Popconfirm 气泡确认 / Breadcrumb / Steps / Menu 侧边菜单 /
+ *         Statistic 统计卡 / Tag 标签 / Avatar 头像 / Descriptions 描述列表 /
+ *         Timeline 时间轴 / Empty 空状态 / Spin 加载 & Skeleton 骨架屏
+ * ========================================================================== */
+
+/* ---------- 7.1 Table 数据表格 ---------- */
+.lg-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  border-radius: 20px;
+  background: var(--lg-bg);
+  backdrop-filter: blur(var(--lg-blur));
+  -webkit-backdrop-filter: blur(var(--lg-blur));
+  box-shadow:
+    inset var(--lg-rim-size) var(--lg-rim-size) var(--lg-rim-blur) var(--lg-rim-color),
+    inset calc(var(--lg-rim-size) * -1) calc(var(--lg-rim-size) * -1) var(--lg-rim-blur) var(--lg-rim-color);
+  color: var(--lg-text);
+}
+
+.lg-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13.5px;
+  text-align: left;
+}
+
+.lg-table th {
+  padding: 13px 16px;
+  font-weight: 600;
+  font-size: 13px;
+  background: rgba(255, 255, 255, 0.08);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+  white-space: nowrap;
+}
+
+.lg-table td {
+  padding: 13px 16px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  vertical-align: middle;
+  transition: background 0.16s ease;
+}
+
+.lg-table tbody tr:hover td {
+  background: rgba(255, 255, 255, 0.09);
+}
+
+.lg-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.lg-table__th-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  padding: 0;
+}
+
+.lg-table__sort {
+  font-size: 11px;
+  opacity: 0.65;
+}
+
+/* ---------- 7.2 Pagination 分页器 ---------- */
+.lg-pagination {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  color: var(--lg-text);
+  font-size: 13px;
+}
+
+.lg-pagination__total {
+  opacity: 0.8;
+  margin-right: 4px;
+}
+
+.lg-pagination__btn {
+  min-width: 34px;
+  height: 34px;
+  padding: 0 10px;
+  border: none;
+  border-radius: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--lg-bg);
+  backdrop-filter: blur(var(--lg-blur));
+  -webkit-backdrop-filter: blur(var(--lg-blur));
+  box-shadow:
+    inset 1.5px 1.5px 1.5px var(--lg-rim-color),
+    inset -1.5px -1.5px 1.5px var(--lg-rim-color);
+  color: inherit;
+  font-size: 13px;
+  font-family: inherit;
+  cursor: pointer;
+  outline: none;
+  transition: background 0.2s ease, transform 0.2s ease;
+}
+
+.lg-pagination__btn:hover:not(:disabled):not(.is-active) {
+  background: var(--lg-bg-hover);
+  transform: translateY(-1px);
+}
+
+.lg-pagination__btn.is-active {
+  background: var(--lg-accent);
+  color: #ffffff;
+  font-weight: 600;
+  box-shadow:
+    inset -1px -1px 1px rgba(255, 255, 255, 0.3),
+    inset 1px 1px 2px var(--lg-accent-highlight);
+}
+
+.lg-pagination__btn:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+/* ---------- 7.3 Drawer 侧边抽屉 ---------- */
+.lg-drawer-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  background: rgba(5, 12, 24, 0.45);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.28s ease, visibility 0.28s ease;
+}
+
+.lg-drawer-backdrop.is-open {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+}
+
+.lg-drawer {
+  position: fixed;
+  top: 14px;
+  bottom: 14px;
+  right: 14px;
+  width: min(460px, calc(100vw - 28px));
+  display: flex;
+  flex-direction: column;
+  border-radius: 24px;
+  background: var(--lg-overlay-bg);
+  backdrop-filter: blur(calc(var(--lg-blur) + 10px));
+  -webkit-backdrop-filter: blur(calc(var(--lg-blur) + 10px));
+  box-shadow:
+    inset var(--lg-rim-size) var(--lg-rim-size) var(--lg-rim-blur) var(--lg-rim-color),
+    inset calc(var(--lg-rim-size) * -1) calc(var(--lg-rim-size) * -1) var(--lg-rim-blur) var(--lg-rim-color),
+    -16px 0 48px rgba(0, 10, 28, 0.42);
+  color: var(--lg-text);
+  transform: translateX(calc(100% + 28px));
+  transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.lg-drawer--left {
+  right: auto;
+  left: 14px;
+  transform: translateX(calc(-100% - 28px));
+}
+
+.lg-drawer-backdrop.is-open .lg-drawer {
+  transform: translateX(0);
+}
+
+.lg-drawer__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 20px 24px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.lg-drawer__title {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.lg-drawer__body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 22px 24px;
+  font-size: 14px;
+  line-height: 1.65;
+}
+
+.lg-drawer__footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 16px 24px;
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+/* ---------- 7.4 Alert 警告提示横幅 ---------- */
+.lg-alert {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  width: 100%;
+  padding: 14px 18px;
+  border-radius: 16px;
+  background: var(--lg-bg);
+  backdrop-filter: blur(var(--lg-blur));
+  -webkit-backdrop-filter: blur(var(--lg-blur));
+  box-shadow:
+    inset var(--lg-rim-size) var(--lg-rim-size) var(--lg-rim-blur) var(--lg-rim-color),
+    inset calc(var(--lg-rim-size) * -1) calc(var(--lg-rim-size) * -1) var(--lg-rim-blur) var(--lg-rim-color);
+  color: var(--lg-text);
+  font-size: 13.5px;
+  line-height: 1.55;
+  box-sizing: border-box;
+}
+
+.lg-alert--info {
+  background: rgba(2, 121, 255, 0.16);
+}
+.lg-alert--success {
+  background: rgba(34, 211, 122, 0.16);
+}
+.lg-alert--warning {
+  background: rgba(255, 176, 32, 0.18);
+}
+.lg-alert--error {
+  background: rgba(255, 59, 92, 0.18);
+}
+
+.lg-alert__icon {
+  flex-shrink: 0;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 700;
+  margin-top: 1px;
+  background: rgba(255, 255, 255, 0.2);
+}
+
+.lg-alert__content {
+  flex: 1;
+  min-width: 0;
+}
+
+.lg-alert__title {
+  font-weight: 600;
+  margin-bottom: 2px;
+}
+
+.lg-alert__desc {
+  opacity: 0.85;
+  font-size: 13px;
+}
+
+.lg-alert__close {
+  border: none;
+  background: none;
+  color: inherit;
+  opacity: 0.7;
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+  padding: 2px 4px;
+}
+
+.lg-alert__close:hover {
+  opacity: 1;
+}
+
+/* ---------- 7.5 Popconfirm 气泡确认框 ---------- */
+.lg-popconfirm {
+  position: relative;
+  display: inline-block;
+}
+
+.lg-popconfirm__popover {
+  position: absolute;
+  bottom: calc(100% + 10px);
+  left: 50%;
+  z-index: 650;
+  width: 248px;
+  padding: 14px 16px;
+  border-radius: 18px;
+  background: var(--lg-overlay-bg);
+  backdrop-filter: blur(calc(var(--lg-blur) + 8px));
+  -webkit-backdrop-filter: blur(calc(var(--lg-blur) + 8px));
+  box-shadow:
+    inset var(--lg-rim-size) var(--lg-rim-size) var(--lg-rim-blur) var(--lg-rim-color),
+    inset calc(var(--lg-rim-size) * -1) calc(var(--lg-rim-size) * -1) var(--lg-rim-blur) var(--lg-rim-color),
+    0 14px 36px rgba(0, 12, 30, 0.36);
+  color: var(--lg-text);
+  font-size: 13px;
+  transform: translate(-50%, 6px) scale(0.95);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.2s ease, transform 0.2s ease, visibility 0.2s ease;
+}
+
+.lg-popconfirm.is-open .lg-popconfirm__popover,
+.lg-popconfirm__popover.is-open {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: translate(-50%, 0) scale(1);
+}
+
+.lg-popconfirm__popover--fixed {
+  position: fixed;
+  bottom: auto;
+  z-index: 1100;
+}
+
+.lg-popconfirm__popover--fixed.is-open {
+  transform: translate(-50%, 0) scale(1);
+}
+
+.lg-popconfirm__msg {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  line-height: 1.5;
+  margin-bottom: 12px;
+}
+
+.lg-popconfirm__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.lg-popconfirm__btn {
+  padding: 5px 12px;
+  border: none;
+  border-radius: 8px;
+  font-size: 12px;
+  font-family: inherit;
+  cursor: pointer;
+  color: inherit;
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.lg-popconfirm__btn--primary {
+  background: var(--lg-accent);
+  color: #ffffff;
+}
+
+/* ---------- 7.6 Select 表单选择器 ---------- */
+.lg-select {
+  position: relative;
+  width: 100%;
+  max-width: 320px;
+}
+
+.lg-select__control {
+  width: 100%;
+  min-height: 42px;
+  padding: 8px 14px;
+  border-radius: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: var(--lg-bg);
+  backdrop-filter: blur(var(--lg-blur));
+  -webkit-backdrop-filter: blur(var(--lg-blur));
+  box-shadow:
+    inset var(--lg-rim-size) var(--lg-rim-size) var(--lg-rim-blur) var(--lg-rim-color),
+    inset calc(var(--lg-rim-size) * -1) calc(var(--lg-rim-size) * -1) var(--lg-rim-blur) var(--lg-rim-color);
+  color: var(--lg-text);
+  font-size: 14px;
+  cursor: pointer;
+  box-sizing: border-box;
+  transition: var(--lg-transition);
+}
+
+.lg-select.is-open .lg-select__control {
+  box-shadow:
+    inset 1.5px 1.5px 2px rgba(138, 190, 255, 0.8),
+    inset -1.5px -1.5px 2px rgba(255, 255, 255, 0.65),
+    0 0 0 3px rgba(2, 121, 255, 0.25);
+}
+
+.lg-select__placeholder {
+  opacity: 0.6;
+}
+
+.lg-select__clear {
+  border: none;
+  background: rgba(255, 255, 255, 0.2);
+  color: inherit;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.lg-select__panel {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  right: 0;
+  z-index: 600;
+  padding: 8px;
+  border-radius: 18px;
+  background: var(--lg-overlay-bg);
+  backdrop-filter: blur(calc(var(--lg-blur) + 8px));
+  -webkit-backdrop-filter: blur(calc(var(--lg-blur) + 8px));
+  box-shadow:
+    inset var(--lg-rim-size) var(--lg-rim-size) var(--lg-rim-blur) var(--lg-rim-color),
+    inset calc(var(--lg-rim-size) * -1) calc(var(--lg-rim-size) * -1) var(--lg-rim-blur) var(--lg-rim-color),
+    0 16px 36px rgba(0, 12, 30, 0.34);
+  color: var(--lg-text);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translateY(-6px) scale(0.97);
+  transition: opacity 0.2s ease, transform 0.2s ease, visibility 0.2s ease;
+}
+
+.lg-select.is-open .lg-select__panel {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: translateY(0) scale(1);
+}
+
+.lg-select__search {
+  width: 100%;
+  padding: 7px 10px;
+  margin-bottom: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.08);
+  color: inherit;
+  font-size: 13px;
+  font-family: inherit;
+  outline: none;
+  box-sizing: border-box;
+}
+
+.lg-select__options {
+  max-height: 200px;
+  overflow-y: auto;
+}
+
+.lg-select__option {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 9px 12px;
+  border: none;
+  border-radius: 10px;
+  background: transparent;
+  color: inherit;
+  font-size: 13.5px;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.lg-select__option:hover {
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.lg-select__option.is-selected {
+  background: rgba(2, 121, 255, 0.28);
+  font-weight: 600;
+}
+
+/* ---------- 7.7 Checkbox 复选框 / Radio 单选框 / InputNumber / Textarea ---------- */
+.lg-choice-group {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+}
+
+.lg-choice {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  cursor: pointer;
+  user-select: none;
+}
+
+.lg-choice input {
+  position: absolute;
+  opacity: 0;
+  width: 0;
+  height: 0;
+}
+
+.lg-choice__box {
+  width: 18px;
+  height: 18px;
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--lg-bg);
+  box-shadow:
+    inset 1.5px 1.5px 1.5px var(--lg-rim-color),
+    inset -1.5px -1.5px 1.5px var(--lg-rim-color);
+  transition: opacity .18s ease-out, background-color .18s ease-out, border-color .18s ease-out, transform .18s ease-out;
+}
+
+.lg-choice--radio .lg-choice__box {
+  border-radius: 50%;
+}
+
+.lg-choice input:checked + .lg-choice__box {
+  background: var(--lg-accent);
+  box-shadow:
+    inset -1px -1px 1px rgba(255, 255, 255, 0.35),
+    inset 1px 1px 2px var(--lg-accent-highlight);
+}
+
+.lg-choice--checkbox input:checked + .lg-choice__box::after {
+  content: "";
+  width: 5px;
+  height: 9px;
+  border: solid #ffffff;
+  border-width: 0 2px 2px 0;
+  transform: rotate(42deg) translate(-1px, -1px);
+}
+
+.lg-choice--radio input:checked + .lg-choice__box::after {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #ffffff;
+}
+
+.lg-radio-buttons {
+  display: inline-flex;
+  padding: 4px;
+  gap: 4px;
+  border-radius: 14px;
+  background: var(--lg-bg);
+  backdrop-filter: blur(var(--lg-blur));
+  -webkit-backdrop-filter: blur(var(--lg-blur));
+  box-shadow:
+    inset var(--lg-rim-size) var(--lg-rim-size) var(--lg-rim-blur) var(--lg-rim-color),
+    inset calc(var(--lg-rim-size) * -1) calc(var(--lg-rim-size) * -1) var(--lg-rim-blur) var(--lg-rim-color);
+}
+
+.lg-radio-buttons__item {
+  border: none;
+  background: transparent;
+  color: inherit;
+  padding: 7px 14px;
+  border-radius: 10px;
+  font-size: 13px;
+  font-family: inherit;
+  cursor: pointer;
+  opacity: 0.8;
+  transition: opacity .18s ease-out, background-color .18s ease-out, border-color .18s ease-out, transform .18s ease-out;
+}
+
+.lg-radio-buttons__item.is-active {
+  opacity: 1;
+  background: var(--lg-accent);
+  color: #ffffff;
+  font-weight: 500;
+  box-shadow:
+    inset -1px -1px 1px rgba(255, 255, 255, 0.3),
+    inset 1px 1px 2px var(--lg-accent-highlight);
+}
+
+.lg-input-number {
+  display: inline-flex;
+  align-items: center;
+  height: 40px;
+  padding: 3px;
+  border-radius: 14px;
+  background: var(--lg-bg);
+  backdrop-filter: blur(var(--lg-blur));
+  -webkit-backdrop-filter: blur(var(--lg-blur));
+  box-shadow:
+    inset var(--lg-rim-size) var(--lg-rim-size) var(--lg-rim-blur) var(--lg-rim-color),
+    inset calc(var(--lg-rim-size) * -1) calc(var(--lg-rim-size) * -1) var(--lg-rim-blur) var(--lg-rim-color);
+}
+
+.lg-input-number__btn {
+  width: 32px;
+  height: 32px;
+  border: none;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.12);
+  color: inherit;
+  font-size: 16px;
+  cursor: pointer;
+  transition: background 0.18s;
+}
+
+.lg-input-number__btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.28);
+}
+
+.lg-input-number__btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.lg-input-number__field {
+  width: 64px;
+  border: none;
+  background: transparent;
+  color: inherit;
+  text-align: center;
+  font-size: 14px;
+  font-family: inherit;
+  outline: none;
+}
+
+.lg-textarea-wrap {
+  position: relative;
+  width: 100%;
+}
+
+.lg-textarea {
+  min-height: 96px;
+  resize: vertical;
+  line-height: 1.6;
+}
+
+.lg-textarea__count {
+  position: absolute;
+  right: 12px;
+  bottom: 10px;
+  font-size: 12px;
+  opacity: 0.65;
+  pointer-events: none;
+}
+
+/* ---------- 7.8 DatePicker 日期选择器 ---------- */
+.lg-datepicker {
+  position: relative;
+  width: 100%;
+  max-width: 280px;
+}
+
+.lg-datepicker__panel {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  z-index: 600;
+  width: 288px;
+  padding: 14px;
+  border-radius: 20px;
+  background: var(--lg-overlay-bg);
+  backdrop-filter: blur(calc(var(--lg-blur) + 8px));
+  -webkit-backdrop-filter: blur(calc(var(--lg-blur) + 8px));
+  box-shadow:
+    inset var(--lg-rim-size) var(--lg-rim-size) var(--lg-rim-blur) var(--lg-rim-color),
+    inset calc(var(--lg-rim-size) * -1) calc(var(--lg-rim-size) * -1) var(--lg-rim-blur) var(--lg-rim-color),
+    0 16px 36px rgba(0, 12, 30, 0.36);
+  color: var(--lg-text);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translateY(-6px) scale(0.97);
+  transition: opacity 0.2s ease, transform 0.2s ease, visibility 0.2s ease;
+}
+
+.lg-datepicker.is-open .lg-datepicker__panel {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: translateY(0) scale(1);
+}
+
+.lg-datepicker__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+  font-weight: 600;
+  font-size: 14px;
+}
+
+.lg-datepicker__nav {
+  width: 28px;
+  height: 28px;
+  border: none;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.12);
+  color: inherit;
+  cursor: pointer;
+}
+
+.lg-datepicker__grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 4px;
+  text-align: center;
+}
+
+.lg-datepicker__week {
+  font-size: 11.5px;
+  opacity: 0.65;
+  padding: 4px 0;
+}
+
+.lg-datepicker__day {
+  height: 32px;
+  border: none;
+  border-radius: 9px;
+  background: transparent;
+  color: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.lg-datepicker__day:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.18);
+}
+
+.lg-datepicker__day.is-selected {
+  background: var(--lg-accent);
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.lg-datepicker__day.is-today:not(.is-selected) {
+  box-shadow: inset 0 0 0 1px var(--lg-accent-highlight);
+}
+
+/* ---------- 7.9 Breadcrumb / Steps / Menu 导航组件 ---------- */
+.lg-breadcrumb {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px 16px;
+  border-radius: 9999px;
+  background: var(--lg-bg);
+  backdrop-filter: blur(var(--lg-blur));
+  -webkit-backdrop-filter: blur(var(--lg-blur));
+  box-shadow:
+    inset 1.5px 1.5px 1.5px var(--lg-rim-color),
+    inset -1.5px -1.5px 1.5px var(--lg-rim-color);
+  font-size: 13px;
+}
+
+.lg-breadcrumb__item {
+  opacity: 0.72;
+  cursor: pointer;
+  transition: opacity 0.18s;
+}
+
+.lg-breadcrumb__item:hover {
+  opacity: 1;
+}
+
+.lg-breadcrumb__item.is-current {
+  opacity: 1;
+  font-weight: 600;
+  cursor: default;
+}
+
+.lg-breadcrumb__sep {
+  opacity: 0.45;
+}
+
+.lg-steps {
+  display: flex;
+  align-items: flex-start;
+  width: 100%;
+  gap: 12px;
+}
+
+.lg-step {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  cursor: pointer;
+}
+
+.lg-step__dot {
+  flex-shrink: 0;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  font-weight: 600;
+  background: var(--lg-bg);
+  box-shadow:
+    inset 1.5px 1.5px 1.5px var(--lg-rim-color),
+    inset -1.5px -1.5px 1.5px var(--lg-rim-color);
+}
+
+.lg-step.is-active .lg-step__dot {
+  background: var(--lg-accent);
+  color: #ffffff;
+  box-shadow:
+    inset -1px -1px 1px rgba(255, 255, 255, 0.3),
+    inset 1px 1px 2px var(--lg-accent-highlight);
+}
+
+.lg-step.is-done .lg-step__dot {
+  background: rgba(34, 211, 122, 0.28);
+  color: #5ef2a6;
+}
+
+.lg-step__title {
+  font-size: 13.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.lg-step__desc {
+  font-size: 12px;
+  opacity: 0.72;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.lg-step__line {
+  flex: 1;
+  height: 2px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.2);
+}
+
+.lg-step.is-done .lg-step__line {
+  background: rgba(34, 211, 122, 0.55);
+}
+
+.lg-menu {
+  width: 230px;
+  padding: 10px;
+  border-radius: 20px;
+  background: var(--lg-bg);
+  backdrop-filter: blur(var(--lg-blur));
+  -webkit-backdrop-filter: blur(var(--lg-blur));
+  box-shadow:
+    inset var(--lg-rim-size) var(--lg-rim-size) var(--lg-rim-blur) var(--lg-rim-color),
+    inset calc(var(--lg-rim-size) * -1) calc(var(--lg-rim-size) * -1) var(--lg-rim-blur) var(--lg-rim-color);
+  transition: width 0.25s ease;
+}
+
+.lg-menu.is-collapsed {
+  width: 68px;
+}
+
+.lg-menu__item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  margin-bottom: 4px;
+  border: none;
+  border-radius: 12px;
+  background: transparent;
+  color: inherit;
+  font-size: 13.5px;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.18s;
+}
+
+.lg-menu__item:hover {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.lg-menu__item.is-active {
+  background: rgba(2, 121, 255, 0.3);
+  box-shadow: inset 1px 1px 1.5px rgba(138, 190, 255, 0.5);
+  font-weight: 600;
+}
+
+/* ---------- 7.10 Statistic / Tag / Avatar / Descriptions / Timeline / Empty / Spin ---------- */
+.lg-stat-card {
+  padding: 20px 22px;
+  border-radius: 20px;
+  background: var(--lg-bg);
+  backdrop-filter: blur(var(--lg-blur));
+  -webkit-backdrop-filter: blur(var(--lg-blur));
+  box-shadow:
+    inset var(--lg-rim-size) var(--lg-rim-size) var(--lg-rim-blur) var(--lg-rim-color),
+    inset calc(var(--lg-rim-size) * -1) calc(var(--lg-rim-size) * -1) var(--lg-rim-blur) var(--lg-rim-color);
+}
+
+.lg-stat-card__title {
+  font-size: 13px;
+  opacity: 0.78;
+  margin-bottom: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.lg-stat-card__value {
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: -0.5px;
+  line-height: 1.2;
+}
+
+.lg-stat-card__trend {
+  margin-top: 8px;
+  font-size: 12.5px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.lg-stat-card__trend.is-up {
+  color: #46e595;
+}
+
+.lg-stat-card__trend.is-down {
+  color: #ff7a8f;
+}
+
+.lg-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 8px;
+  font-size: 12px;
+  line-height: 1.3;
+  background: rgba(255, 255, 255, 0.14);
+  box-shadow: inset 1px 1px 1px rgba(255, 255, 255, 0.3);
+}
+
+.lg-tag--blue { background: rgba(2, 121, 255, 0.25); color: #8fceff; }
+.lg-tag--green { background: rgba(34, 211, 122, 0.22); color: #75f5b3; }
+.lg-tag--amber { background: rgba(255, 176, 32, 0.22); color: #ffd176; }
+.lg-tag--red { background: rgba(255, 59, 92, 0.22); color: #ff99aa; }
+
+.lg-tag__close {
+  border: none;
+  background: none;
+  color: inherit;
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0.75;
+}
+
+.lg-tag__close:hover { opacity: 1; }
+
+.lg-avatar {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, rgba(2, 121, 255, 0.5), rgba(55, 185, 255, 0.35));
+  box-shadow:
+    inset 1.5px 1.5px 2px rgba(255, 255, 255, 0.65),
+    inset -1.5px -1.5px 2px rgba(255, 255, 255, 0.35);
+  font-weight: 600;
+  font-size: 14px;
+  overflow: hidden;
+}
+
+.lg-avatar--sm { width: 30px; height: 30px; font-size: 12px; }
+.lg-avatar--lg { width: 52px; height: 52px; font-size: 18px; }
+
+.lg-avatar-group {
+  display: inline-flex;
+  align-items: center;
+}
+
+.lg-avatar-group .lg-avatar + .lg-avatar {
+  margin-left: -10px;
+  box-shadow:
+    inset 1.5px 1.5px 2px rgba(255, 255, 255, 0.65),
+    0 0 0 2px rgba(14, 24, 42, 0.65);
+}
+
+.lg-descriptions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 14px 20px;
+  padding: 18px 22px;
+  border-radius: 18px;
+  background: var(--lg-bg);
+  backdrop-filter: blur(var(--lg-blur));
+  -webkit-backdrop-filter: blur(var(--lg-blur));
+  box-shadow:
+    inset var(--lg-rim-size) var(--lg-rim-size) var(--lg-rim-blur) var(--lg-rim-color),
+    inset calc(var(--lg-rim-size) * -1) calc(var(--lg-rim-size) * -1) var(--lg-rim-blur) var(--lg-rim-color);
+}
+
+.lg-descriptions__item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.lg-descriptions__label {
+  font-size: 12px;
+  opacity: 0.68;
+}
+
+.lg-descriptions__value {
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.lg-timeline {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.lg-timeline__item {
+  position: relative;
+  padding-left: 24px;
+}
+
+.lg-timeline__item::before {
+  content: "";
+  position: absolute;
+  left: 5px;
+  top: 18px;
+  bottom: -16px;
+  width: 2px;
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.lg-timeline__item:last-child::before {
+  display: none;
+}
+
+.lg-timeline__dot {
+  position: absolute;
+  left: 0;
+  top: 5px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--lg-accent);
+  box-shadow: 0 0 0 3px rgba(2, 121, 255, 0.25);
+}
+
+.lg-timeline__dot--green { background: #22d37a; box-shadow: 0 0 0 3px rgba(34, 211, 122, 0.25); }
+.lg-timeline__dot--amber { background: #ffb020; box-shadow: 0 0 0 3px rgba(255, 176, 32, 0.25); }
+
+.lg-empty {
+  width: 100%;
+  padding: 36px 20px;
+  border-radius: 20px;
+  text-align: center;
+  background: var(--lg-bg);
+  backdrop-filter: blur(var(--lg-blur));
+  -webkit-backdrop-filter: blur(var(--lg-blur));
+  box-shadow:
+    inset var(--lg-rim-size) var(--lg-rim-size) var(--lg-rim-blur) var(--lg-rim-color),
+    inset calc(var(--lg-rim-size) * -1) calc(var(--lg-rim-size) * -1) var(--lg-rim-blur) var(--lg-rim-color);
+}
+
+.lg-empty__icon {
+  font-size: 32px;
+  opacity: 0.7;
+  margin-bottom: 8px;
+}
+
+.lg-empty__text {
+  font-size: 13.5px;
+  opacity: 0.78;
+}
+
+.lg-spin {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13.5px;
+}
+
+.lg-spin__ring {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 2.5px solid rgba(255, 255, 255, 0.22);
+  border-top-color: var(--lg-accent);
+  animation: lgSpin 0.8s linear infinite;
+}
+
+@keyframes lgSpin {
+  to { transform: rotate(360deg); }
+}
+
+.lg-skeleton {
+  height: 14px;
+  border-radius: 8px;
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.08) 25%, rgba(255, 255, 255, 0.22) 50%, rgba(255, 255, 255, 0.08) 75%);
+  background-size: 200% 100%;
+  animation: lgSkeleton 1.5s infinite;
+}
+
+@keyframes lgSkeleton {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}

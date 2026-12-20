@@ -1,0 +1,50 @@
+name: Sync Agent Labels
+
+# 4-Lane 互斥认领与标签控制器。
+# 只检出默认分支上的控制器脚本（sparse-checkout），绝不执行 PR 里的代码；
+# 不使用 pull_request_target，令牌只用 Actions 注入的短时 GITHUB_TOKEN。
+
+on:
+  pull_request:
+    types: [opened, reopened, edited, ready_for_review, converted_to_draft, closed]
+  issue_comment:
+    types: [created]
+
+permissions:
+  contents: read
+  issues: write
+  pull-requests: read
+
+concurrency:
+  group: sync-agent-labels-${{ github.event.pull_request.number || github.event.issue.number }}
+  cancel-in-progress: false
+
+jobs:
+  sync-labels:
+    name: Sync agent labels
+    if: ${{ github.actor != 'github-actions[bot]' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout trusted controller script only
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.repository.default_branch }}
+          sparse-checkout: |
+            scripts/sync_agent_labels.py
+          sparse-checkout-cone-mode: false
+
+      - name: Sync issue lane and status labels
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_EVENT_NAME: ${{ github.event_name }}
+          GITHUB_EVENT_PATH: ${{ github.event_path }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_API_URL: ${{ github.api_url }}
+        run: |
+          if [ ! -f scripts/sync_agent_labels.py ]; then
+            echo "controller script not present on the default branch yet; skipping"
+            exit 0
+          fi
+          python3 scripts/sync_agent_labels.py

@@ -1,0 +1,13 @@
+version: 2
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+    groups:
+      # github/codeql-action 的 init / analyze / upload-sarif 必须同步升级，
+      # 否则 CI 报 "All steps ... must use the same version"（实测踩过：PR #2/#3/#4）。
+      codeql-action:
+        patterns:
+          - "github/codeql-action*"

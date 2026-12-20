@@ -1,0 +1,51 @@
+name: PR Governance
+
+# PR 生命周期门禁。与 ci.yml（跑代码）分工：
+#   ci.yml          —— 代码对不对（语法、单测、门禁、构建）
+#   pr-governance   —— 这个 PR 该不该进（英文标题、中文摘要 + Summary、
+#                      Verification 勾选清单、关联 Issue、半径、新鲜度、外发）
+# 元数据检查由 scripts/pr_governance.py（Python 标准库）执行；
+# tools/verify-pr-governance.mjs 继续做半径/新鲜度/凭据/版本一致性校验。
+#
+# 这条工作流本身是受 tools/check-anti-tamper.mjs 保护的：改它需要 allow-gate-edit。
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened, labeled, unlabeled, ready_for_review]
+
+permissions:
+  contents: read
+  pull-requests: read
+  issues: read
+
+concurrency:
+  group: pr-governance-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  governance:
+    name: PR Governance
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: PR metadata gate (English title, 简体中文 + Summary, Verification, Related Issues)
+        env:
+          GITHUB_EVENT_PATH: ${{ github.event_path }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: python3 scripts/pr_governance.py
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: "22.22"
+
+      - name: PR governance checks
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: node tools/verify-pr-governance.mjs

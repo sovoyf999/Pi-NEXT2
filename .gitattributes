@@ -1,0 +1,26 @@
+# 统一换行符：仓库里的一切文本一律 LF。
+* text=auto eol=lf
+
+# 显式二进制（避免被当成文本做换行转换 / diff）。
+*.apk binary
+*.aab binary
+*.jar binary
+*.so binary
+*.zip binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.ico binary
+*.ttf binary
+*.otf binary
+*.woff binary
+*.woff2 binary
+*.mp3 binary
+*.mp4 binary
+*.wav binary
+
+# 生成物与锁文件：diff 噪音大，按「不是人读的」处理。
+package-lock.json -diff linguist-generated
+pi-app/src/main/assets/pi-protocol.js linguist-generated
+pi-app/src/main/assets/i18n-data.js linguist-generated

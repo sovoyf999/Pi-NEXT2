@@ -1,0 +1,17 @@
+{
+  "// 用途": "app.ts 是前端唯一源码；tsc 只做类型检查（noEmit），产物由 esbuild 打成 IIFE。",
+  "// 为什么不用 tsc 直接产出": "tsc 的 module 输出带 import/export 或需要 module=none 的旧管线；esbuild 的 iife 与 pi-protocol.js 同一条管线，产物没有 module 语法、与 file:// 加载和 CSP 兼容（verify-webview-ui 刻意不开 allow-file-access-from-files）。",
+  "compilerOptions": {
+    "target": "ES2019",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "lib": ["ES2019", "DOM", "DOM.Iterable"],
+    "strict": false,
+    "noImplicitAny": false,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "forceConsistentCasingInFileNames": true,
+    "types": []
+  },
+  "include": ["app.ts", "../ts/assets-globals.d.ts"]
+}

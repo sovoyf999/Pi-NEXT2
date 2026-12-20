@@ -1,0 +1,18 @@
+{
+  "mode": "local",
+  "board": ".pi/board.md",
+  "loop_limit": 3,
+  "gate_commands": [
+    "node tools/verify-governance.mjs",
+    "node tools/check-anti-tamper.mjs",
+    "node tools/verify-governance-unit.mjs",
+    "node tools/verify-permission-unit.mjs",
+    "node tools/verify-subagent-unit.mjs"
+  ],
+  "require_clean_git": true,
+  "require_pushed_in_github": true,
+  "auto_stash": {
+    "off_peak": ["22:00", "07:00"],
+    "budget_threshold": 0
+  }
+}
