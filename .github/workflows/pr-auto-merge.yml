@@ -1,0 +1,124 @@
+name: PR Auto-Merge Gate
+
+# 零 zizmor 同仓自动合并门禁：
+#   - 仅评估同仓、非草稿、目标为 main 的 PR；fork PR 直接跳过
+#   - 策略脚本只从默认分支（main）稀疏检出，绝不执行 PR 分支上的未授信代码
+#   - 命中阻塞标签、未关闭阻塞引用或受保护控制面/信任边界路径时自动撤销 auto-merge
+
+on:
+  pull_request:
+    types:
+      - opened
+      - reopened
+      - ready_for_review
+      - labeled
+      - unlabeled
+      - synchronize
+      - edited
+      - converted_to_draft
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-auto-merge-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  auto-merge:
+    name: Evaluate & Sync Auto-Merge
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: read
+    steps:
+      - name: Checkout trusted policy script only from default branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          sparse-checkout: |
+            scripts/auto_merge_policy.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - name: Evaluate policy and sync squash auto-merge
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          if ! [[ "$PR_NUMBER" =~ ^[0-9]+$ ]]; then
+            echo "Invalid PR number: ${PR_NUMBER}" >&2
+            exit 1
+          fi
+
+          pr_json="$(gh pr view "$PR_NUMBER" --repo "$REPO" \
+            --json baseRefName,isCrossRepository,isDraft,autoMergeRequest,labels,body)"
+          changed_files_raw="$(gh api --paginate "repos/${REPO}/pulls/${PR_NUMBER}/files" --jq '.[].filename')"
+
+          export PR_JSON="$pr_json"
+          export CHANGED_FILES_RAW="$changed_files_raw"
+
+          PR_BODY="$(python3 -c 'import json, os; print(json.loads(os.environ["PR_JSON"]).get("body") or "")')"
+          export PR_BODY
+          blocker_nums="$(python3 scripts/auto_merge_policy.py --parse-blocking-refs)"
+          export BLOCKER_NUMS="$blocker_nums"
+
+          AUTO_MERGE_INPUT_JSON="$(python3 - <<'PY'
+          import json
+          import os
+          import subprocess
+
+          pr = json.loads(os.environ["PR_JSON"])
+          repo = os.environ["REPO"]
+          changed_files = [
+              line.strip()
+              for line in os.environ.get("CHANGED_FILES_RAW", "").splitlines()
+              if line.strip()
+          ]
+          blocker_nums = json.loads(os.environ.get("BLOCKER_NUMS", "[]"))
+          blocking_refs = []
+          for num in blocker_nums:
+              try:
+                  raw = subprocess.check_output(
+                      ["gh", "api", f"repos/{repo}/issues/{int(num)}"],
+                      text=True,
+                  )
+                  item = json.loads(raw)
+                  blocking_refs.append(
+                      {"number": int(num), "state": str(item.get("state", "unknown")).lower()}
+                  )
+              except Exception:
+                  blocking_refs.append({"number": int(num), "state": "unknown"})
+
+          payload = {
+              "base_ref": pr.get("baseRefName") or "",
+              "is_cross_repository": bool(pr.get("isCrossRepository", True)),
+              "is_draft": bool(pr.get("isDraft", False)),
+              "auto_merge_enabled": bool(pr.get("autoMergeRequest")),
+              "labels": [lbl.get("name", "") for lbl in (pr.get("labels") or [])],
+              "blocking_refs": blocking_refs,
+              "changed_files": changed_files,
+          }
+          print(json.dumps(payload))
+          PY
+          )"
+          export AUTO_MERGE_INPUT_JSON
+
+          decision="$(python3 scripts/auto_merge_policy.py)"
+          echo "Auto-merge decision for #${PR_NUMBER}: ${decision}"
+
+          action="$(DECISION="$decision" python3 -c 'import json, os; print(json.loads(os.environ["DECISION"]).get("action", "noop"))')"
+          if [ "$action" = "enable" ]; then
+            gh pr merge "$PR_NUMBER" --repo "$REPO" --auto --squash
+            echo "Enabled squash auto-merge on ${REPO}#${PR_NUMBER}."
+          elif [ "$action" = "disable" ]; then
+            gh pr merge "$PR_NUMBER" --repo "$REPO" --disable-auto
+            echo "Revoked auto-merge on ${REPO}#${PR_NUMBER}."
+          else
+            echo "No auto-merge change needed for ${REPO}#${PR_NUMBER}."
+          fi

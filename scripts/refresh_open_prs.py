@@ -1,8 +1,14 @@
 #!/usr/bin/env python3
 """Refresh stale open PR branches after CI / gate scripts change on main.
 
-Lists open PRs against main, and for same-repository PR branches that GitHub
-reports as ``behind``, calls the update-branch API. Python 3.11+ standard
+Lists open PRs against main, orders eligible same-repository PRs using:
+  1. Anti-starvation aging boost (PRs older than ``AGING_HOURS`` go first)
+  2. Docs/Leaf-first priority (``track:docs-tests`` / ``documentation`` / ``docs:``
+     titles ahead of heavier branches)
+  3. Stable FIFO tie-break by PR number
+
+Then refreshes up to ``MAX_REFRESH_PER_RUN`` ``behind`` PRs via the
+update-branch API to avoid thundering-herd CI floods. Python 3.11+ standard
 library only (urllib.request).
 """
 from __future__ import annotations
@@ -12,7 +18,12 @@ import os
 import sys
 import urllib.error
 import urllib.request
+from datetime import UTC, datetime
 from typing import Any
+
+DEFAULT_AGING_HOURS = 24
+DEFAULT_MAX_REFRESH_PER_RUN = 5
+DOCS_LABELS = frozenset({"track:docs-tests", "documentation"})
 
 
 class RefreshAPI:
@@ -80,11 +91,53 @@ class RefreshAPI:
         return data if isinstance(data, dict) else {"_status": 200}
 
 
-def refresh_stale_prs(api: Any, base: str = "main") -> list[dict[str, Any]]:
+def _parse_utc(ts: str | None) -> datetime | None:
+    if not ts:
+        return None
+    try:
+        return datetime.fromisoformat(str(ts))
+    except ValueError:
+        return None
+
+
+def _priority_key(
+    item: dict[str, Any],
+    now: datetime,
+    aging_hours: int,
+) -> tuple[int, int, int]:
+    """Return (aging_tier, lane_tier, pr_number) where lower sorts earlier."""
+    number = int(item.get("number") or 0)
+    created = _parse_utc(item.get("created_at") or item.get("updated_at"))
+    is_aged = (
+        created is not None
+        and (now - created).total_seconds() >= aging_hours * 3600
+    )
+    labels = {
+        str(lbl.get("name", "") if isinstance(lbl, dict) else lbl).strip()
+        for lbl in (item.get("labels") or [])
+    }
+    title = str(item.get("title") or "").strip().lower()
+    is_docs_leaf = bool(labels & DOCS_LABELS) or title.startswith(("docs:", "docs("))
+    return (0 if is_aged else 1, 0 if is_docs_leaf else 1, number)
+
+
+def refresh_stale_prs(
+    api: Any,
+    base: str = "main",
+    *,
+    max_refreshes: int = DEFAULT_MAX_REFRESH_PER_RUN,
+    aging_hours: int = DEFAULT_AGING_HOURS,
+    now: datetime | None = None,
+) -> list[dict[str, Any]]:
+    current_time = now or datetime.now(UTC)
+    open_pulls = [
+        item for item in api.list_open_pulls(base) if isinstance(item, dict)
+    ]
+    open_pulls.sort(key=lambda item: _priority_key(item, current_time, aging_hours))
+
     results: list[dict[str, Any]] = []
-    for item in api.list_open_pulls(base):
-        if not isinstance(item, dict):
-            continue
+    refreshed_count = 0
+    for item in open_pulls:
         number = item.get("number")
         if not isinstance(number, int):
             continue
@@ -102,10 +155,15 @@ def refresh_stale_prs(api: Any, base: str = "main") -> list[dict[str, Any]]:
         if mergeable_state != "behind":
             results.append({"number": number, "status": "up-to-date", "mergeable_state": mergeable_state})
             continue
+        if max_refreshes > 0 and refreshed_count >= max_refreshes:
+            results.append({"number": number, "status": "deferred-batch-cap"})
+            continue
         head_sha = (detail.get("head") or head).get("sha") or ""
         response = api.update_branch(number, head_sha)
         code = response.get("_status")
         status = "update-rejected" if code in (404, 409, 422) else "refreshed"
+        if status == "refreshed":
+            refreshed_count += 1
         results.append({"number": number, "status": status, "code": code})
     return results
 
@@ -117,10 +175,16 @@ def main(argv: list[str] | None = None) -> int:
     if not repo or not token:
         print("refresh_open_prs: GITHUB_REPOSITORY and GITHUB_TOKEN are required", file=sys.stderr)
         return 2
+    max_refreshes = int(
+        os.environ.get("MAX_REFRESH_PER_RUN", str(DEFAULT_MAX_REFRESH_PER_RUN))
+    )
+    aging_hours = int(os.environ.get("AGING_HOURS", str(DEFAULT_AGING_HOURS)))
     api = RefreshAPI(
         repo, token, os.environ.get("GITHUB_API_URL") or "https://api.github.com"
     )
-    results = refresh_stale_prs(api)
+    results = refresh_stale_prs(
+        api, max_refreshes=max_refreshes, aging_hours=aging_hours
+    )
     print(json.dumps(results, ensure_ascii=False))
     return 0
 
