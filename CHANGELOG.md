@@ -104,7 +104,7 @@
   `mirrorUrl` 重写、桥接方法、下载源 UI、欢迎页功能块圆角、`termuxEndBatch`
   收尾、进度就地更新等；负例覆盖退回共用目录、去掉 mirrorUrl、去掉圆角、
   砍掉下载源 UI 等。
-- 新增/更新门禁：`verify-16kb`（16 KB 页对齐）、`verify-think-split`、
+- 新增/更新门禁：`verify-16kb`（16 KB 页对齐；CI 源码副本不含运行时包时跳过而非报错）、`verify-think-split`、
   产出文件/目录名同步/欢迎页闸门检查；修复 `verify-governance` 计数漂移。
 - README（中英）同步结构与桥接数量（202 个 `@JavascriptInterface`）。
 
