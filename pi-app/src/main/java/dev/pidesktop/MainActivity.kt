@@ -352,6 +352,23 @@ class MainActivity : ComponentActivity(), PiService.Listener {
             mediaServer = ms
             ms.start()
         } catch (t: Throwable) { d("media server start failed: $t") }
+        // 启动时就预热本地运行时：欢迎页第 4 步装的 Termux 库写的是同一个
+        // usr/，如果 `.ready` 还是旧 STAMP（升级场景）或缺失，第一次
+        // startRpc 里的 ensureRuntime 会 deleteRec(usr) 把刚装的库全删掉
+        // （用户实测「首页装一半，进去说什么都没安装」）。
+        try {
+            Thread({
+                try {
+                    RuntimeInstaller.ensure(applicationContext, object : RuntimeInstaller.Progress {
+                        override fun boot(msg: String) {
+                            if (msg.isNotEmpty()) js("window.piBoot && window.piBoot(" + quote(msg) + ")")
+                        }
+                    })
+                } catch (t: Throwable) {
+                    d("runtime pre-extract failed: $t")
+                }
+            }, "pi-runtime-prep").start()
+        } catch (ignored: Throwable) { }
         wv.loadUrl("file:///android_asset/index.html")
 
         try {

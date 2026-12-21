@@ -42,6 +42,29 @@ internal class RuntimeInstaller private constructor() {
         private const val MAX_UNPACKED = 2048L * 1024 * 1024
         private const val MAX_FILE_BYTES = 512L * 1024 * 1024
 
+        /** 并发调用（启动预热 + PiService.ensureRuntime）串行化，避免同时 deleteRec(usr)。 */
+        private val lock = Any()
+
+        /** 本地运行时是否已经是当前 STAMP。 */
+        @JvmStatic
+        fun isReady(context: Context): Boolean {
+            val usr = File(context.filesDir, "usr")
+            val ready = File(usr, ".ready")
+            return ready.isFile && STAMP == readSmall(ready).trim()
+        }
+
+        /**
+         * 串行版安装。App 启动时就在后台调用它，别等第一次 startRpc ——
+         * 欢迎页第 4 步装的 Termux 库写的是同一个 usr/，如果那时 `.ready`
+         * 还是旧 STAMP（或缺失），startRpc 里的 install() 会 deleteRec(usr)
+         * 把刚装的库全删掉（用户实测「首页装一半，进去说什么都没安装」）。
+         */
+        @JvmStatic
+        @Throws(IOException::class)
+        fun ensure(context: Context, progress: Progress): File = synchronized(lock) {
+            install(context, progress)
+        }
+
         @JvmStatic
         @Throws(IOException::class)
         fun install(context: Context, progress: Progress): File {

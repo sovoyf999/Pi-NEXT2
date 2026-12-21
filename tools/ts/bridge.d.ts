@@ -169,6 +169,7 @@ export interface AndroidBridge {
   componentStatus(id: string): string;
   componentInstall(id: string): void;
   componentRemove(id: string): void;
+  runtimeReady(): boolean;
   termuxList(): string;
   termuxStatus(id: string): string;
   termuxInstall(id: string): void;

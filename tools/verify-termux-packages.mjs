@@ -296,6 +296,36 @@ chk("from_prefix_27_bytes", Buffer.byteLength(FROM_FILES, "utf8") === 27);
     "安装失败路径也必须调用 termuxEndBatch");
   chk("termux_endbatch_on_success", /tqueue\.length === 0 && tbusy\.length === 0[\s\S]{0,200}termuxEndBatch/.test(panel),
     "队列装完最后一包也要调用 termuxEndBatch");
+  // ghc 的 data.tar 单条目 797 MB、总量 2.81 GB、条目 19318 个：
+  // 下载上限 512 MB 不能再拿来当单条目上限，三档限额要分别抬到实测值之上。
+  const limit = (name) => {
+    const m = tpCode.match(new RegExp(name + " = ([\\dL \\*]+)"));
+    if (!m) return 0;
+    const bytes = m[1].split("*").reduce((a, p) => a * Number(p.trim().replace("L", "")), 1);
+    return bytes / (1024 * 1024 * 1024);
+  };
+  chk("termux_big_pkg_limits", limit("MAX_ENTRY") >= 1 && limit("MAX_UNPACKED") >= 4
+    && /MAX_ENTRIES = 100000/.test(tpCode)
+    && /size > MAX_ENTRY/.test(tpCode)
+    && !/size > MAX_DOWNLOAD\)\s*throw IllegalStateException\("单个条目过大/.test(tpCode),
+    "ghc 等大包必须按实测放宽单条目/总解压/条目数上限");
+  // 首页装一半进去又说没装：升级时 .ready 还是旧 STAMP，startRpc 里的
+  // install() 会 deleteRec(usr) 把刚装的包全删。必须在 App 启动时预热，
+  // 前端等 runtimeReady 再判必装库，安装队列也要等运行时就绪。
+  const ri = fs.readFileSync(path.join(root, "pi-app/src/main/java/dev/pidesktop/RuntimeInstaller.kt"), "utf8");
+  const svc = fs.readFileSync(path.join(root, "pi-app/src/main/java/dev/pidesktop/PiService.kt"), "utf8");
+  const act = fs.readFileSync(path.join(root, "pi-app/src/main/java/dev/pidesktop/MainActivity.kt"), "utf8");
+  chk("runtime_warmup_on_create", /Thread\(\{[\s\S]{0,900}RuntimeInstaller\.ensure\(applicationContext/.test(act)
+    && /"pi-runtime-prep"/.test(act), "启动时必须后台预热 RuntimeInstaller");
+  chk("runtime_serialized_ensure", /fun ensure\(context: Context, progress: Progress\): File = synchronized\(lock\)/.test(ri)
+    && /RuntimeInstaller\.ensure\(this, this\)/.test(svc),
+    "启动预热与 startRpc 必须共用串行 ensure，禁止并发 deleteRec(usr)");
+  chk("runtime_ready_gate", /public boolean runtimeReady\(\)/.test(bridgeSrc)
+    && /RuntimeInstaller\.isReady\(host\)/.test(bridgeSrc)
+    && /bridge\.runtimeReady\(\)/.test(appJs)
+    && /展开运行时/.test(appJs)
+    && /runtimeReady/.test(panel),
+    "前端闸门必须等运行时就绪，组件库安装也要等运行时");
 }
 
 console.log(fail ? `FAILED ${fail} / ${pass + fail}` : `ok termux-packages gate: ${pass} checks`);

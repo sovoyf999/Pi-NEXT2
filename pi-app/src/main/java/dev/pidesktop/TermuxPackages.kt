@@ -47,8 +47,13 @@ internal class TermuxPackages(private val context: Context) {
     companion object {
         private const val TAG = "PiTermuxPkg"
         private const val MAX_DOWNLOAD = 512L * 1024 * 1024
-        private const val MAX_UNPACKED = 2048L * 1024 * 1024
-        private const val MAX_ENTRIES = 60000
+        // ghc 的 deb 只有 226 MB，但 data.tar 里单个 .p.a 静态库就有 797 MB，
+        // 解压总量约 2.81 GB、19318 个条目。以前把下载上限 512 MB 当成单条目
+        // 上限、总解压上限 2 GB，ghc 一到 512 MB 就报「单个条目过大」。
+        // 三个上限各管各的，别再复用下载上限当解压上限。
+        private const val MAX_ENTRY = 1024L * 1024 * 1024
+        private const val MAX_UNPACKED = 6L * 1024 * 1024 * 1024
+        private const val MAX_ENTRIES = 100000
         private const val CONNECT_TIMEOUT = 30000
         private const val READ_TIMEOUT = 180000
         /** 清单里所有包的 url 都以这个清华前缀开头；换源时只替换前缀。 */
@@ -700,7 +705,7 @@ internal class TermuxPackages(private val context: Context) {
                 continue
             }
             if (rel == null) { skipFully(input, padded); continue }
-            if (size > MAX_DOWNLOAD) throw IllegalStateException("单个条目过大：$fullName")
+            if (size > MAX_ENTRY) throw IllegalStateException("单个条目过大：$fullName")
             val dest = File(outDir, rel)
             dest.parentFile?.mkdirs()
             FileOutputStream(dest).use { out ->

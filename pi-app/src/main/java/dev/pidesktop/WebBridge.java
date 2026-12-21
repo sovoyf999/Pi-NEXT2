@@ -5333,6 +5333,16 @@ final class WebBridge {
         return termuxPackages;
     }
 
+    /** 本地运行时是否已展开到当前版本。前端闸门必须在它返回 true 后才判必装库。 */
+    @JavascriptInterface
+    public boolean runtimeReady() {
+        try {
+            return RuntimeInstaller.isReady(host);
+        } catch (Throwable t) {
+            return true;
+        }
+    }
+
     @JavascriptInterface
     public String termuxList() {
         try {

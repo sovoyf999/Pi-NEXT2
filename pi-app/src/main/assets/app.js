@@ -2055,7 +2055,12 @@
     acts.appendChild(go);
     acts.appendChild(skip);
     card.appendChild(acts);
-    chat.appendChild(card);
+    // 中断提醒必须放在消息区最前面。任务清单卡片展开时内容很长，
+    // 插在末尾会被它顶出屏幕，用户只看到「卡在任务清单」却不知道能继续。
+    chat.insertBefore(card, chat.firstChild);
+    try { card.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) {
+      try { card.scrollIntoView(); } catch (e2) { }
+    }
     return card;
   }
 
@@ -2428,6 +2433,8 @@
     if (isSubagentTool(name)) return 'subagent';
     if (isBackgroundTool(name, args)) return 'background';
     var n = String(name || '').toLowerCase();
+    // todo_write 的产物是独立的「任务清单」卡片，不进任何工作记录分组。
+    if (n === 'todo_write' || n === 'todowrite') return 'other';
     if (/web_search|websearch|search_web|web_fetch|webfetch|browse|fetch_url|open_url/.test(n)) return 'web';
     if (/read|grep|glob|find|^ls$|list_dir/.test(n)) return 'read';
     if (/write|edit|patch|replace|apply/.test(n)) return 'edit';
@@ -2443,6 +2450,7 @@
 
   function toolLabel(name) {
     var n = String(name || '').toLowerCase();
+    if (/todo/.test(n)) return '任务清单';
     if (/ask_user|askuser/.test(n)) return '向你提问';
     if (/web_search|websearch|search_web/.test(n)) return '搜索网页';
     if (/bash|shell|exec|command/.test(n)) return '运行命令';
@@ -2480,6 +2488,8 @@
   }
   function toolDisplayName(name) {
     var n = String(name || '').toLowerCase();
+    // todo 要排在 write 前面：todo_write 含 write，以前被显示成「Write 全部完成」。
+    if (/todo/.test(n)) return 'Todo';
     if (/ask_user|askuser/.test(n)) return 'Ask';
     if (/web_search|websearch|search_web/.test(n)) return 'WebSearch';
     if (/web|fetch|browse|url/.test(n)) return 'WebFetch';
@@ -2596,6 +2606,9 @@
   function refreshToolGroup(card) {
     var g = card && card.el ? card.el.closest('.tool-group') : null;
     if (!g) return;
+    // 任务清单卡片有自己的 tg-now/tg-count（全部完成 / 2/3），不是工具分组，
+    // 不能被这里的「N 步」和参数摘要逻辑覆盖。
+    if (g.dataset.kind === 'todo' || g.classList.contains('todo-card')) return;
     var isSub = g.classList.contains('subagent-group');
     var unit = g.dataset.kind === 'subagent' ? '批' : '步';
     var tools = g.querySelectorAll('.tool');
@@ -2646,6 +2659,26 @@
     // folds it deliberately and it must stay folded until they tap it.
   }
 
+  /**
+   * 本轮结束时把所有还标着「运行中」的工具收尾：正常结束记为完成，
+   * 被中止记为已停止。否则漏掉 tool_execution_end 的工具会让分组一直转圈。
+   */
+  function settleToolCards(sl, aborted) {
+    if (!sl || !sl.container) return;
+    var groups = sl.container.querySelectorAll('.tool-group');
+    Array.prototype.forEach.call(groups, function (g) {
+      var tools = g.querySelectorAll('.tool');
+      Array.prototype.forEach.call(tools, function (t) {
+        var st = t.querySelector('.tool-state');
+        if (st && (st.textContent === '运行中' || st.textContent === trText('运行中'))) {
+          st.textContent = trText(aborted ? '已停止' : '完成');
+          st.className = 'tool-state ' + (aborted ? 'err' : 'ok');
+        }
+      });
+      refreshToolGroup({ el: g });
+    });
+  }
+
   function ensureToolCard(id, name, args, parent) {
     var card = S.toolCards[id];
     if (card) return card;
@@ -2660,10 +2693,15 @@
     el.querySelector('.tool-arg').textContent = toolSummaryArg(name, args);
     el.querySelector('.tool-args').textContent = pretty(args || {});
     var host = parent || (S.current && S.current.body) || chat;
-    // todo_write 不渲染成普通工具卡：它的产物是清单卡片本身，
-    // 直接画成「任务清单」并把详情收进去，否则同类信息在屏幕上出现两遍。
-    if (String(name || '').toLowerCase() === 'todo_write' && host !== chat) {
-      try { if (renderTodoCard(args, null, host)) return null; } catch (e) {}
+    // todo_write 不渲染成普通工具卡：它的产物是清单卡片本身。
+    // 以前流式 toolcall_start 的参数还是空的，renderTodoCard 返回 false 后
+    // 继续往下建了一张「Write · 运行中」的普通工具卡；之后 updateToolCard 对
+    // todo_write 直接 return，这张卡的「运行中」永远不被清掉 —— 任务全部完成
+    // 了分组还在转圈（用户截图里的「Write 全部完成」蓝圈）。这里无条件返回 null。
+    var lname = String(name || '').toLowerCase();
+    if (lname === 'todo_write' || lname === 'todowrite') {
+      try { renderTodoCard(args, null, host !== chat ? host : null); } catch (e) {}
+      return null;
     }
     // Without an assistant bubble there is no natural turn to fold into; a
     // group hung directly on the scroll container would swallow later turns.
@@ -3032,6 +3070,7 @@
         }
         var res = toolResults && toolResults[block.id];
         var card = ensureToolCard(block.id, block.name, block.arguments, parent);
+        if (!card) return; // todo_write 等由专用卡片呈现，没有普通工具卡
         if (res) {
           card.fullText = toolResultText(res.content);
           card.outEl.textContent = card.fullText.slice(0, 20000);
@@ -4226,6 +4265,7 @@
         try { syncDrawerRunningMarks(); } catch (e) {}
         setSendStop(false, slot);
         collapseTurnDetails(fsl);
+        try { settleToolCards(fsl, !!ev.aborted); } catch (e) {}
         try { updateQueueHint(); } catch (e) {}
         try { renderTaskStrip(); } catch (e) {}
         if (!ev.aborted && fsl.queuedPrompts && fsl.queuedPrompts.length) {
@@ -14814,6 +14854,13 @@ var slashCache = { at: 0, prompts: [], skills: [] };
       // 「没装常用库还是进去了」就是这个原因）。所以轮询等它就绪再判。
       var gateTries = 0;
       (function gateCheck() {
+        // 运行时还没展开完就先别判必装库：升级后 usr/ 里刚装的包会被
+        // ensureRuntime 的 deleteRec(usr) 抹掉，必须等它写 .ready 再往下走。
+        try {
+          if (bridge && typeof bridge.runtimeReady === 'function' && !bridge.runtimeReady()) {
+            if (++gateTries < 240) { setStatus('busy', '展开运行时'); setTimeout(gateCheck, 500); return; }
+          }
+        } catch (e) { }
         var fn = window.piRequiredReady;
         if (typeof fn !== 'function') {
           if (++gateTries < 30) { setTimeout(gateCheck, 200); return; }

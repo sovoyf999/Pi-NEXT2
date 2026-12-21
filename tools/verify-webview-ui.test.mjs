@@ -217,6 +217,26 @@ try {
     ok(r.code !== 0, "提问卡片用 contain 时门禁必须变红");
     ok(/overscroll-behavior: contain/.test(r.out), "应当报出 contain 切断滚动链");
   }
+  // 13. 中断卡片退回插在末尾 —— 用户只会看到停在任务清单，不知道能继续。
+  {
+    const d = makeRepo(); dirs.push(d);
+    edit(d, "pi-app/src/main/assets/app.js",
+      "chat.insertBefore(card, chat.firstChild)", "card.parentNode.appendChild(card);");
+    const r = run(d);
+    ok(r.code !== 0, "中断卡片插在末尾时门禁必须变红");
+    ok(/中断提醒卡片不在消息区最前面/.test(r.out), "应当点名中断卡片被任务清单顶出屏幕");
+  }
+  // 14. todo_write 流式空参数时退回普通工具卡 → 分组永远转圈（用户截图）
+  {
+    const d = makeRepo(); dirs.push(d);
+    edit(d, "pi-app/src/main/assets/app.js",
+      "if (lname === 'todo_write' || lname === 'todowrite') {", "if (false) {");
+    edit(d, "pi-app/src/main/assets/app.js",
+      "try { settleToolCards(fsl, !!ev.aborted); } catch (e) {}", "");
+    const r = run(d);
+    ok(r.code !== 0, "todo_write 退回普通工具卡时门禁必须变红");
+    ok(/在转圈|误画成/.test(r.out), "应当点名任务完成后分组仍在转圈");
+  }
 } finally {
   for (const d of dirs) fs.rmSync(d, { recursive: true, force: true });
 }

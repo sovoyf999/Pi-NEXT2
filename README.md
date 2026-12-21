@@ -231,7 +231,7 @@ Pi-NEXT 反过来——运行时、文件、会话、密钥全部在设备本地
 pi-app/src/main
 ├─ java/dev/pidesktop/
 │  ├─ MainActivity.java      全屏 WebView + AndroidBridge
-│  ├─ WebBridge.java         桥接契约（202 个 @JavascriptInterface 方法），逐个委托给 MainActivity
+│  ├─ WebBridge.java         桥接契约（203 个 @JavascriptInterface 方法），逐个委托给 MainActivity
 │  ├─ PiService.java         前台服务，最多 5 个独立 RPC 会话槽 + PTY
 │  ├─ MediaServer.kt       回环 HTTP，按 Range 提供工作区媒体
 │  ├─ TermuxPackages.kt    Termux 扩展包安装器（.deb 解包 / 等长前缀重写 / 镜像源测速）
@@ -248,7 +248,7 @@ pi-app/src/main
 │                             （tools/build-jni.sh 编成 armv9.2-a+nosve：要 dotprod/i8mm/bf16，
 │                              但内核没开 SVE，带 SVE 会 SIGILL）
 └─ assets/
-   ├─ index.html app.js app.css      聊天界面（约 14.8k 行 JS / 6.7k 行 CSS）
+   ├─ index.html app.js app.css      聊天界面（约 14.9k 行 JS / 6.7k 行 CSS）
    ├─ miuix-settings.js/.css          设置页
    ├─ extras.js glass-editor.js accent-wheel.js
    ├─ pi-permission.js                工具确认扩展（Pi 侧）

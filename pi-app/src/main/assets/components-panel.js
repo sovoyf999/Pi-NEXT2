@@ -870,6 +870,15 @@
 
   function tqueuePush(ids) {
     if (!ids.length) return;
+    // 运行时还没展开完就别往 usr/ 里装包：ensureRuntime 会 deleteRec(usr)
+    // 把刚装的库全抹掉（用户实测「首页装一半，进去说什么都没安装」）。
+    try {
+      var ab0 = bridge();
+      if (ab0 && typeof ab0.runtimeReady === 'function' && !ab0.runtimeReady()) {
+        toast('正在展开本地运行时，稍候…');
+        return;
+      }
+    } catch (e) { }
     for (var i = 0; i < ids.length; i++) tqueue.push(ids[i]);
     // 整条队列先交给原生并行预取（4 条连接）。安装线程仍然串行解包合并，
     // 但轮到某个包时它多半已经躺在缓存里了 —— 这是「下载慢」的主要来源。
