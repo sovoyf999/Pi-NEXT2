@@ -100,6 +100,7 @@ const GROUPS = {
       ".github/workflows/sync-agent-labels.yml",
       ".github/workflows/pr-cleanup.yml",
       ".github/workflows/ci-refresh-open-prs.yml",
+      ".github/workflows/pr-auto-merge.yml",
       ".github/workflows/release.yml",
       ".github/PULL_REQUEST_TEMPLATE.md",
       "scripts/sync_agent_labels.py",
@@ -107,6 +108,7 @@ const GROUPS = {
       "scripts/pr_governance.py",
       "scripts/pr_cleanup.py",
       "scripts/refresh_open_prs.py",
+      "scripts/auto_merge_policy.py",
       "scripts/setup_agent_labels.py",
       // CI 路径路由决定哪些 PR 跳过重型门禁 —— 改它等于改「谁不用被检查」。
       "scripts/ci_router.py",

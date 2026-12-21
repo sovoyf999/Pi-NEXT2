@@ -472,7 +472,8 @@ node tools/verify-schedule-unit.test.mjs
 | `sync-issue-checklist.yml` | PR 合入 `main` 后 | 根据 PR 正文 `Check:` / `Done:` / `Checklist:` 指令勾选对应 Issue 的未完成 `- [ ]` 待办 |
 | `sync-agent-labels.yml` | PR 六类事件与 Issue 评论 | 4-Lane 互斥认领与标签控制器：白名单标签、互斥锁、保护锁、`/claim` `/blocked` `/unclaim`，只检出默认分支控制器脚本 |
 | `pr-cleanup.yml` | PR 合并关闭后 | 自动删除临时分支，跳过 `main`、`release/*`、`spike/*` 与 fork 分支 |
-| `ci-refresh-open-prs.yml` | 门禁/工作流升级合入 `main` 后 | 对落后的同仓 Open PR 调用 update-branch 刷新检查 |
+| `ci-refresh-open-prs.yml` | 门禁/工作流升级合入 `main` 后 | 按老化防饥饿 + Docs/Leaf 优先顺序，对落后的同仓 Open PR 分批调用 update-branch 刷新检查 |
+| `pr-auto-merge.yml` | PR 生命周期事件 | 零 zizmor 同仓自动合并门禁：仅从默认分支读取 `scripts/auto_merge_policy.py`，对低风险同仓 PR 启用/撤销 squash auto-merge |
 
 云端 `android-build` 不含 `usr.tar.xz`（78 MB 走 Release 分发），keystore 也不进仓库，所以产物
 是**未签名、不含运行时**的编译验证包，不能直接安装；可发布的安装包仍须本地构建。

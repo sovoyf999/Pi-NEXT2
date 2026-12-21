@@ -526,7 +526,8 @@ Nine workflows under `.github/workflows/`, each with its own trigger:
 | `sync-issue-checklist.yml` | after a PR merges into `main` | Checks matching unchecked `- [ ]` Issue tasks from `Check:` / `Done:` / `Checklist:` directives in the PR body |
 | `sync-agent-labels.yml` | PR events and Issue comments | 4-Lane mutual-exclusion label controller: whitelisted labels, mutex/protection locks, `/claim` `/blocked` `/unclaim`, controller script only from the default branch |
 | `pr-cleanup.yml` | after a PR is merged and closed | Deletes temporary branches, skipping `main`, `release/*`, `spike/*` and fork branches |
-| `ci-refresh-open-prs.yml` | after workflow/gate changes land on `main` | Calls update-branch for stale same-repo open PRs so checks refresh |
+| `ci-refresh-open-prs.yml` | after workflow/gate changes land on `main` | Calls update-branch for stale same-repo open PRs with anti-starvation aging, docs/leaf-first priority, and per-run batch cap |
+| `pr-auto-merge.yml` | PR lifecycle events | Zero-zizmor same-repo auto-merge gate evaluating `scripts/auto_merge_policy.py` from `main` to enable/revoke squash auto-merge on eligible low-risk PRs |
 
 The cloud `android-build` job has no `usr.tar.xz` (78 MB, distributed via Releases) and no keystore
 (gitignored), so its artifact is **unsigned and runtime-free** — a compile check, not an installable
