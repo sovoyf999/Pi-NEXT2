@@ -237,6 +237,59 @@ try {
     ok(r.code !== 0, "todo_write 退回普通工具卡时门禁必须变红");
     ok(/在转圈|误画成/.test(r.out), "应当点名任务完成后分组仍在转圈");
   }
+  // 15. 组件库弹窗圆角被吃掉 → 红
+  {
+    const d = makeRepo(); dirs.push(d);
+    edit(d, "pi-app/src/main/assets/app.css",
+      "border-radius: var(--radius-sheet, 26px) var(--radius-sheet, 26px) 0 0 !important; background-clip: padding-box;",
+      "border-radius: 0;");
+    const r = run(d);
+    ok(r.code !== 0, "组件库弹窗圆角丢失时门禁必须变红");
+    ok(/组件库弹窗圆角/.test(r.out), "应当点名弹窗圆角");
+  }
+
+  // 16. 操作按钮被 flex 压成椭圆 → 红
+  {
+    const d = makeRepo(); dirs.push(d);
+    edit(d, "pi-app/src/main/assets/app.css",
+      "flex: 0 0 auto; /* 不许被 flex 压缩：否则圆形按钮被挤成椭圆、图标跟着缩 */",
+      "flex: 1;");
+    const r = run(d);
+    ok(r.code !== 0, "操作按钮被压扁时门禁必须变红");
+    ok(/消息操作按钮被压扁/.test(r.out), "应当点名按钮被压扁");
+  }
+
+  // 17. get_state 不再清残留「干活中」→ 红
+  {
+    const d = makeRepo(); dirs.push(d);
+    edit(d, "pi-app/src/main/assets/app.js",
+      "else if (S.streaming || (slot != null && slots[slot] && slots[slot].streaming)) {",
+      "else if (false && (slot != null && slots[slot] && slots[slot].streaming)) {");
+    const r = run(d);
+    ok(r.code !== 0, "get_state 不清理残留运行状态时门禁必须变红");
+    ok(/get_state 说 isStreaming=false/.test(r.out), "应当点名会话结束仍显示运行中");
+  }
+  // 18. 连点两次全部安装把同一个包排两遍 → 红
+  {
+    const d = makeRepo(); dirs.push(d);
+    edit(d, "pi-app/src/main/assets/components-panel.js",
+      "if (id0 === tcurrent || tbusy.indexOf(id0) >= 0) continue;", "if (false) continue;");
+    edit(d, "pi-app/src/main/assets/components-panel.js",
+      "if (tqueue.indexOf(id0) >= 0 || addedIds.indexOf(id0) >= 0) continue;", "if (false) continue;");
+    const r = run(d);
+    ok(r.code !== 0, "重复入队时门禁必须变红");
+    ok(/排了多遍/.test(r.out), "应当点名同一个包被排了多遍");
+  }
+
+  // 19. 进度文案重复拼接 → 红
+  {
+    const d = makeRepo(); dirs.push(d);
+    edit(d, "pi-app/src/main/assets/components-panel.js",
+      "if (extra === label || extra === String(p.phase || '')) extra = '';", "if (false) extra = '';");
+    const r = run(d);
+    ok(r.code !== 0, "进度文案重复时门禁必须变红");
+    ok(/进度文案重复/.test(r.out), "应当点名进度文案重复");
+  }
 } finally {
   for (const d of dirs) fs.rmSync(d, { recursive: true, force: true });
 }

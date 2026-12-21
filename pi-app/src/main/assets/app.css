@@ -630,7 +630,7 @@ body.light #ctxBar { background: var(--bg); }
 #convertSheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 66; background: var(--bg2); border-radius: 18px 18px 0 0; border-top: 1px solid var(--line); max-height: 82vh; overflow: auto; padding-bottom: calc(8px + var(--safe-b)); display: flex; flex-direction: column; }
 #convertBody .set-btn { margin: 4px 0; }
 #compScrim { position: fixed; inset: 0; z-index: 65; background: rgba(0,0,0,.35); }
-#compSheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 66; background: var(--bg2); border-radius: 18px 18px 0 0; border-top: 1px solid var(--line); max-height: 82vh; overflow: auto; padding-bottom: calc(8px + var(--safe-b)); }
+#compSheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 66; background: var(--bg2); border-radius: var(--radius-sheet, 26px) var(--radius-sheet, 26px) 0 0 !important; background-clip: padding-box; border-top: 1px solid var(--line); max-height: 82vh; overflow: auto; padding-bottom: calc(8px + var(--safe-b)); }
 #sysScrim { position: fixed; inset: 0; z-index: 65; background: rgba(0,0,0,.35); }
 #sysSheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 66; background: var(--bg2); border-radius: 18px 18px 0 0; border-top: 1px solid var(--line); max-height: 82vh; overflow: auto; padding-bottom: calc(8px + var(--safe-b)); }
 .comp-row { padding: 10px 8px 8px; }
@@ -1845,17 +1845,19 @@ body.dark .fork-item { background: rgba(36,37,42,.68); border-color: rgba(255,25
 #ctxUsage { margin-inline-start: 0; }
 
 /* 消息操作：圆形图标按钮，收藏是真正的书签图标 */
-.msg-actions { display: flex; align-items: center; gap: 8px; margin-top: 8px; opacity: 1; }
+.msg-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; row-gap: 6px; margin-top: 8px; opacity: 1; }
 .msg.user .msg-actions { justify-content: flex-end; }
 .msg-act {
+  flex: 0 0 auto; /* 不许被 flex 压缩：否则圆形按钮被挤成椭圆、图标跟着缩 */
   width: 34px; height: 34px; padding: 0; border-radius: 50%;
   display: inline-grid; place-items: center;
+  box-sizing: border-box;
   border: .5px solid rgba(128,128,140,.18);
   background: rgba(128,128,140,.12);
   color: var(--fg2);
   transition: transform .16s cubic-bezier(.22,.9,.24,1), color .18s ease, background .18s ease, border-color .18s ease;
 }
-.msg-act .icon { width: 17px; height: 17px; stroke-width: 1.9; }
+.msg-act .icon { flex: none; width: 17px; height: 17px; stroke-width: 1.9; }
 .msg-act:active { transform: scale(.88); color: var(--accent); }
 body.light .msg-act { background: rgba(0,0,0,.045); border-color: rgba(0,0,0,.07); color: var(--fg2); }
 .msg-act.saved { color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); border-color: color-mix(in srgb, var(--accent) 30%, transparent); }
@@ -4726,7 +4728,9 @@ body.native-shell #composer #statusLine .think-chip {
    和旁边的圆形图标按钮等高（34px），只把横向留白放宽到 12px，
    视觉上像一组同源的控件，而不是一个贴上去的标签。 */
 .msg-act.has-label {
-  width: auto; min-width: 0; height: 34px; padding: 0 12px;
+  flex: 0 0 auto;
+  width: auto; min-width: 0; height: 40px; padding: 0 14px;
+  box-sizing: border-box;
   display: inline-flex; align-items: center; gap: 6px;
   border-radius: 999px;
   border: .5px solid rgba(128,128,140,.22);
@@ -4735,8 +4739,8 @@ body.native-shell #composer #statusLine .think-chip {
   transition: transform .14s cubic-bezier(.22,.9,.24,1), background .2s ease,
               border-color .2s ease, color .2s ease;
 }
-.msg-act.has-label span { font-size: 12px; font-weight: 500; white-space: nowrap; }
-.msg-act.has-label .icon { width: 15px; height: 15px; stroke-width: 1.8; }
+.msg-act.has-label span { font-size: 12.5px; font-weight: 500; white-space: nowrap; }
+.msg-act.has-label .icon { flex: none; width: 17px; height: 17px; stroke-width: 1.8; }
 .msg-act.has-label:active { transform: scale(.965); background: rgba(128,128,140,.18); }
 body.light .msg-act.has-label { background: rgba(0,0,0,.035); border-color: rgba(0,0,0,.085); }
 body.light .msg-act.has-label:active { background: rgba(0,0,0,.075); }
@@ -6630,7 +6634,10 @@ body.dark .mi-range::-webkit-slider-thumb { background: #f2f2f4; }
 #chat, #usagePage, #settingsSheet, #bookmarkSheet, #projectSheet {
   contain: layout paint;
 }
-#drawer, #compSheet, #settingsSheet, #permSheet, #loginSheet, #modelSheet {
+/* #compSheet 不要 will-change：固定定位的弹层一旦被提升成合成层，Android
+   WebView 的 overflow:auto 滚动层会丢掉 border-radius，四角变直角；
+   它本身没有 CSS 动画，也不需要这个提示。 */
+#drawer, #settingsSheet, #permSheet, #loginSheet, #modelSheet {
   will-change: opacity, transform;
 }
 /* 抽屉滑入：只动 transform，不碰 width/left/margin */

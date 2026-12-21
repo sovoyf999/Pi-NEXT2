@@ -462,16 +462,27 @@ internal class TermuxPackages(private val context: Context) {
                 return
             }
 
-            listener.progress(id, "extract", 0, e.optLong("size"), "解包")
+            listener.progress(id, "extract", 0, 0, "解包")
             stage.mkdirs()
-            unpackDeb(deb, stage, id)
+            // 大包（ghc 解压后 2.8 GB）以前解包全程没有进度回调，界面一直停在
+            // 「解包 0 B / 216 MB」，用户以为卡死。边解边报已解压字节数。
+            var lastUnpacked = 0L
+            unpackDeb(deb, stage, id) { done ->
+                lastUnpacked = done
+                listener.progress(id, "extract", 0, 0, fmtBytes(done))
+            }
+            listener.progress(id, "extract", 0, 0, fmtBytes(lastUnpacked))
 
             listener.progress(id, "rewrite", 0, 0, "重写路径前缀")
-            val leftovers = rewritePrefix(stage, alias)
+            val leftovers = rewritePrefix(stage, alias) { done, total ->
+                listener.progress(id, "rewrite", done, total, "")
+            }
             if (leftovers > 0) Log.w(TAG, "$id: $leftovers leftover termux path refs")
 
             listener.progress(id, "merge", 0, 0, "合并到运行时")
-            val added = mergeTree(stage, usrDir(context))
+            val added = mergeTree(stage, usrDir(context)) { done, total ->
+                listener.progress(id, "merge", done, total, "")
+            }
 
             val reg2 = installed()
             val filesArr = JSONArray()
@@ -540,7 +551,7 @@ internal class TermuxPackages(private val context: Context) {
      * .deb 是 ar 归档：`!<arch>\n` 开头，里面依次是 debian-binary /
      * control.tar.* / data.tar.*。只取 data.tar.*，其余跳过。
      */
-    private fun unpackDeb(deb: File, outDir: File, id: String) {
+    private fun unpackDeb(deb: File, outDir: File, id: String, onBytes: (Long) -> Unit = {}) {
         deb.inputStream().buffered().use { input ->
             val magic = ByteArray(8)
             if (!readFully(input, magic, 8)) throw IllegalStateException("不是合法的 deb（文件太短）")
@@ -553,7 +564,7 @@ internal class TermuxPackages(private val context: Context) {
                     ?: throw IllegalStateException("deb 头部损坏")
                 if (size < 0 || size > MAX_DOWNLOAD) throw IllegalStateException("deb 条目过大")
                 if (name.startsWith("data.tar")) {
-                    extractTarStream(input, size, name, outDir, id)
+                    extractTarStream(input, size, name, outDir, id, onBytes)
                     return
                 }
                 skipFully(input, size + (size % 2))
@@ -563,7 +574,8 @@ internal class TermuxPackages(private val context: Context) {
     }
 
     /** 读 size 字节的 data.tar.*（xz / gz / 未压缩）解到 outDir。 */
-    private fun extractTarStream(input: InputStream, size: Long, name: String, outDir: File, id: String) {
+    private fun extractTarStream(input: InputStream, size: Long, name: String, outDir: File, id: String,
+                                 onBytes: (Long) -> Unit = {}) {
         val head = ByteArray(6)
         if (size < 6 || !readFully(input, head, 6)) throw IllegalStateException("data.tar 为空")
         val isXz = head[0] == 0xFD.toByte() && head[1] == '7'.code.toByte() && head[2] == 'z'.code.toByte()
@@ -598,7 +610,7 @@ internal class TermuxPackages(private val context: Context) {
             // 64 MB 字典上限与 RuntimeInstaller 一致：Termux 包的 xz 字典远小于它，
             // 超出会抛 MemoryLimitException 而不是默默吃掉内存。
             org.tukaani.xz.XZInputStream(wrapped, 64 * 1024 * 1024).use { xz ->
-                extractTar(xz.buffered(), outDir)
+                extractTar(xz.buffered(), outDir, onBytes)
             }
             return
         }
@@ -625,7 +637,7 @@ internal class TermuxPackages(private val context: Context) {
             }
         }
         val plain: InputStream = if (isGz) java.util.zip.GZIPInputStream(wrapped) else wrapped
-        plain.use { extractTar(it, outDir) }
+        plain.use { extractTar(it, outDir, onBytes) }
     }
 
     /**
@@ -633,9 +645,11 @@ internal class TermuxPackages(private val context: Context) {
      * 软链目标也要做前缀重写：相对链接校验不许跑出 outDir，
      * 绝对链接只接受 /data/data/com.termux/... 下的（换成等长别名）。
      */
-    private fun extractTar(input: InputStream, outDir: File) {
+    private fun extractTar(input: InputStream, outDir: File, onBytes: (Long) -> Unit = {}) {
         var entries = 0
         var total = 0L
+        var nextReport = 16L * 1024 * 1024
+        val copyBuf = ByteArray(64 * 1024)
         val header = ByteArray(512)
         val rootPath = outDir.toPath().normalize()
         var longName: String? = null
@@ -710,15 +724,18 @@ internal class TermuxPackages(private val context: Context) {
             dest.parentFile?.mkdirs()
             FileOutputStream(dest).use { out ->
                 var left = size
-                val buf = ByteArray(64 * 1024)
                 while (left > 0) {
-                    val want = minOf(left, buf.size.toLong()).toInt()
-                    val r = input.read(buf, 0, want)
+                    val want = minOf(left, copyBuf.size.toLong()).toInt()
+                    val r = input.read(copyBuf, 0, want)
                     if (r <= 0) throw IllegalStateException("归档被截断")
-                    out.write(buf, 0, r)
+                    out.write(copyBuf, 0, r)
                     left -= r
                     total += r
                     if (total > MAX_UNPACKED) throw IllegalStateException("解压后总大小超过上限")
+                    if (total >= nextReport) {
+                        nextReport = total + 16L * 1024 * 1024
+                        onBytes(total)
+                    }
                 }
             }
             skipFully(input, padded - size)
@@ -769,56 +786,109 @@ internal class TermuxPackages(private val context: Context) {
      * 替换成等长的本应用别名（27 字节）。长度不变 => 原地替换。
      * 返回替换后仍残留的 `/data/data/com.termux`（没有 /files 的）出现次数。
      */
-    private fun rewritePrefix(root: File, alias: String): Int {
+    private fun rewritePrefix(root: File, alias: String, onProgress: (Long, Long) -> Unit = { _, _ -> }): Int {
         val from = FROM_FILES.toByteArray(Charsets.UTF_8)
         val to = alias.toByteArray(Charsets.UTF_8)
         if (from.size != to.size) throw IllegalStateException("前缀长度不一致，拒绝重写")
         val fromRoot = FROM_ROOT.toByteArray(Charsets.UTF_8)
-        var leftovers = 0
+        val files = ArrayList<File>()
+        var totalBytes = 0L
         walkFiles(root) { f ->
-            if (f.length() > 256L * 1024 * 1024) return@walkFiles
-            val data = f.readBytes()
-            var hit = false
-            var i = 0
-            val limit = data.size - from.size
-            while (i <= limit) {
-                if (data[i] == from[0]) {
-                    var match = true
-                    for (k in 1 until from.size) {
-                        if (data[i + k] != from[k]) { match = false; break }
-                    }
-                    if (match) {
-                        System.arraycopy(to, 0, data, i, to.size)
+            files.add(f)
+            totalBytes += f.length()
+        }
+        if (files.isEmpty()) { onProgress(0, 0); return 0 }
+        var leftovers = 0
+        var doneBytes = 0L
+        var lastAt = 0L
+        for (f in files) {
+            val len = f.length()
+            if (len >= fromRoot.size) leftovers += rewriteFilePrefix(f, from, to, fromRoot)
+            doneBytes += len
+            val now = System.currentTimeMillis()
+            if (now - lastAt >= 300 || doneBytes >= totalBytes) {
+                lastAt = now
+                onProgress(doneBytes, totalBytes)
+            }
+        }
+        onProgress(doneBytes, totalBytes)
+        return leftovers
+    }
+
+    /**
+     * 流式原地替换单个文件里的等长前缀：1 MB 块 + 模式长度重叠。
+     * 以前 readBytes() 整文件读进内存 —— ghc 的 247 MB 文件会直接 OOM，
+     * 超过 256 MB 的 .p.a 还被跳过没重写。现在内存占用恒定，且全程有进度。
+     */
+    private fun rewriteFilePrefix(f: File, from: ByteArray, to: ByteArray, fromRoot: ByteArray): Int {
+        val pat = maxOf(from.size, fromRoot.size)
+        val buf = ByteArray(1024 * 1024 + pat)
+        var leftovers = 0
+        java.io.RandomAccessFile(f, "rw").use { raf ->
+            val len = raf.length()
+            var pos = 0L
+            while (pos < len) {
+                raf.seek(pos)
+                val want = minOf(buf.size.toLong(), len - pos).toInt()
+                var n = 0
+                while (n < want) {
+                    val r = raf.read(buf, n, want - n)
+                    if (r <= 0) break
+                    n += r
+                }
+                if (n <= 0) break
+                val last = pos + n >= len
+                val maxStart = if (last) n - fromRoot.size + 1 else n - pat + 1
+                var i = 0
+                var hit = false
+                while (i < maxStart) {
+                    if (i + from.size <= n && matchesAt(buf, i, from)) {
+                        System.arraycopy(to, 0, buf, i, to.size)
                         hit = true
                         i += from.size
                         continue
                     }
+                    if (i + fromRoot.size <= n && matchesAt(buf, i, fromRoot)) {
+                        leftovers++
+                        i += fromRoot.size
+                        continue
+                    }
+                    i++
                 }
-                i++
-            }
-            if (hit) FileOutputStream(f).use { it.write(data) }
-            // 残留统计（不含已替换掉的）
-            var j = 0
-            val lim2 = data.size - fromRoot.size
-            while (j <= lim2) {
-                var m = true
-                for (k in fromRoot.indices) {
-                    if (data[j + k] != fromRoot[k]) { m = false; break }
+                if (hit) {
+                    raf.seek(pos)
+                    raf.write(buf, 0, n)
                 }
-                if (m) { leftovers++; j += fromRoot.size } else j++
+                if (last) break
+                pos += maxStart
             }
         }
         return leftovers
     }
 
+    private fun matchesAt(buf: ByteArray, off: Int, pat: ByteArray): Boolean {
+        for (k in pat.indices) if (buf[off + k] != pat[k]) return false
+        return true
+    }
+
     // ---------------- 合并 ----------------
 
     /** 把 staging 内容合并进 usr/，返回新增的相对路径列表（供卸载）。 */
-    private fun mergeTree(stage: File, usr: File): List<String> {
+    private fun mergeTree(stage: File, usr: File, onProgress: (Long, Long) -> Unit = { _, _ -> }): List<String> {
         val added = ArrayList<String>()
-        val base = stage.absolutePath.length + 1
+        val files = ArrayList<File>()
+        var totalBytes = 0L
         walkAll(stage) { f ->
+            files.add(f)
+            if (!Files.isSymbolicLink(f.toPath())) totalBytes += f.length()
+        }
+        if (files.isEmpty()) { onProgress(0, 0); return added }
+        val base = stage.absolutePath.length + 1
+        var doneBytes = 0L
+        var lastAt = 0L
+        for (f in files) {
             val rel = f.absolutePath.substring(base)
+            val len = if (Files.isSymbolicLink(f.toPath())) 0L else f.length()
             val dst = File(usr, rel)
             dst.parentFile?.mkdirs()
             try {
@@ -836,7 +906,14 @@ internal class TermuxPackages(private val context: Context) {
             } catch (t: Throwable) {
                 Log.w(TAG, "merge failed: $rel", t)
             }
+            doneBytes += len
+            val now = System.currentTimeMillis()
+            if (now - lastAt >= 300 || doneBytes >= totalBytes) {
+                lastAt = now
+                onProgress(doneBytes, totalBytes)
+            }
         }
+        onProgress(doneBytes, totalBytes)
         return added
     }
 
@@ -877,6 +954,15 @@ internal class TermuxPackages(private val context: Context) {
             return done
         } finally {
             try { conn.disconnect() } catch (ignored: Throwable) { }
+        }
+    }
+
+    private fun fmtBytes(n: Long): String {
+        return when {
+            n >= 1024L * 1024 * 1024 -> String.format(java.util.Locale.US, "%.2f GB", n / 1073741824.0)
+            n >= 1024L * 1024 -> String.format(java.util.Locale.US, "%.1f MB", n / 1048576.0)
+            n >= 1024L -> String.format(java.util.Locale.US, "%.0f KB", n / 1024.0)
+            else -> "$n B"
         }
     }
 

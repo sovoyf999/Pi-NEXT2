@@ -296,5 +296,95 @@ function runIn(dir) {
   chk("runtime_ready_gate_rejected", r.code !== 0 && /runtime_ready_gate/.test(r.out), r.out.slice(-200));
 }
 
+// 28. 解包进度回调被删 → 红（大包又会卡在 0）
+{
+  const r = runIn(makeRepo({
+    "pi-app/src/main/java/dev/pidesktop/TermuxPackages.kt": (s) =>
+      s.replace("if (total >= nextReport)", "if (false)"),
+  }));
+  chk("unpack_progress_rejected", r.code !== 0 && /termux_unpack_progress/.test(r.out), r.out.slice(-200));
+}
+
+// 29. 前缀重写退回整文件 readBytes → 红
+{
+  const r = runIn(makeRepo({
+    "pi-app/src/main/java/dev/pidesktop/TermuxPackages.kt": (s) =>
+      s.replace("private fun rewriteFilePrefix(", "private fun rewriteFilePrefixOld("),
+  }));
+  chk("rewrite_streaming_rejected", r.code !== 0 && /termux_rewrite_streaming/.test(r.out), r.out.slice(-200));
+}
+
+// 30. 队列去重被删 → 红
+{
+  const r = runIn(makeRepo({
+    "pi-app/src/main/assets/components-panel.js": (s) =>
+      s.replace(/if \(id0 === tcurrent \|\| tbusy\.indexOf\(id0\) >= 0\) continue;\s*if \(tqueue\.indexOf\(id0\) >= 0 \|\| addedIds\.indexOf\(id0\) >= 0\) continue;/, ""),
+  }));
+  chk("queue_dedupe_rejected", r.code !== 0 && /termux_queue_dedupe/.test(r.out), r.out.slice(-200));
+}
+
+// 31. 进度文案去重被删 → 红（合并到运行时 合并到运行时）
+{
+  const r = runIn(makeRepo({
+    "pi-app/src/main/assets/components-panel.js": (s) =>
+      s.replace("if (extra === label || extra === String(p.phase || '')) extra = '';", "if (false) extra = '';"),
+  }));
+  chk("progress_text_dedupe_rejected", r.code !== 0 && /termux_progress_text_dedupe/.test(r.out), r.out.slice(-200));
+}
+
+// 32. 组件库弹窗圆角退回 → 红
+{
+  const r = runIn(makeRepo({
+    "pi-app/src/main/assets/app.css": (s) =>
+      s.replace("border-radius: var(--radius-sheet, 26px) var(--radius-sheet, 26px) 0 0 !important; background-clip: padding-box;", "border-radius: 0;"),
+  }));
+  chk("comp_sheet_radius_rejected", r.code !== 0 && /comp_sheet_radius/.test(r.out), r.out.slice(-200));
+}
+
+// 33. 操作行按钮可被 flex 压缩 → 红
+{
+  const r = runIn(makeRepo({
+    "pi-app/src/main/assets/app.css": (s) =>
+      s.replace("flex: 0 0 auto; /* 不许被 flex 压缩：否则圆形按钮被挤成椭圆、图标跟着缩 */", "flex: 1;"),
+  }));
+  chk("msg_act_shrink_rejected", r.code !== 0 && /msg_act_no_shrink/.test(r.out), r.out.slice(-200));
+}
+
+// 34. get_state 不再清理残留状态 → 红
+{
+  const r = runIn(makeRepo({
+    "pi-app/src/main/assets/app.js": (s) =>
+      s.replace("else if (S.streaming || (slot != null && slots[slot] && slots[slot].streaming)) {", "else if (false && (slot != null && slots[slot] && slots[slot].streaming)) {"),
+  }));
+  chk("state_reconcile_rejected", r.code !== 0 && /state_reconcile_not_streaming/.test(r.out), r.out.slice(-200));
+}
+
+// 35. agent_settled finally 兜底被删 → 红
+{
+  const r = runIn(makeRepo({
+    "pi-app/src/main/assets/app.js": (s) =>
+      s.replace("if (!settledOk) {", "if (false) {"),
+  }));
+  chk("agent_settled_finally_rejected", r.code !== 0 && /agent_settled_finally/.test(r.out), r.out.slice(-200));
+}
+
+// 36. message_end 后不再 get_state 对账 → 红
+{
+  const r = runIn(makeRepo({
+    "pi-app/src/main/assets/app.js": (s) =>
+      s.replace("if (stopR && stopR !== 'toolUse') {", "if (false) {"),
+  }));
+  chk("message_end_reconcile_rejected", r.code !== 0 && /message_end_reconcile/.test(r.out), r.out.slice(-200));
+}
+
+// 37. 检查更新退回只更第一个 → 红
+{
+  const r = runIn(makeRepo({
+    "pi-app/src/main/assets/components-panel.js": (s) =>
+      s.replace("function tUpdNext()", "function tUpdNextOld()"),
+  }));
+  chk("update_all_rejected", r.code !== 0 && /termux_update_all/.test(r.out), r.out.slice(-200));
+}
+
 console.log(fail ? `FAILED ${fail} / ${pass + fail}` : `ok termux-packages self-test: ${pass} checks`);
 process.exit(fail ? 1 : 0);
