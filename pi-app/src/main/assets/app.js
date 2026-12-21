@@ -4230,9 +4230,15 @@
       }
       case 'agent_end':
         if (ev.willRetry) setStatus('busy', '重试中');
+        // 模型这一轮已经结束，但 Pi 在发 agent_settled 之前还会跑扩展的
+        // 收工钩子（治理门禁可能跑几十秒）。这期间显示「收尾中」，别让用户
+        // 看到模型已经答完还挂着「干活中」以为卡死。
+        else if (slot === activeSlot && S.streaming) setStatus('busy', '收尾中');
         break;
       case 'agent_settled': {
         var fsl = slots[slot];
+        var settledOk = false;
+        try {
         S.turnOpen = false;
         fsl.turnStartedAt = 0;
         fsl.currentTool = '';
@@ -4316,6 +4322,19 @@
         sendCmd('get_session_stats');
         if (slot === activeSlot) setTimeout(enforceThink, 260);
         if (slot === activeSlot && S.permRestartPending) { S.permRestartPending = false; try { restartRpc(); } catch (e) {} }
+        settledOk = true;
+        } finally {
+          // 无论收尾流程里哪一步抛错，都不能把界面留在「干活中」+ 停止按钮。
+          if (!settledOk) {
+            try {
+              fsl.turnState = 'idle';
+              fsl.turnStartedAt = 0;
+              fsl.currentTool = '';
+              setSendStop(false, slot);
+              if (slot === activeSlot) setStatus('live', '就绪');
+            } catch (e) {}
+          }
+        }
         break;
       }
       case 'message_start':
@@ -4333,6 +4352,13 @@
           // 每条回复落地就刷一次统计：token 用量随消息落账，等整轮结束（agent_settled）
           // 才刷的话，多步任务跑几分钟右上角「今日 / 本次」都纹丝不动。
           try { sendCmdTo(slot, 'get_session_stats', {}, null); } catch (e) {}
+          // 兜底对账：模型已经以 stop/aborted 收尾但 agent_settled 没送到时
+          // （例如收尾钩子或事件丢失），主动查一次 get_state；服务端说没在跑
+          // 就把「干活中」和停止按钮清掉，不能让会话结束后界面一直转。
+          var stopR = String(ev.message.stopReason || '');
+          if (stopR && stopR !== 'toolUse') {
+            setTimeout(function () { try { sendCmdTo(slot, 'get_state'); } catch (e) {} }, 350);
+          }
         }
         break;
       case 'tool_execution_start':
@@ -4483,6 +4509,22 @@
         if (d.isStreaming) {
           setSendStop(true, slot == null ? renderSlot : slot);
           setStatus('busy', '干活中');
+        } else if (S.streaming || (slot != null && slots[slot] && slots[slot].streaming)) {
+          // 服务端明确报 isStreaming=false：本地残留的「干活中」/停止按钮是
+          // 丢了 agent_settled 的陈旧状态（用户实测「会话结束了还在运行中」）。
+          var stslot = slot == null ? renderSlot : slot;
+          setSendStop(false, stslot);
+          S.streaming = false;
+          if (slots[stslot]) {
+            slots[stslot].streaming = false;
+            slots[stslot].turnState = 'idle';
+            slots[stslot].currentTool = '';
+            slots[stslot].currentToolDetail = '';
+            slots[stslot].turnStartedAt = 0;
+            try { settleToolCards(slots[stslot], false); } catch (e) {}
+          }
+          if (stslot === activeSlot) setStatus('live', '就绪');
+          try { renderSlotChips(); } catch (e) {}
         }
         break;
       case 'get_available_models':
@@ -14738,7 +14780,11 @@ var slashCache = { at: 0, prompts: [], skills: [] };
           try { addNotice('无法解析 Pi 输出：' + String(text).slice(0, 120)); } catch (e2) {}
           continue;
         }
-        try { handleRecord(rec, slot); any = true; } catch (e3) {}
+        try { handleRecord(rec, slot); any = true; } catch (e3) {
+          // 以前这里静默吞掉异常：某个事件处理抛错后整套收尾（比如
+          // agent_settled 清「干活中」）就可能半途而废。至少留下日志。
+          try { console.error('handleRecord failed:', rec && rec.type, e3); } catch (e4) {}
+        }
       }
     });
     if (any) renderSlotChipsIfChanged();

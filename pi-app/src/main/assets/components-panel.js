@@ -496,6 +496,16 @@
     return map[phase] || (phase || '处理中');
   }
 
+  function tprogressText(p) {
+    p = p || {};
+    var label = tphaseText(p.phase);
+    var extra = String(p.message || '').trim();
+    // 原生消息和阶段名相同（"合并到运行时"）时不要拼两遍。
+    if (extra === label || extra === String(p.phase || '')) extra = '';
+    if (p.total > 0) return label + '  ' + fmtSize(p.done) + ' / ' + fmtSize(p.total);
+    return label + (extra ? '  ' + extra : '');
+  }
+
   function tappendProgress(row, id) {
     var p = tprogress[id] || {};
     var bar = document.createElement('div');
@@ -510,9 +520,7 @@
     var pn = document.createElement('small');
     pn.className = 'comp-desc';
     pn.setAttribute('data-progress-text', id);
-    pn.textContent = tphaseText(p.phase) + (p.total > 0
-      ? '  ' + fmtSize(p.done) + ' / ' + fmtSize(p.total)
-      : (p.message ? '  ' + p.message : ''));
+    pn.textContent = tprogressText(p);
     row.appendChild(pn);
   }
 
@@ -548,9 +556,7 @@
       }
     }
     if (pn) {
-      pn.textContent = tphaseText(p.phase) + (p.total > 0
-        ? '  ' + fmtSize(p.done) + ' / ' + fmtSize(p.total)
-        : (p.message ? '  ' + p.message : ''));
+      pn.textContent = tprogressText(p);
     }
     return true;
   }
@@ -733,7 +739,9 @@
     ovNote.textContent = tmirrorName(minfo && minfo.current ? minfo.current : 'tuna') + '的 Termux 官方包，SHA-256 校验后装进应用运行时。先装必装基础库，可选工具就能用了。';
     ov.appendChild(ovNote);
 
-    if (tcurrent && tbusy.indexOf(tcurrent) >= 0) tappendProgress(ov, tcurrent);
+    // 全部装完（pendingN=0）就不再画进度：哪怕有迟到的状态没清掉，
+    // 也不能出现「已装 226/226」还挂着「下载 10 MB / 215.9 MB」。
+    if (pendingN > 0 && tcurrent && tbusy.indexOf(tcurrent) >= 0) tappendProgress(ov, tcurrent);
 
     var ovActs = document.createElement('div');
     ovActs.className = 'comp-actions';
@@ -879,12 +887,28 @@
         return;
       }
     } catch (e) { }
-    for (var i = 0; i < ids.length; i++) tqueue.push(ids[i]);
+    // 去重：已装的、正在装的、排队中的都不再入队。
+    // 以前重复点击「全部安装」会把同一个包（比如 216 MB 的 ghc）排两遍：
+    // 第一遍装完已装数变成 226/226，第二遍又从头下载 → 界面显示「全部已安装」
+    // 却还挂着「下载 10.0 MB / 215.9 MB」的进度条。
+    var fresh = null;
+    try { fresh = tload(true); } catch (e) { fresh = null; }
+    var instNow = (fresh && fresh.installed) || {};
+    var addedIds = [];
+    for (var i = 0; i < ids.length; i++) {
+      var id0 = ids[i];
+      if (!id0 || instNow[id0]) continue;
+      if (id0 === tcurrent || tbusy.indexOf(id0) >= 0) continue;
+      if (tqueue.indexOf(id0) >= 0 || addedIds.indexOf(id0) >= 0) continue;
+      addedIds.push(id0);
+    }
+    if (!addedIds.length) { render(); return; }
+    for (var j = 0; j < addedIds.length; j++) tqueue.push(addedIds[j]);
     // 整条队列先交给原生并行预取（4 条连接）。安装线程仍然串行解包合并，
     // 但轮到某个包时它多半已经躺在缓存里了 —— 这是「下载慢」的主要来源。
     var ab = bridge();
     if (ab && typeof ab.termuxPrefetch === 'function') {
-      try { ab.termuxPrefetch(JSON.stringify(ids)); } catch (e) {}
+      try { ab.termuxPrefetch(JSON.stringify(addedIds)); } catch (e) {}
     }
     if (!tcurrent) tstep();
     render();
@@ -977,21 +1001,31 @@
     var more = stale.length > 5 ? (' 等 ' + stale.length + ' 个') : '';
     askConfirm('有 ' + stale.length + ' 个包可更新：' + names + more + '。现在更新？', function (yes) {
       if (!yes) return;
-      // 更新 = 先卸再装，避免半个版本混在一起
-      var ids = stale.map(function (p) { return p.id; });
-      (function next(i) {
-        if (i >= ids.length) { toast('更新完成'); render(); return; }
-        var ab = bridge();
-        if (!ab || typeof ab.termuxRemove !== 'function') { toast('接口未连接'); return; }
-        tprogress[ids[i]] = { done: 0, total: 0, phase: 'removed', message: '' };
-        tmarkBusy(ids[i], true);
-        pendingUpd[ids[i]] = true;
-        render();
-        try { ab.termuxRemove(ids[i]); } catch (e) { tmarkBusy(ids[i], false); next(i + 1); }
-      })(0);
+      // 更新 = 逐个「先卸再装」，避免半个版本混在一起。
+      // 以前只调度了 ids[0]，后面的包永远不会更新。
+      tUpdQueue = stale.map(function (p) { return p.id; });
+      tUpdNext();
     });
   }
   var pendingUpd = {};
+  var tUpdQueue = [];
+  function tUpdNext() {
+    if (!tUpdQueue.length) { toast('更新完成'); render(); return; }
+    if (tcurrent || tqueue.length || tbusy.length) { setTimeout(tUpdNext, 300); return; }
+    var id = tUpdQueue.shift();
+    var ab = bridge();
+    if (!ab || typeof ab.termuxRemove !== 'function') { toast('接口未连接'); return; }
+    tprogress[id] = { done: 0, total: 0, phase: 'removed', message: '' };
+    tmarkBusy(id, true);
+    pendingUpd[id] = true;
+    render();
+    try { ab.termuxRemove(id); } catch (e) {
+      tmarkBusy(id, false);
+      delete pendingUpd[id];
+      delete tprogress[id];
+      tUpdNext();
+    }
+  }
 
   function tremove(id) {
     var ab = bridge();
@@ -1032,8 +1066,11 @@
     if (e.phase === 'removed') {
       if (pendingUpd[id]) {
         delete pendingUpd[id];
-        // 更新流程：卸完立刻装新版本
-        tqueuePush(tplan([id]));
+        // 更新流程：卸完立刻装新版本；装完后由 tUpdNext 轮询到空闲再更新下一个。
+        if (e.ok === false) { tUpdNext(); return; }
+        var plan = tplan([id]);
+        if (plan.length) tqueuePush(plan);
+        tUpdNext();
         return;
       }
       toast(e.message || (e.ok === false ? '卸载失败' : '已卸载'));
@@ -1043,6 +1080,7 @@
     if (e.ok === false) {
       tqueue = [];
       tcurrent = '';
+      if (tbusy.length === 0) tprogress = {};
       // 失败也要收掉前台服务通知，否则通知栏那条「正在安装组件」永远挂着。
       try { var abe = bridge(); if (abe && typeof abe.termuxEndBatch === 'function') abe.termuxEndBatch(); } catch (err) {}
       toast(e.message || '安装失败');
@@ -1052,6 +1090,8 @@
     if (tcurrent === id && tqueue.length > 0) { tstep(); return; }
     if (tcurrent === id) tcurrent = '';
     if (tqueue.length === 0 && tbusy.length === 0) {
+      // 队列结束：清掉任何残留的进度状态，界面只留「全部已安装」。
+      tprogress = {};
       try { var abx = bridge(); if (abx && typeof abx.termuxEndBatch === 'function') abx.termuxEndBatch(); } catch (err) {}
     }
     toast(e.message || '安装完成');

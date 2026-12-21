@@ -326,6 +326,64 @@ chk("from_prefix_27_bytes", Buffer.byteLength(FROM_FILES, "utf8") === 27);
     && /展开运行时/.test(appJs)
     && /runtimeReady/.test(panel),
     "前端闸门必须等运行时就绪，组件库安装也要等运行时");
+  // 解包不能停在 0：解包/前缀重写/合并三阶段都必须持续回调进度；
+  // 前缀重写改为流式，不能再 readBytes() 整文件（ghc 247 MB 文件会 OOM，
+  // >256 MB 的 .p.a 以前还被静默跳过）。
+  chk("termux_unpack_progress", /unpackDeb\(deb, stage, id\) \{ done ->/.test(tpCode)
+    && /listener\.progress\(id, "extract", 0, 0, fmtBytes\(done\)\)/.test(tpCode)
+    && /if \(total >= nextReport\)/.test(tpCode)
+    && /rewritePrefix\(stage, alias\) \{ done, total ->/.test(tpCode)
+    && /mergeTree\(stage, usrDir\(context\)\) \{ done, total ->/.test(tpCode),
+    "解包/重写/合并必须持续上报进度，不能卡在 0");
+  chk("termux_rewrite_streaming", !/f\.readBytes\(\)/.test(tpCode)
+    && !/256L \* 1024 \* 1024/.test(tpCode)
+    && /private fun rewriteFilePrefix\(/.test(tpCode)
+    && /RandomAccessFile\(f, "rw"\)/.test(tpCode),
+    "前缀重写必须流式分块，不能整文件读内存或跳过 256 MB 以上文件");
+  // 安装队列去重 + 进度文案去重 + 全装完不残留进度条
+  chk("termux_queue_dedupe", /instNow\[id0\]/.test(panel)
+    && /if \(id0 === tcurrent \|\| tbusy\.indexOf\(id0\) >= 0\) continue;\s*if \(tqueue\.indexOf\(id0\) >= 0 \|\| addedIds\.indexOf\(id0\) >= 0\) continue;/.test(panel),
+    "重复点全部安装不能把同一个包排两遍（否则全装完还显示下载进度）");
+  chk("termux_progress_text_dedupe", /function tprogressText\(p\)/.test(panel)
+    && /extra === label \|\| extra === String\(p\.phase/.test(panel)
+    && !/tphaseText\(p\.phase\) \+ \(p\.total > 0/.test(panel),
+    "阶段名和 message 相同不能显示两遍（合并到运行时 合并到运行时）");
+  chk("termux_no_stale_progress", /pendingN > 0 && tcurrent && tbusy\.indexOf\(tcurrent\) >= 0/.test(panel)
+    && /tprogress = \{\}/.test(panel),
+    "全部装完后不能再显示下载进度条");
+  chk("termux_update_all", /function tUpdNext\(\)/.test(panel)
+    && /tUpdQueue = stale\.map/.test(panel)
+    && /if \(plan\.length\) tqueuePush\(plan\);\s*tUpdNext\(\);/.test(panel),
+    "检查更新的多个包要逐个卸+装到完，不能只更新第一个");
+  // 组件库弹窗圆角：will-change 会把固定弹层提成合成层，Android WebView
+  // 在 overflow:auto 下丢掉 border-radius；去掉 will-change 并用统一弹层圆角。
+  const cssCode = css.replace(/\/\*[\s\S]*?\*\//g, "");
+  chk("comp_sheet_radius", /#compSheet \{[^}]*border-radius: var\(--radius-sheet, 26px\) var\(--radius-sheet, 26px\) 0 0/.test(cssCode)
+    && !/#drawer, #compSheet, #settingsSheet/.test(cssCode)
+    && !/#compSheet[^{\n]*\{[^}]*will-change/.test(cssCode),
+    "组件库弹窗必须保持圆角，不能被 will-change 合成层吃掉");
+  // 消息操作行：圆形按钮 flex 压缩后变椭圆、图标跟着被挤小
+  chk("msg_act_no_shrink", /\.msg-actions \{[^}]*flex-wrap: wrap/.test(css)
+    && /\.msg-act \{[^}]*flex: 0 0 auto/.test(css)
+    && /\.msg-act\.has-label \{[^}]*flex: 0 0 auto/.test(css)
+    && /\.msg-act\.has-label \.icon \{[^}]*width: 17px/.test(css),
+    "操作行按钮和胶囊不能被 flex 压扁，图标保持原尺寸");
+  // 会话结束仍在运行中：get_state 明确 isStreaming=false 时必须清掉本地残留状态；
+  // agent_settled 任何一步抛错也要在 finally 里收尾。
+  const gsBlock = appJs.slice(appJs.indexOf("case 'get_state':"), appJs.indexOf("case 'get_available_models':"));
+  chk("state_reconcile_not_streaming", /if \(d\.isStreaming\)/.test(gsBlock)
+    && /else if \(S\.streaming \|\|/.test(gsBlock)
+    && /setSendStop\(false, stslot\)/.test(gsBlock)
+    && /settleToolCards\(slots\[stslot\], false\)/.test(gsBlock),
+    "get_state 返回 isStreaming=false 时必须清掉「干活中」和停止按钮");
+  const asBlock = appJs.slice(appJs.indexOf("case 'agent_settled':"), appJs.indexOf("case 'message_start':"));
+  chk("agent_settled_finally", /var settledOk = false/.test(asBlock)
+    && /try \{/.test(asBlock) && /finally \{/.test(asBlock)
+    && /if \(!settledOk\)/.test(asBlock)
+    && /setSendStop\(false, slot\)/.test(asBlock),
+    "agent_settled 收尾必须有 finally 兜底，不能把界面留在干活中");
+  chk("message_end_reconcile", /stopR && stopR !== 'toolUse'[\s\S]{0,220}get_state/.test(appJs),
+    "模型 stop 收尾后要主动 get_state 对账，agent_settled 丢失也能停下");
 }
 
 console.log(fail ? `FAILED ${fail} / ${pass + fail}` : `ok termux-packages gate: ${pass} checks`);

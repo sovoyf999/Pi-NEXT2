@@ -224,7 +224,68 @@ function probeSource(names) {
                   strayToolCards: chat.querySelectorAll('.tool').length,
                   todoText: doneText,
                 };
-                finish();
+                // 会话结束对账：agent_start 后服务端 get_state 明确说没在跑，
+                // 必须撤掉停止按钮和「干活中」，不能一直显示运行中。
+                ev({ type: 'agent_start' });
+                var sb = document.getElementById('stopBtn');
+                var hadStop = !!(sb && !sb.classList.contains('hidden'));
+                ev({ type: 'response', id: null, command: 'get_state', success: true, data: { isStreaming: false } });
+                setTimeout(function () {
+                  var st = document.getElementById('statusText');
+                  out.reconcile = {
+                    hadStop: hadStop,
+                    stopHiddenAfter: !!(sb && sb.classList.contains('hidden')),
+                    status: st ? String(st.textContent || '') : '',
+                  };
+                  // 组件库安装队列：连点两次「全部安装」不能把同一个包排两遍；
+                  // 进度文案不能重复；全部装完后不能残留进度条。
+                  var reg = {};
+                  var tcalls = [];
+                  var pkgs = [
+                    { id: 'ta', name: 'TA', desc: '', cat: 'cli', group: 'optional', version: '1', url: 'https://x/a', sha256: 'a'.repeat(64), size: 1000, requires: [] },
+                    { id: 'tb', name: 'TB', desc: '', cat: 'cli', group: 'optional', version: '1', url: 'https://x/b', sha256: 'a'.repeat(64), size: 2000, requires: [] },
+                  ];
+                  try {
+                    window.AndroidBridge.runtimeReady = function () { return true; };
+                    window.AndroidBridge.termuxList = function () {
+                      return JSON.stringify({ ok: true, aliasOk: true, packages: pkgs, installed: reg });
+                    };
+                    window.AndroidBridge.termuxPrefetch = function (ids) { tcalls.push('prefetch:' + ids); };
+                    window.AndroidBridge.termuxInstall = function (id) { tcalls.push('install:' + id); };
+                    window.AndroidBridge.termuxEndBatch = function () { tcalls.push('end'); };
+                    window.piConfirmDialog = function () { return Promise.resolve(true); };
+                  } catch (e) {}
+                  window.piOpenComponents(false);
+                  var cbtn = document.querySelector('#compSheet .cl-primary-chip');
+                  if (!cbtn) { out.compPanel = { error: 'no_all_button' }; finish(); return; }
+                  cbtn.click();
+                  cbtn.click();
+                  setTimeout(function () {
+                    var pt0 = document.querySelector('#compSheet [data-progress-text]');
+                    window.piTermuxProgress({ id: 'ta', phase: 'merge', done: 0, total: 0, message: '合并到运行时' });
+                    setTimeout(function () {
+                      var pt1 = document.querySelector('#compSheet [data-progress-text]');
+                      var txt1 = pt1 ? String(pt1.textContent || '') : '';
+                      reg.ta = { version: '1' };
+                      window.piTermuxResult({ id: 'ta', ok: true, phase: 'done', message: 'TA 已安装' });
+                      setTimeout(function () {
+                        reg.tb = { version: '1' };
+                        window.piTermuxResult({ id: 'tb', ok: true, phase: 'done', message: 'TB 已安装' });
+                        setTimeout(function () {
+                          var ov = document.querySelector('#compSheet .cl-ov');
+                          out.compPanel = {
+                            calls: tcalls.slice(),
+                            progressText: txt1,
+                            progressLeft: document.querySelectorAll('#compSheet [data-progress-for]').length,
+                            allDone: !!(ov && /全部已安装/.test(String(ov.textContent || ''))),
+                          };
+                          try { window.piCloseComponents(); } catch (e) {}
+                          finish();
+                        }, 160);
+                      }, 120);
+                    }, 50);
+                  }, 120);
+                }, 120);
               }, 260);
             }, 260);
           }, 350);
@@ -238,6 +299,35 @@ function probeSource(names) {
   //   tgMainH      工作记录标题栏里「标题 + 当前动作」那块的高度。column 布局是两行。
   function measureLayout() {
     var r = {};
+    try {
+      var cse = document.getElementById('compSheet');
+      if (cse) {
+        var ccs = getComputedStyle(cse);
+        r.compRadius = parseFloat(ccs.borderTopLeftRadius) || 0;
+        r.compWillChange = ccs.willChange || '';
+      }
+      var aw = document.createElement('div');
+      aw.className = 'msg-actions';
+      aw.style.cssText = 'position:absolute;left:-9999px;top:0;width:260px';
+      for (var ai = 0; ai < 4; ai++) {
+        var ab = document.createElement('button');
+        ab.className = 'msg-act';
+        ab.innerHTML = '<svg class="icon"></svg>';
+        aw.appendChild(ab);
+      }
+      var pill = document.createElement('button');
+      pill.className = 'msg-act has-label';
+      pill.innerHTML = '<svg class="icon"></svg><span>产出文件</span>';
+      aw.appendChild(pill);
+      document.body.appendChild(aw);
+      var r0 = aw.querySelector('.msg-act').getBoundingClientRect();
+      var r1 = pill.getBoundingClientRect();
+      var ri = pill.querySelector('.icon').getBoundingClientRect();
+      r.msgActSquare = Math.abs(r0.width - r0.height) < 1.5 && Math.abs(r0.width - 40) < 1.5;
+      r.msgActW = Math.round(r0.width); r.msgActH = Math.round(r0.height);
+      r.msgPillIcon = Math.round(ri.width);
+      aw.parentNode.removeChild(aw);
+    } catch (e) {}
     var line = document.getElementById('statusLine');
     var txt = document.getElementById('statusText');
     if (line && txt) {
@@ -652,6 +742,31 @@ function main() {
     }
     if (!I.first) {
       problems.push("中断提醒卡片不在消息区最前面：展开的任务清单会把它顶出屏幕");
+    }
+    const W = probe.layout || {};
+    if (!(W.compRadius >= 20) || /transform/.test(String(W.compWillChange || ""))) {
+      problems.push(`组件库弹窗圆角是 ${W.compRadius}px / will-change=${W.compWillChange || "auto"}：会被 WebView 合成层吃掉变成直角`);
+    }
+    if (W.msgActSquare === false || W.msgPillIcon < 16) {
+      problems.push(`消息操作按钮被压扁（${W.msgActW}x${W.msgActH}）或产出文件图标过小（${W.msgPillIcon}px）`);
+    }
+    const R = probe.reconcile || {};
+    if (!R.hadStop || !R.stopHiddenAfter || !/就绪/.test(String(R.status || ""))) {
+      problems.push("get_state 说 isStreaming=false 后界面没清掉「干活中」/停止按钮（会话结束仍在运行中）");
+    }
+    const P = probe.compPanel || {};
+    if (P.error || !Array.isArray(P.calls)) {
+      problems.push("组件库安装流程探针没跑完：" + (P.error || "no calls"));
+    } else {
+      if (P.calls.filter(function (x) { return x === "install:ta"; }).length !== 1
+        || P.calls.filter(function (x) { return x === "install:tb"; }).length !== 1) {
+        problems.push("连点两次全部安装把同一个包排了多遍：" + P.calls.join(","));
+      }
+      if ((String(P.progressText || "").match(/合并到运行时/g) || []).length !== 1) {
+        problems.push("进度文案重复或缺失：" + P.progressText);
+      }
+      if (P.progressLeft !== 0) problems.push("全部装完后还残留进度条（" + P.progressLeft + " 个）");
+      if (!P.allDone) problems.push("装完全部包后总览没有显示「全部已安装」");
     }
     const T = probe.todoSpin || {};
     if (T.runningGroups !== 0) {
