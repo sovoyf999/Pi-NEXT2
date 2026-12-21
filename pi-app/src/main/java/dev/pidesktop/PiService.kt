@@ -478,7 +478,7 @@ class PiService : Service(), RuntimeInstaller.Progress {
 
     private fun ensureRuntime(): File {
         synchronized(runtimeLock) {
-            return RuntimeInstaller.install(this, this)
+            return RuntimeInstaller.ensure(this, this)
         }
     }
 

@@ -23,6 +23,8 @@ const FILES = [
   "pi-app/src/main/assets/index.html",
   "pi-app/src/main/java/dev/pidesktop/TermuxPackages.kt",
   "pi-app/src/main/java/dev/pidesktop/RuntimeInstaller.kt",
+  "pi-app/src/main/java/dev/pidesktop/PiService.kt",
+  "pi-app/src/main/java/dev/pidesktop/MainActivity.kt",
   "pi-app/src/main/java/dev/pidesktop/WebBridge.java",
   "pi-app/build.gradle.kts",
 ];
@@ -256,6 +258,42 @@ function runIn(dir) {
       s.replace(/function tmirrorCard\(/g, "function tXCard("),
   }));
   chk("mirror_ui_rejected", r.code !== 0 && /termux_mirror_ui/.test(r.out), r.out.slice(-200));
+}
+
+// 24. 大包单条目/总解压限额退回 → 红（ghc 会报「单个条目过大」）
+{
+  const r = runIn(makeRepo({
+    "pi-app/src/main/java/dev/pidesktop/TermuxPackages.kt": (s) =>
+      s.replace(/private const val MAX_ENTRY = 1024L \* 1024 \* 1024/, "private const val MAX_ENTRY = 512L * 1024 * 1024"),
+  }));
+  chk("big_pkg_limit_rejected", r.code !== 0 && /termux_big_pkg_limits/.test(r.out), r.out.slice(-200));
+}
+
+// 25. 启动预热退回 install/去掉 → 红（装一半进去被 deleteRec）
+{
+  const r = runIn(makeRepo({
+    "pi-app/src/main/java/dev/pidesktop/MainActivity.kt": (s) =>
+      s.replace("RuntimeInstaller.ensure(applicationContext", "RuntimeInstaller.install(applicationContext"),
+  }));
+  chk("runtime_warmup_rejected", r.code !== 0 && /runtime_warmup_on_create/.test(r.out), r.out.slice(-200));
+}
+
+// 26. PiService 不走串行 ensure → 红
+{
+  const r = runIn(makeRepo({
+    "pi-app/src/main/java/dev/pidesktop/PiService.kt": (s) =>
+      s.replace("RuntimeInstaller.ensure(this, this)", "RuntimeInstaller.install(this, this)"),
+  }));
+  chk("runtime_serialize_rejected", r.code !== 0 && /runtime_serialized_ensure/.test(r.out), r.out.slice(-200));
+}
+
+// 27. 桥接 runtimeReady 被删 → 红（前端闸门等不到运行时）
+{
+  const r = runIn(makeRepo({
+    "pi-app/src/main/java/dev/pidesktop/WebBridge.java": (s) =>
+      s.replace("public boolean runtimeReady()", "public boolean runtimeReadyX()"),
+  }));
+  chk("runtime_ready_gate_rejected", r.code !== 0 && /runtime_ready_gate/.test(r.out), r.out.slice(-200));
 }
 
 console.log(fail ? `FAILED ${fail} / ${pass + fail}` : `ok termux-packages self-test: ${pass} checks`);

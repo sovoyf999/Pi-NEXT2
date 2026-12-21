@@ -172,7 +172,61 @@ function probeSource(names) {
           setTimeout(function () {
             flow.afterModelSheet = tabState();
             flow.afterModelSheet.model = !document.getElementById('modelSheet').classList.contains('hidden');
-            finish();
+            // 中断卡片必须真的出现，而且不能被展开的任务清单推到屏外。
+            // 这里用真实 RPC 事件路径，而不是手工往 DOM 塞卡片。
+            function b64(s) {
+              var u = new TextEncoder().encode(s), bin = '';
+              for (var i = 0; i < u.length; i++) bin += String.fromCharCode(u[i]);
+              return btoa(bin);
+            }
+            function ev(o) {
+              try { window.piSlotRpc(0, b64(JSON.stringify(o))); } catch (e) { }
+            }
+            var chat = document.getElementById('chat');
+            var probeTodo = document.createElement('div');
+            probeTodo.className = 'tool-group todo-card open';
+            probeTodo.innerHTML = '<div class="tool-group-body"><div class="todo-list">' +
+              '<div class="todo-item doing">运行命令</div></div></div>';
+            if (chat) chat.appendChild(probeTodo);
+            ev({ type: 'agent_start' });
+            ev({ type: 'agent_settled', aborted: true });
+            setTimeout(function () {
+              var card = document.getElementById('interruptCard');
+              var host = card ? card.parentNode : (chat || document.getElementById('chat'));
+              out.interrupt = {
+                exists: !!card,
+                first: !!(card && host && host.firstElementChild === card),
+                text: card ? String(card.textContent || '') : '',
+                children: host ? Array.prototype.slice.call(host.children, 0, 4).map(function (c) {
+                  return c.id || c.className;
+                }) : [],
+              };
+              if (probeTodo && probeTodo.parentNode) probeTodo.parentNode.removeChild(probeTodo);
+              // todo_write 全完成后不许再有分组转圈：流式 toolcall_start 参数为空时
+              // 曾误建一张「Write · 运行中」普通卡，updateToolCard 又直接跳过 todo_write，
+              // 蓝圈永远停不下来（用户截图「Write 全部完成」）。
+              var todoArgs = { todos: [{ content: '查看工作目录', status: 'completed' }] };
+              var todoRes = { content: [{ type: 'text', text: 'ok' }], details: { todos: todoArgs.todos } };
+              ev({ type: 'agent_start' });
+              ev({ type: 'message_start', message: { role: 'assistant', content: [] } });
+              ev({ type: 'message_update', usage: {}, assistantMessageEvent: { type: 'toolcall_start', contentIndex: 0, partial: { content: [{ id: 'todo-probe', name: 'todo_write', arguments: {} }] } } });
+              ev({ type: 'message_update', usage: {}, assistantMessageEvent: { type: 'toolcall_end', contentIndex: 0, toolCall: { type: 'toolCall', id: 'todo-probe', name: 'todo_write', arguments: todoArgs } } });
+              ev({ type: 'tool_execution_start', toolCallId: 'todo-probe', toolName: 'todo_write', args: todoArgs });
+              ev({ type: 'tool_execution_end', toolCallId: 'todo-probe', toolName: 'todo_write', args: todoArgs, result: todoRes, isError: false });
+              ev({ type: 'agent_settled', aborted: false });
+              setTimeout(function () {
+                var doneText = '';
+                Array.prototype.forEach.call(chat.querySelectorAll('.todo-card'), function (tc) {
+                  if (/全部完成/.test(String(tc.textContent || ''))) doneText = String(tc.textContent || '');
+                });
+                out.todoSpin = {
+                  runningGroups: chat.querySelectorAll('.tool-group.running').length,
+                  strayToolCards: chat.querySelectorAll('.tool').length,
+                  todoText: doneText,
+                };
+                finish();
+              }, 260);
+            }, 260);
           }, 350);
         }, 80);
       }, 80);
@@ -590,6 +644,24 @@ function main() {
           F.afterModelSheet.model || F.afterModelSheet.settings) {
         problems.push("关掉模型面板后底栏没回到「对话」（或面板/设置页没关）");
       }
+    }
+
+    const I = probe.interrupt || {};
+    if (!I.exists || !/本轮已停止/.test(I.text)) {
+      problems.push("中止本轮后没有弹出中断提醒卡片（用户只会看到停在任务清单）");
+    }
+    if (!I.first) {
+      problems.push("中断提醒卡片不在消息区最前面：展开的任务清单会把它顶出屏幕");
+    }
+    const T = probe.todoSpin || {};
+    if (T.runningGroups !== 0) {
+      problems.push(`任务全部完成后仍有 ${T.runningGroups} 个工具分组在转圈（.tool-group.running）`);
+    }
+    if (T.strayToolCards !== 0) {
+      problems.push(`todo_write 被误画成 ${T.strayToolCards} 张普通工具卡（应只显示任务清单卡片）`);
+    }
+    if (!/全部完成/.test(String(T.todoText || ""))) {
+      problems.push("任务清单全部完成后没有显示「全部完成」");
     }
 
     if (problems.length) {

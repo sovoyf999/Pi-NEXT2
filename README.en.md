@@ -269,7 +269,7 @@ and the bundled Node / Pi runtime must execute as the app UID from `files/usr`. 
 pi-app/src/main
 ├─ java/dev/pidesktop/
 │  ├─ MainActivity.java      full-screen WebView + AndroidBridge
-│  ├─ WebBridge.java         bridge contract (202 @JavascriptInterface methods), delegating to MainActivity
+│  ├─ WebBridge.java         bridge contract (203 @JavascriptInterface methods), delegating to MainActivity
 │  ├─ PiService.java         foreground service, up to 5 RPC session slots + PTY
 │  ├─ MediaServer.kt       loopback HTTP serving workspace media over Range
 │  ├─ RuntimeInstaller.kt  assets/usr.tar.xz → files/usr (STAMP-gated)
@@ -285,7 +285,7 @@ pi-app/src/main
 │                             (built by tools/build-jni.sh as armv9.2-a+nosve: dotprod/i8mm/bf16
 │                              yes, SVE no — the kernel here does not enable it, SVE would SIGILL)
 └─ assets/
-   ├─ index.html app.js app.css      chat UI (~14.8k lines JS / 6.7k lines CSS)
+   ├─ index.html app.js app.css      chat UI (~14.9k lines JS / 6.7k lines CSS)
    ├─ miuix-settings.js/.css         settings page
    ├─ extras.js glass-editor.js accent-wheel.js
    ├─ pi-permission.js               tool-confirmation extension (Pi side)
