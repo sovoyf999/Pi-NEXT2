@@ -5323,6 +5323,202 @@ final class WebBridge {
         }
     }
 
+    // ---------------- Termux 扩展包（清华镜像 aarch64 deb） ----------------
+    // 下载、校验、解包、等长前缀重写见 TermuxPackages.kt；清单在 assets/termux-packages.json。
+
+    private TermuxPackages termuxPackages;
+
+    private synchronized TermuxPackages termux() {
+        if (termuxPackages == null) termuxPackages = new TermuxPackages(host);
+        return termuxPackages;
+    }
+
+    @JavascriptInterface
+    public String termuxList() {
+        try {
+            return termux().manifest();
+        } catch (Throwable t) {
+            return fileError("读取扩展包清单失败：" + t.getMessage());
+        }
+    }
+
+    @JavascriptInterface
+    public String termuxStatus(final String id) {
+        try {
+            TermuxPackages tp = termux();
+            org.json.JSONObject reg = tp.installed();
+            org.json.JSONObject o = reg.optJSONObject(id);
+            org.json.JSONObject out = new org.json.JSONObject();
+            out.put("ok", true);
+            out.put("installed", o != null);
+            out.put("busy", tp.isBusy(id));
+            if (o != null) out.put("version", o.optString("version"));
+            return out.toString();
+        } catch (Throwable t) {
+            return fileError("读取扩展包状态失败：" + t.getMessage());
+        }
+    }
+
+    @JavascriptInterface
+    public void termuxInstall(final String id) {
+        final String tid = id == null ? "" : id;
+        try {
+            ensureComponentForeground();
+            componentPool().execute(new Runnable() {
+                @Override public void run() {
+                    termux().install(tid, new TermuxPackages.Listener() {
+                        @Override public void progress(String pid, String phase, long done, long total, String msg) {
+                            componentCallback("piTermuxProgress", pid, phase, done, total, msg, null);
+                            componentNote(pid, phase, done, total, msg);
+                        }
+                        @Override public void finished(String pid, boolean ok, String msg) {
+                            componentCallback("piTermuxResult", pid, "done", 0, 0, msg, ok);
+                            componentNote(pid, "done", 0, 0, msg);
+                        }
+                    });
+                }
+            });
+        } catch (Throwable t) {
+            componentCallback("piTermuxResult", tid, "done", 0, 0,
+                    "无法启动安装线程：" + t.getMessage(), false);
+        }
+    }
+
+    /**
+     * 安装期间占住前台服务：关掉组件库窗口、切到后台、息屏，下载和安装都继续。
+     * 不加这一步，进程一被系统回收，装到一半的包就断了。
+     */
+    private void ensureComponentForeground() {
+        try {
+            android.content.Intent it = new android.content.Intent(host, PiService.class);
+            it.setAction(PiService.ACTION_COMPONENT);
+            if (android.os.Build.VERSION.SDK_INT >= 26) host.startForegroundService(it);
+            else host.startService(it);
+        } catch (Throwable t) {
+            Log.w("WebBridge", "component foreground failed", t);
+        }
+    }
+
+    /** 把安装进度同步到通知栏（只在前台服务已启动时生效）。 */
+    private void componentNote(String id, String phase, long done, long total, String msg) {
+        try {
+            PiService svc = host.service;
+            if (svc == null) return;
+            String text;
+            if ("download".equals(phase) && total > 0) {
+                text = "下载 " + id + " · " + (done * 100 / Math.max(1, total)) + "%";
+            } else if ("done".equals(phase)) {
+                text = msg == null ? ("已安装 " + id) : msg;
+            } else {
+                text = msg == null ? ("正在处理 " + id) : msg;
+            }
+            svc.setComponentProgress(text);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /**
+     * 预取队列：前端点「全部安装」时先把整条队列交给原生，4 条连接并行下，
+     * 安装线程再串行解包合并。串行下载时每个小包都要重新握手，200 多个包
+     * 光握手就占掉大半时间。
+     */
+    @JavascriptInterface
+    public void termuxPrefetch(final String idsJson) {
+        try {
+            org.json.JSONArray arr = new org.json.JSONArray(idsJson == null ? "[]" : idsJson);
+            final java.util.List<String> ids = new java.util.ArrayList<String>();
+            for (int i = 0; i < arr.length() && i < 400; i++) {
+                String id = arr.optString(i, "");
+                if (id.length() > 0) ids.add(id);
+            }
+            if (ids.isEmpty()) return;
+            componentPool().execute(new Runnable() {
+                @Override public void run() {
+                    try { termux().prefetch(ids); } catch (Throwable t) { }
+                }
+            });
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** 安装队列跑完：撤掉前台服务，通知栏那条「正在安装」消失。 */
+    @JavascriptInterface
+    public void termuxEndBatch() {
+        try {
+            PiService svc = host.service;
+            if (svc != null) svc.endComponentForeground();
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** 下载源列表：{ok,current,mirrors:[{id,name,base,current}]}。 */
+    @JavascriptInterface
+    public String termuxMirrors() {
+        try {
+            return termux().mirrorsJson();
+        } catch (Throwable t) {
+            return fileError("读取下载源失败：" + t.getMessage());
+        }
+    }
+
+    /** 选择下载源（例如 tuna / ustc / bfsu …），返回更新后的列表。 */
+    @JavascriptInterface
+    public String termuxSetMirror(final String id) {
+        try {
+            return termux().setMirror(id);
+        } catch (Throwable t) {
+            return fileError("切换下载源失败：" + t.getMessage());
+        }
+    }
+
+    /** 测速全部下载源（独立后台线程，完成后回调页面 window.piMirrorSpeed）。 */
+    @JavascriptInterface
+    public void termuxSpeedTest() {
+        try {
+            Thread t = new Thread(new Runnable() {
+                @Override public void run() {
+                    String json;
+                    try { json = termux().speedTest(); }
+                    catch (Throwable t) { json = "{\"ok\":false,\"error\":\"测速失败\"}"; }
+                    final String out = json;
+                    host.runOnUiThread(new Runnable() {
+                        @Override public void run() {
+                            if (host.isFinishing() || host.isDestroyed() || host.web == null) return;
+                            try {
+                                host.web.evaluateJavascript(
+                                    "window.piMirrorSpeed && window.piMirrorSpeed(" + out + ")", null);
+                            } catch (Throwable ignored) {
+                            }
+                        }
+                    });
+                }
+            }, "pi-mirror-speed");
+            t.setDaemon(true);
+            t.start();
+        } catch (Throwable ignored) {
+        }
+    }
+
+    @JavascriptInterface
+    public void termuxRemove(final String id) {
+        final String tid = id == null ? "" : id;
+        try {
+            componentPool().execute(new Runnable() {
+                @Override public void run() {
+                    termux().remove(tid, new TermuxPackages.Listener() {
+                        @Override public void progress(String pid, String phase, long done, long total, String msg) { }
+                        @Override public void finished(String pid, boolean ok, String msg) {
+                            componentCallback("piTermuxResult", pid, "removed", 0, 0, msg, ok);
+                        }
+                    });
+                }
+            });
+        } catch (Throwable t) {
+            componentCallback("piTermuxResult", tid, "removed", 0, 0,
+                    "无法启动卸载线程：" + t.getMessage(), false);
+        }
+    }
+
     /**
      * 回调进页面。ok 为 null 时是进度事件，否则是结果事件。
      * 走 host 的 UI 线程，且只发 JSON 字面量——不做字符串拼接执行。
@@ -5458,23 +5654,129 @@ final class WebBridge {
         }
     }
 
+    /**
+     * 当前会话的工作目录。每个对话一个独立子目录（名字由模型起），
+     * 所以这里读 PiService 记的 per-slot 目录，而不是全局项目路径。
+     */
     @JavascriptInterface
     public String workspacePath() {
-        java.io.File base = new java.io.File(host.getFilesDir(), "home/workspace");
-        String rel = host.getSharedPreferences("pi_project", Context.MODE_PRIVATE).getString("path", "");
         try {
-            java.io.File f = new java.io.File(base, rel == null ? "" : rel);
-            String bp = base.getCanonicalPath(), fp = f.getCanonicalPath();
-            if (fp.equals(bp) || fp.startsWith(bp + java.io.File.separator)) return f.getAbsolutePath();
+            if (host.service != null) return host.service.taskDirPath(0);
         } catch (Throwable ignored) {
         }
-        return base.getAbsolutePath();
+        return new java.io.File(host.getFilesDir(), "home/workspace").getAbsolutePath();
+    }
+
+    /** 指定会话槽的工作目录（并行会话各自一个）。 */
+    @JavascriptInterface
+    public String taskDir(final int slot) {
+        try {
+            if (host.service != null) return host.service.taskDirPath(slot);
+        } catch (Throwable ignored) {
+        }
+        return "";
+    }
+
+    /** 模型给当前任务目录起名；返回 {ok, path} 或 {ok:false, error}。 */
+    @JavascriptInterface
+    public String renameTaskDir(final int slot, final String name) {
+        try {
+            if (host.service == null) return "{\"ok\":false,\"error\":\"服务未连接\"}";
+            return host.service.renameTaskDir(slot, name == null ? "" : name);
+        } catch (Throwable t) {
+            return "{\"ok\":false,\"error\":\"重命名失败\"}";
+        }
+    }
+
+    /** 新会话：换一个新的占位目录。 */
+    @JavascriptInterface
+    public void rotateTaskDir(final int slot) {
+        try {
+            if (host.service != null) host.service.rotateTaskDir(slot);
+        } catch (Throwable ignored) {
+        }
     }
 
     /** 工作区根（不含当前项目子目录），给「转换/OCR」算相对路径用。 */
     @JavascriptInterface
     public String workspaceRootPath() {
         return new java.io.File(host.getFilesDir(), "home/workspace").getAbsolutePath();
+    }
+
+    /**
+     * 当前任务目录里新产出的文件（按修改时间正序，去重，最多 60 个）。
+     *
+     * 产出文件按钮以前靠猜工具命令里的路径：中文名没点号（`1点TXT`）猜不到，
+     * 引号里的路径猜不到。直接问文件系统最可靠 —— 工作目录是Pi的 cwd，
+     * 这一段里写出来的文件都在这里，不用解析任何命令文本。
+     */
+    @JavascriptInterface
+    public String recentTaskFiles(final int slot, final long since) {
+        java.util.List<File> list = new java.util.ArrayList<File>();
+        try {
+            if (host.service != null) {
+                String p = host.service.taskDirPath(slot);
+                File dir = p == null ? null : new File(p);
+                File[] fs = dir == null || !dir.isDirectory() ? null : dir.listFiles();
+                if (fs != null) {
+                    for (File f : fs) {
+                        if (f == null || !f.isFile()) continue;
+                        if (f.getName().startsWith(".")) continue;
+                        if (since > 0 && f.lastModified() < since) continue;
+                        list.add(f);
+                    }
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        java.util.Collections.sort(list, new Comparator<File>() {
+            @Override public int compare(File a, File b) {
+                return Long.compare(a.lastModified(), b.lastModified());
+            }
+        });
+        try {
+            StringWriter sw = new StringWriter();
+            JsonWriter w = new JsonWriter(sw);
+            w.beginArray();
+            int n = 0;
+            for (File f : list) {
+                if (n++ >= 60) break;
+                w.beginObject();
+                w.name("path").value(f.getAbsolutePath());
+                w.name("name").value(f.getName());
+                w.name("time").value(f.lastModified());
+                w.name("size").value(f.length());
+                w.endObject();
+            }
+            w.endArray();
+            w.close();
+            return sw.toString();
+        } catch (Throwable t) {
+            return "[]";
+        }
+    }
+
+    /**
+     * 把当前任务目录改名，并同步会话标题 / 侧栏路径（一个名字三处用）。
+     * 返回 {ok, name, path}。
+     */
+    @JavascriptInterface
+    public String syncTaskName(final int slot, final String rawName) {
+        String name = rawName == null ? "" : rawName.trim();
+        if (name.length() == 0 || name.length() > 64) return "{\"ok\":false,\"error\":\"名字不合法\"}";
+        try {
+            if (host.service != null) {
+                String r = host.service.renameTaskDir(slot, name);
+                org.json.JSONObject o = new org.json.JSONObject(r);
+                if (!o.optBoolean("ok", false)) return r;
+                String path = o.optString("path", "");
+                return "{\"ok\":true,\"name\":\"" + name.replace("\\", "\\\\").replace("\"", "\\\"")
+                    + "\",\"path\":\"" + path.replace("\\", "\\\\").replace("\"", "\\\"") + "\"}";
+            }
+        } catch (Throwable t) {
+            return "{\"ok\":false,\"error\":\"" + String.valueOf(t.getMessage()).replace("\\", "\\\\").replace("\"", "\\\"") + "\"}";
+        }
+        return "{\"ok\":false,\"error\":\"服务未就绪\"}";
     }
 
     @JavascriptInterface

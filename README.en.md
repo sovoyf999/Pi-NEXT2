@@ -59,7 +59,7 @@ Good fits:
 1. Download the APK from [Releases](https://github.com/sovoyf999/Pi-NEXT2/releases/latest) and
    install it (arm64-v8a, Android 8+).
 2. The first launch extracts the bundled runtime (~335 MB unpacked) with an on-screen progress
-   indicator. A four-step wizard covers local-first, model endpoint, permissions and done.
+   indicator. A five-step wizard covers local-first, model endpoint, permissions, common libraries (the required base libraries must finish installing before the main UI opens) and done.
 3. Open the top-right menu → login, use account login, or enter your own API key / custom
    compatible endpoint.
 4. Describe the task, e.g. "merge the CSVs in the workspace into one file".
@@ -72,7 +72,7 @@ Good fits:
 | Signing | Debug-signed sideload build (not on Google Play) |
 | ABI | `arm64-v8a` only |
 | `minSdk` / `targetSdk` / `compileSdk` | 26 / 28 / 37 |
-| APK size | ≈ 148 MB (contains the stored `assets/usr.zip`) |
+| APK size | ≈ 95 MB (contains the `assets/usr.tar.xz` runtime) |
 | Runtime after extraction | ≈ 335 MB in app-private `files/usr` |
 | Root | Not required |
 
@@ -182,6 +182,19 @@ and the bundled Node / Pi runtime must execute as the app UID from `files/usr`. 
   sessions (capped at 16,000 characters). Editable under Settings → Prompts → Memory; leave it empty
   to disable.
 
+### Component library (Termux packages)
+
+- Termux aarch64 packages in two groups: 55 required base libraries and 171 optional tools
+  across 21 modules (CLI, editors, archive, network, data, C/C++, Android, GPU, media,
+  Go/Node/Rust/Python/JVM/PHP/Erlang/Lisp/modern/retro languages, Haskell);
+- the onboarding step 4 blocks the main UI until the required base libraries are installed;
+- install one / one group / all, uninstall, check for updates (uninstall then reinstall on version change);
+- **download mirror selection**: Tsinghua by default, plus USTC / BFSU / NJU / ISCAS / SUSTech,
+  with per-mirror speed test (ms + KB/s) and a "fastest" shortcut;
+- parallel prefetch (4 connections) with atomic rename, foreground service so installs continue
+  in background, pure-Java XZ extraction of `data.tar.xz` (no Python dependency);
+- SHA-256 verified before writing; per-package file manifest enables clean uninstall.
+
 ### Usage and budget
 
 - Usage panel: tokens, cache and cost for the current session; historical usage parsed from session
@@ -256,10 +269,10 @@ and the bundled Node / Pi runtime must execute as the app UID from `files/usr`. 
 pi-app/src/main
 ├─ java/dev/pidesktop/
 │  ├─ MainActivity.java      full-screen WebView + AndroidBridge
-│  ├─ WebBridge.java         bridge contract (188 @JavascriptInterface methods), delegating to MainActivity
+│  ├─ WebBridge.java         bridge contract (202 @JavascriptInterface methods), delegating to MainActivity
 │  ├─ PiService.java         foreground service, up to 5 RPC session slots + PTY
 │  ├─ MediaServer.kt       loopback HTTP serving workspace media over Range
-│  ├─ RuntimeInstaller.kt  assets/usr.zip → files/usr (STAMP-gated)
+│  ├─ RuntimeInstaller.kt  assets/usr.tar.xz → files/usr (STAMP-gated)
 │  ├─ OAuthActivity.kt     Pi account login
 │  ├─ PiCli.kt             pi CLI wrapper
 │  ├─ ScheduleReceiver.kt  scheduled prompts (AlarmManager)
@@ -272,7 +285,7 @@ pi-app/src/main
 │                             (built by tools/build-jni.sh as armv9.2-a+nosve: dotprod/i8mm/bf16
 │                              yes, SVE no — the kernel here does not enable it, SVE would SIGILL)
 └─ assets/
-   ├─ index.html app.js app.css      chat UI (~14.2k lines JS / 6.5k lines CSS)
+   ├─ index.html app.js app.css      chat UI (~14.8k lines JS / 6.7k lines CSS)
    ├─ miuix-settings.js/.css         settings page
    ├─ extras.js glass-editor.js accent-wheel.js
    ├─ pi-permission.js               tool-confirmation extension (Pi side)
@@ -283,7 +296,7 @@ pi-app/src/main
    ├─ pi-websearch.js                 keyless web search extension (web_search)
    ├─ xterm.js marked.js purify.js   third-party libs (bundled)
    ├─ fonts/ OFL fonts
-   └─ usr.zip                        local runtime (not committed; see Build)
+   └─ usr.tar.xz                        local runtime (not committed; see Build)
 ```
 
 - **Chat**: WebView ⇄ `AndroidBridge` ⇄ `PiService.RpcSession` ⇄ `pi --mode rpc` (JSONL), with
@@ -312,13 +325,13 @@ pi-app/src/main
 
 Requires JDK 21 and Android SDK 37 (`compileSdk 37`), Gradle 9.5.
 
-The repository does **not** carry `pi-app/src/main/assets/usr.zip` (≈ 131 MB: Node, Pi, npm/npx,
+The repository does **not** carry `pi-app/src/main/assets/usr.tar.xz` (≈ 78 MB: Node, Pi, npm/npx,
 bash, git, Python/pip, ffmpeg; ≈ 335 MB unpacked) — it ships through Releases, not Git. Take it from
 any release APK:
 
 ```sh
-unzip -p PiDesktop-*.apk assets/usr.zip > pi-app/src/main/assets/usr.zip
-python3 tools/check-runtime-pack.py pi-app/src/main/assets/usr.zip
+unzip -p PiDesktop-*.apk assets/usr.tar.xz > pi-app/src/main/assets/usr.tar.xz
+python3 tools/check-runtime-pack.py pi-app/src/main/assets/usr.tar.xz
 ```
 
 `check-runtime-pack.py` verifies that the required executables are present, that entry names cannot
@@ -389,7 +402,7 @@ node tools/verify-fmx-abi.mjs           # Fermix JNI pilot: golden ABI header + 
 node tools/verify-doc-tavern.mjs         # Doc Tavern four-role review kit: personas / rubric / SOP / template present
 node tools/verify-builtin-skills.mjs     # bundled skills: frontmatter, seeding and prompt pointers for the 6 SKILL.md files
 node tools/verify-session-index.mjs      # session search index: CJK two-char hits, incremental re-read, memory budget (real kotlinc run)
-node tools/verify-16kb.mjs               # 16 KB page alignment: jniLibs + usr.zip + every PT_LOAD in the APK
+node tools/verify-16kb.mjs               # 16 KB page alignment: jniLibs + usr.tar.xz + every PT_LOAD in the APK
 node tools/verify-live-updates.mjs       # long-task progress chip: frontend/bridge/notification wiring + must be dismissed
 node tools/verify-preview-dock.mjs        # dock must return after preview back (real chromium open/close)
 node tools/verify-think-split.mjs         # thinking split per segment: think→tool→think order + per-card summary
@@ -515,7 +528,7 @@ Nine workflows under `.github/workflows/`, each with its own trigger:
 | `pr-cleanup.yml` | after a PR is merged and closed | Deletes temporary branches, skipping `main`, `release/*`, `spike/*` and fork branches |
 | `ci-refresh-open-prs.yml` | after workflow/gate changes land on `main` | Calls update-branch for stale same-repo open PRs so checks refresh |
 
-The cloud `android-build` job has no `usr.zip` (131 MB, distributed via Releases) and no keystore
+The cloud `android-build` job has no `usr.tar.xz` (78 MB, distributed via Releases) and no keystore
 (gitignored), so its artifact is **unsigned and runtime-free** — a compile check, not an installable
 build. Publishable packages are still built locally.
 

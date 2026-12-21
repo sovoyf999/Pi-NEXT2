@@ -63,10 +63,95 @@ def is_arm64_elf(data):
     return struct.unpack_from("<H", data, 18)[0] == 183
 
 
+class TarXzPack:
+    """usr.tar.xz 的 ZipFile 同形适配器。
+
+    tarfile 的流模式只能顺序读一次、不能回读，所以构造时顺序扫一遍：
+    只把每个成员的前 4 KB 留下（校验 ELF / RPATH / 脚本 shebang 都够用），
+    整个过程不把 370 MB 解到内存里。
+    """
+
+    CHUNK = 4096
+    FULL = 1024 * 1024
+
+    def __init__(self, src):
+        import tarfile
+        own = None
+        if isinstance(src, (str, bytes)):
+            own = open(src, "rb")
+            src = own
+        self._files = {}
+        try:
+            tar = tarfile.open(fileobj=src, mode="r|xz")
+            for info in tar:
+                if not (info.isfile() or info.issym()):
+                    continue
+                name = info.name.lstrip("./")
+                if name.startswith("usr/"):
+                    name = name[4:]
+                f = tar.extractfile(info)
+                if not f:
+                    self._files[name] = b""
+                    continue
+                # 小文件（脚本、配置）读完整内容，供整文件比对；
+                # 大文件（ELF / 二进制）只留头部，校验 ELF / RPATH 足够。
+                self._files[name] = f.read() if info.size <= self.FULL else f.read(self.CHUNK)
+                f.close()
+            tar.close()
+        finally:
+            if own:
+                own.close()
+
+    def namelist(self):
+        return list(self._files.keys())
+
+    def read(self, name):
+        if name not in self._files:
+            raise KeyError(name)
+        return self._files[name]
+
+    def close(self):
+        self._files.clear()
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        self.close()
+
+
+class _ApkMemberReader(io.RawIOBase):
+    """把 APK 里某个条目当作文件流交给 tarfile，不整体读进内存。"""
+
+    def __init__(self, zf, name):
+        self._stream = zf.open(name)
+
+    def readable(self):
+        return True
+
+    def readinto(self, b):
+        data = self._stream.read(len(b))
+        if not data:
+            return 0
+        b[: len(data)] = data
+        return len(data)
+
+    def close(self):
+        self._stream.close()
+        super().close()
+
+
 def open_pack(archive):
-    """Return a ZipFile for a bare usr.zip or the APK that contains one."""
+    """Return (pack, outer_apk) for a bare usr.tar.xz / usr.zip or an APK containing one."""
+    if archive.endswith(".xz"):
+        return TarXzPack(archive), None
+    if archive.endswith(".zip"):
+        return zipfile.ZipFile(archive), None
     outer = zipfile.ZipFile(archive)
-    if "assets/usr.zip" in outer.namelist():
+    names = outer.namelist()
+    if "assets/usr.tar.xz" in names:
+        return TarXzPack(_ApkMemberReader(outer, "assets/usr.tar.xz")), outer
+    if "assets/usr.zip" in names:
         return zipfile.ZipFile(io.BytesIO(outer.read("assets/usr.zip"))), outer
     return outer, None
 
@@ -209,8 +294,8 @@ def main(argv=None):
     parser.add_argument(
         "archive",
         nargs="?",
-        default="pi-app/src/main/assets/usr.zip",
-        help="APK 或 usr.zip（默认：pi-app/src/main/assets/usr.zip）",
+        default="pi-app/src/main/assets/usr.tar.xz",
+        help="APK、usr.tar.xz 或 usr.zip（默认：pi-app/src/main/assets/usr.tar.xz）",
     )
     parser.add_argument(
         "--deep",
@@ -226,7 +311,7 @@ def main(argv=None):
 
     try:
         pack, apk = open_pack(args.archive)
-    except (OSError, zipfile.BadZipFile) as exc:
+    except (OSError, zipfile.BadZipFile, EOFError) as exc:
         print("无法读取 %s: %s" % (args.archive, exc), file=sys.stderr)
         return 1
 

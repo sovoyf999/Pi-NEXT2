@@ -231,6 +231,10 @@ class MainActivity : ComponentActivity(), PiService.Listener {
                 }
             }
         }
+        // 页面滚动时通知底栏：滚动期间不要抓帧（web.draw 是整页软件渲染）。
+        wv.viewTreeObserver.addOnScrollChangedListener {
+            try { NativeDock.noteScroll() } catch (_: Throwable) { }
+        }
         wv.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest?): Boolean {
                 val uri = request?.url
@@ -719,9 +723,10 @@ class MainActivity : ComponentActivity(), PiService.Listener {
     override fun onPause() {
         PiService.appForeground = false
         uiHandler.post(rpcFlush)
-        // Keep JS timers alive (background RPC events still need to be parsed),
-        // but let the system demote the renderer while we are not visible.
-        try { web?.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_BOUND, true) } catch (ignored: Throwable) { }
+        // 后台也必须继续解析 RPC（思考 / 工具调用的流式事件不能停）。
+        // 原来这里用 BOUND + waivedWhenNotVisible=true：WebView 不可见时渲染进程被
+        // 豁免/降级 → JS 停摆 → 退出去「思考停住」，回去才把积压事件一次性补完。
+        try { web?.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false) } catch (ignored: Throwable) { }
         super.onPause()
     }
 

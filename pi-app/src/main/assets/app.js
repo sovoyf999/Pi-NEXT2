@@ -170,6 +170,7 @@
     sl.rpcRunning = S.rpcRunning;
     sl.model = S.model;
     sl.thinkingLevel = S.thinkingLevel;
+    sl.thinkManual = S.thinkManual;
     sl.promptWasStreaming = S.promptWasStreaming;
   }
   function loadSlot(sl) {
@@ -185,6 +186,7 @@
     S.rpcRunning = sl.rpcRunning;
     S.model = sl.model;
     S.thinkingLevel = sl.thinkingLevel;
+    S.thinkManual = sl.thinkManual;
     S.promptWasStreaming = sl.promptWasStreaming;
     if (sl.container) chat = sl.container;
   }
@@ -324,6 +326,103 @@
 
   // A slot just learned its session file (get_state). Reuse the cached list
   // so three slots starting together don't each re-read every session file.
+  /**
+   * 首轮结束后自动给会话起标题。
+   *
+   * 用设置里的默认模型，通过 Pi 的 `set_session_name` 落名 —— 不另开进程、
+   * 不额外计费一次完整对话，只是让模型看一眼首轮内容给个短标题。
+   * 已经有像样标题（不是占位名）就不再覆盖，避免用户手动改过又被改回去。
+   */
+  var autoTitleDone = {};
+  function maybeAutoTitle(slot) {
+    var i = slot == null ? activeSlot : slot;
+    var sl = slots[i];
+    if (!sl || !sl.sessionFile) return;
+    if (autoTitleDone[sl.sessionFile]) return;
+    autoTitleDone[sl.sessionFile] = true;
+    var cur = String(sl.title || '').trim();
+    // 占位标题（时间戳 / task-xxx / 未命名）才自动起
+    var placeholder = !cur || /^task-\d/.test(cur) || cur === '未命名会话' || /^slot-\d+$/.test(cur);
+    if (!placeholder) return;
+    var firstUser = '';
+    try {
+      var u = chat.querySelector('.msg.user .bubble-text');
+      firstUser = u ? String(u.textContent || '').slice(0, 200) : '';
+    } catch (e) {}
+    if (!firstUser) return;
+    // 一个名字三处用：会话标题、任务目录、侧边栏路径。
+    // 以前只发 set_session_name，目录永远是 task-时间戳 —— 用户看到侧栏卡死。
+    syncTaskName(i, autoTitleFrom(firstUser));
+  }
+  /** 统一改名：原生 renameTaskDir + 会话名 + 槽标题 + 侧栏路径一起更新。 */
+  function syncTaskName(slot, name) {
+    var i = slot == null ? activeSlot : slot;
+    var nm = String(name || '').trim().replace(/[\\/]/g, '-').slice(0, 40);
+    if (!nm || !bridge || !bridge.syncTaskName) return;
+    var r = {};
+    try { r = JSON.parse(bridge.syncTaskName(i, nm) || '{}'); } catch (e) { return; }
+    if (!r.ok) return;
+    try { if (bridge.renameSession && S.sessionFile) bridge.renameSession(S.sessionFile, nm); } catch (e) {}
+    var sl = slots[i];
+    if (sl) {
+      sl.title = nm;
+      try { sessionByPath[sl.sessionFile] = sessionByPath[sl.sessionFile] || {}; sessionByPath[sl.sessionFile].name = nm; } catch (e) {}
+    }
+    renderSlotChips();
+    try { invalidateSessionsCache(); } catch (e) {}
+    refreshWorkspacePath(i);
+    try { if (!$('drawer').classList.contains('hidden')) renderDrawerRecent(); } catch (e) {}
+  }
+  /** 侧栏路径跟随当前会话的目录名，不再每次显示同一个 task- 占位名。 */
+  function refreshWorkspacePath(slot) {
+    var p = '';
+    try { p = (bridge && bridge.taskDir ? bridge.taskDir(slot == null ? activeSlot : slot) : bridge.workspacePath()) || ''; } catch (e) {}
+    if (!p) return;
+    var el = $('workspacePath');
+    if (el) { el.textContent = shortPath(p); el.title = p; }
+  }
+  /** 不调模型也能给出像样标题：取首条消息里最有信息量的那一句，压到 14 字内。 */
+  function autoTitleFrom(text) {
+    var t = String(text || '').replace(/\s+/g, ' ').trim();
+    t = t.replace(/^(帮我|请|麻烦|能不能|可以)?\s*(写|做|改|修|查|看|整理|生成|分析)/, '$2');
+    if (t.length > 14) {
+      var cut = t.slice(0, 14);
+      var sp = cut.search(/[，。；、,.;\s]/);
+      if (sp > 3) cut = cut.slice(0, sp);
+      t = cut;
+    }
+    return t || '新会话';
+  }
+
+  /**
+   * 用默认模型定期整理长期记忆（MEMORY.md）。
+   *
+   * 走 Pi 自己的一次性 prompt：让模型读最近几轮对话，把值得长期记住的
+   * 约定/偏好追加到 MEMORY.md。默认关闭，用户在设置里打开才跑，
+   * 且同一份记忆 24 小时内只整理一次。
+   */
+  var MEMORY_KEY = 'pi.memoryAuto';
+  function memoryAutoOn() {
+    try { return localStorage.getItem(MEMORY_KEY) === '1'; } catch (e) { return false; }
+  }
+  function setMemoryAuto(on) {
+    try { localStorage.setItem(MEMORY_KEY, on ? '1' : '0'); } catch (e) {}
+  }
+  function maybeRefreshMemory() {
+    if (!memoryAutoOn()) return;
+    var last = 0;
+    try { last = Number(localStorage.getItem('pi.memoryAt') || '0'); } catch (e) {}
+    if (Date.now() - last < 24 * 3600 * 1000) return;
+    try { localStorage.setItem('pi.memoryAt', String(Date.now())); } catch (e) {}
+    var cur = '';
+    try { cur = String(bridge.readPiConfig && bridge.readPiConfig('MEMORY.md') || '').slice(0, 4000); } catch (e) {}
+    var prompt = '把这次对话里值得长期记住的约定、偏好、项目背景，追加到 MEMORY.md。'
+      + '只写能跨会话复用的内容（不要写一次性的任务细节），每条一行，以「- 」开头。'
+      + '如果这次没有值得记的，直接回复「无」。'
+      + (cur ? '\n\n现有 MEMORY.md：\n' + cur : '');
+    try { sendCmd('prompt', { message: prompt }); } catch (e) {}
+  }
+
   function adoptSessionTitle(i, path) {
     var sl = slots[i];
     if (!sl) return;
@@ -652,8 +751,9 @@
     function frame(now) {
       if (!curveOn) return;
       if (document.hidden) { curveRaf = requestAnimationFrame(frame); return; }
-      // A 36px ornament does not need 60 fps; half the frames frees the main thread.
-      if (now - lastDraw >= 33) {
+      // 36px 的小装饰不需要跟着屏幕刷新率跑：20fps 足够顺滑，
+      // 主线程每帧省下的时间留给流式正文。
+      if (now - lastDraw >= 50) {
         var dt = Math.min(96, now - curveLast);
         curveLast = now;
         lastDraw = now;
@@ -876,7 +976,7 @@
     statusText.title = text || '';
     if (statusTimer) {
       var hasSecs = secs != null && secs > 0;
-      statusTimer.textContent = hasSecs ? (secs + 's') : '';
+      statusTimer.textContent = hasSecs ? fmtElapsed(secs * 1000) : '';
       statusTimer.classList.toggle('hidden', !hasSecs);
     }
     if (statusLine) statusLine.classList.toggle('busy', kind === 'busy');
@@ -1096,7 +1196,19 @@
       chatScroll.addEventListener(ev, function () { chatTouchActive = false; userScrollAt = Date.now(); }, { passive: true });
     });
     chatScroll.addEventListener('wheel', markUserScroll, { passive: true });
+    // 几何量（scrollHeight/clientHeight）会强制同步布局。滚动事件一秒几十次，
+    // 每次都读三个量 = 每秒几十次 ForcedStyleAndLayout，正是掉帧的主因。
+    // 改成：事件只记时间戳并排一个 rAF，几何量在那一帧里读一次。
+    var scrollRafPending = 0;
     chatScroll.addEventListener('scroll', function () {
+      userScrollAt = Date.now();
+      if (scrollRafPending) return;
+      scrollRafPending = requestAnimationFrame(function () {
+        scrollRafPending = 0;
+        onChatScrollFrame();
+      });
+    }, { passive: true });
+    function onChatScrollFrame() {
       var st = chatScroll.scrollTop;
       var dist = chatScroll.scrollHeight - st - chatScroll.clientHeight;
       // 用户自己在拖：只要往上滑了哪怕一点就立刻停止自动跟随。以前要滑出 80px
@@ -1115,15 +1227,19 @@
       // recaptured only when a turn ended, so the material sat frozen over
       // minutes of streaming. Recapture once the list settles; NativeDock
       // already throttles to one capture per 240 ms and reuses the bitmap.
-      if (Date.now() - dockRefreshAt > 260) {
+      // 底栏玻璃的底图是 web.draw() 整页软件渲染 —— 滚动中每 260ms 抓一次
+      // 等于在主线程反复重绘整个页面，这就是「底栏滑动卡」的直接原因。
+      // 滚动过程中不抓（玻璃下的内容在快速滚动时本来就模糊得看不出差别），
+      // 停手 400ms 后再抓一帧，让玻璃跟上最终画面。
+      if (Date.now() - dockRefreshAt > 400) {
         dockRefreshAt = Date.now();
         if (dockRefreshTimer) clearTimeout(dockRefreshTimer);
         dockRefreshTimer = setTimeout(function () {
           dockRefreshTimer = 0;
           try { if (bridge && bridge.dockRefresh) bridge.dockRefresh(); } catch (e) {}
-        }, 140);
+        }, 400);
       }
-    }, { passive: true });
+    }
   }
   var dockRefreshAt = 0;
   var dockRefreshTimer = 0;
@@ -1136,7 +1252,12 @@
     el._followInstalled = true;
     el._follow = true;
     el._followLastTop = el.scrollTop || 0;
+    var rafPending = 0;
     el.addEventListener('scroll', function () {
+      if (rafPending) return;
+      rafPending = requestAnimationFrame(function () { rafPending = 0; innerFrame(); });
+    }, { passive: true });
+    function innerFrame() {
       var dist = el.scrollHeight - el.scrollTop - el.clientHeight;
       if (dist < 24) el._follow = true;
       else if (dist > 80 && el.scrollTop < el._followLastTop - 2) el._follow = false;
@@ -1153,7 +1274,7 @@
         var tj = tg && tg.querySelector('.tg-jump');
         if (tj) tj.classList.toggle('hidden', el._follow !== false);
       }
-    }, { passive: true });
+    }
   }
   function followScrollEl(el) {
     if (!el || el._follow === false) return;
@@ -1187,14 +1308,14 @@
       scrollRafId = 0;
       if (!followBottom) { updateJumpButton(); return; }
       if (chatTouchActive && !force) return;
+      // 读一次高度就够：写完不要再读 scrollTop（那会再触发一次强制布局）。
+      // 直接用它推算落地位置——内容比容器高时必然停在 h - clientHeight。
       var h = chatScroll.scrollHeight;
-      // Small shrink = a streaming redraw; ignore it. A large collapse means
-      // the user folded a tool group/thinking card, so follow the new bottom.
       if (!force && h < scrollHeightSeen - 40) scrollHeightSeen = h;
       else if (!force && h < scrollHeightSeen - 1) return;
       scrollHeightSeen = h;
       chatScroll.scrollTop = h;
-      lastScrollTop = chatScroll.scrollTop;
+      lastScrollTop = Math.max(0, h - chatScroll.clientHeight);
     });
   }
 
@@ -1213,6 +1334,30 @@
   function pretty(v) {
     try { return JSON.stringify(v, null, 2); } catch (e) { return String(v); }
   }
+
+  /**
+   * 把内部绝对路径缩成能一眼看懂的短路径，避免在窄屏上被省略号吃掉关键信息。
+   *
+   *   /data/user/0/dev.pidesktop/files/home/workspace/task-1221-130607
+   *     → workspace/task-1221-130607
+   *   /data/user/0/dev.pidesktop/files/home/workspace
+   *     → workspace
+   *
+   * 只缩前缀，保留最后两级（任务名是关键信息，不能截）。
+   * 完整路径放进 title，长按/悬停仍能看到。
+   */
+  function shortPath(p, keep) {
+    var s0 = String(p || '').trim();
+    if (!s0) return '';
+    var n = keep == null ? 2 : keep;
+    // 去掉应用私有目录前缀
+    var m = s0.match(/\/files\/home\/(.*)$/);
+    var rest = m ? m[1] : s0.replace(/^\/+/, '');
+    var parts = rest.split('/').filter(Boolean);
+    if (parts.length > n) parts = parts.slice(-n);
+    return parts.join('/');
+  }
+  window.piShortPath = shortPath;
 
   // ---------------- artifacts (files this task produced) ----------------
   function artifactKey() { return 'pi.artifacts.' + (S.sessionFile || 'current'); }
@@ -1235,7 +1380,7 @@
     }
     return p;
   }
-  var ARTIFACT_TOOL_RE = /write|edit|patch|create|apply|move|copy|save|export|screenshot|snapshot|image|render|draw/i;
+  var ARTIFACT_TOOL_RE = /write|edit|patch|create|apply|move|copy|save|export|screenshot|snapshot|image|render|draw|bash|shell|exec|command/i;
   var ARTIFACT_EXT_RE = /\.(png|jpe?g|gif|webp|bmp|svg|pdf|docx?|xlsx?|pptx?|zip|apk|md|html?|txt|csv|json|ya?ml|py|js|mjs|ts|tsx|java|kt|c|cc|cpp|h|hpp|go|rs|sh|sql|log)$/i;
   function isArtifactPath(p) { return ARTIFACT_EXT_RE.test(String(p || '')); }
   var CODE_ARTIFACT_RE = /\.(py|pyw|sh|bash|zsh|js|mjs|cjs|ts|tsx|jsx|c|cc|cpp|cxx|h|hpp|go|rs|java|kt|kts|rb|php|lua|sql)$/i;
@@ -1256,18 +1401,22 @@
     var p = args.path || args.file || args.filePath || args.file_path || args.target || args.output || args.filename || '';
     var abs = artifactAbsPath(p);
     if (!abs && /bash|shell|exec|command/i.test(nm) && args.command) {
-      // A PDF job often names both the script and the output. Collect every
-      // candidate and pick the deliverable, not the first (md2pdf.py).
+      // 从命令里找产物：覆盖 `> "1点TXT"`（无扩展名、带引号、中文名）、
+      // `>> file.md`、`tee x.pdf`、`cp src out.zip`、python/node 写文件。
       var cmd = String(args.command);
-      var writey = />/.test(cmd) || /(^|[;&|]\s*)(cat\s*>|tee\b|cp\b|mv\b|touch\b|mkdir\b|python3?\b|node\b|pandoc\b|weasyprint\b|pdflatex\b|ffmpeg\b|convert\b|magick\b|npm\b|pip3?\b)/i.test(cmd);
-      if (writey) {
-        var re = /[^\s"'`|;&]+\.(png|jpe?g|gif|webp|bmp|svg|pdf|docx?|xlsx?|pptx?|zip|apk|md|html?|txt|csv|json|ya?ml|py|js|ts|java|kt|c|cc|cpp|h|go|rs|sh|log)\b/gi;
-        var all = [], m;
-        while ((m = re.exec(cmd)) !== null) all.push(m[0]);
-        var deliver = all.filter(function (x) { return !isCodeArtifact(x); });
-        if (deliver.length) abs = artifactAbsPath(deliver[0]);
-        else if (all.length) abs = artifactAbsPath(all[0]);
+      var re = /(?:>>?|tee\s+|cp\s+\S+\s+|mv\s+\S+\s+|touch\s+|python3?\s+(?:-\w+\s+)?|node\s+)(["'`]?)([^\s"'`|;&]+)\1/gi;
+      var all = [], m;
+      while ((m = re.exec(cmd)) !== null) {
+        var cand = m[2];
+        if (!cand || cand === '>' || /^[-/]/.test(cand)) continue;
+        if (all.indexOf(cand) < 0) all.push(cand);
       }
+      // 兜底：任何看起来像文件名的 token（含中文名 + 大写扩展名）
+      var bare = /(?:^|[\s"'`=])([\w一-鿿.-]+\.(?:png|jpe?g|gif|webp|svg|pdf|docx?|xlsx?|pptx?|zip|apk|md|html?|txt|csv|json|ya?ml|py|js|ts|java|kt|c|cc|cpp|go|rs|sh|log))/gi;
+      while ((m = bare.exec(cmd)) !== null) if (all.indexOf(m[1]) < 0) all.push(m[1]);
+      var deliver = all.filter(function (x) { return !isCodeArtifact(x); });
+      var pick = deliver.length ? deliver[0] : (all.length ? all[0] : '');
+      if (pick) abs = artifactAbsPath(pick);
     }
     if (!abs) return '';
     if (ARTIFACT_TOOL_RE.test(nm) || isArtifactPath(abs)) return abs;
@@ -1300,6 +1449,30 @@
   }
   // The action row is built before later tool loops run; add the entry later
   // without tearing down the existing buttons.
+  /**
+   * 在回复操作行末尾写「本轮用时」。位置放在产出文件同一排的最右侧，
+   * 弱化成 10.5px 的等宽小字 —— 用户要求「哪里美观哪里来」，
+   * 这里既不占按钮位，也不打断阅读。
+   *
+   * 只在一轮真的跑过（≥1s）时出现；回放历史时从消息时间戳推算，
+   * 拿不到就干脆不显示，而不是写个假的 0s。
+   */
+  function markElapsed(el, ms) {
+    if (!el) return;
+    var row = el.querySelector('.msg-actions');
+    if (!row) return;
+    var secs = Math.round((Number(ms) || 0) / 1000);
+    if (!(secs > 0)) return;
+    var tag = row.querySelector('.msg-elapsed');
+    if (!tag) {
+      tag = document.createElement('span');
+      tag.className = 'msg-elapsed';
+      row.appendChild(tag);
+    }
+    tag.textContent = fmtElapsed(ms);
+    tag.title = trText('本轮用时') + ' ' + fmtElapsed(ms);
+  }
+
   function ensureArtifactAction(el) {
     if (!el || !el._artifacts || !el._artifacts.length) return;
     var row = el.querySelector('.msg-actions');
@@ -1318,7 +1491,8 @@
     b.className = 'msg-act has-label';
     b.setAttribute('data-artifacts', '1');
     b.innerHTML = icon('file') + '<span>产出文件</span>';
-    b.addEventListener('click', function () { openArtifacts(deliverableArtifacts(el._artifacts)); });
+    // 「产出文件」列出整个对话生成的文件（不是只这条消息的）
+    b.addEventListener('click', function () { openArtifacts(); });
     row.appendChild(b);
   }
   function recordArtifact(p) {
@@ -1329,15 +1503,15 @@
         var arr = JSON.parse(localStorage.getItem(k) || '[]');
         if (!Array.isArray(arr)) arr = [];
         if (arr.indexOf(p) < 0) {
-          arr.unshift(p);
-          if (arr.length > 200) arr.pop();
+          arr.push(p);
+          if (arr.length > 200) arr.shift();
           localStorage.setItem(k, JSON.stringify(arr));
         }
       } else {
         // The session file is created by the first prompt; keep this turn's
         // list in memory and flush it once get_state reports the path.
         if (!S.pendingArtifacts) S.pendingArtifacts = [];
-        if (S.pendingArtifacts.indexOf(p) < 0) S.pendingArtifacts.unshift(p);
+        if (S.pendingArtifacts.indexOf(p) < 0) S.pendingArtifacts.push(p);
       }
       // Attach the file list to the assistant card that produced it, so the
       // reply's action row can offer "产出文件" right where the user expects.
@@ -1345,12 +1519,26 @@
       if (!S.current && S.streaming) { try { startAssistant(); } catch (e) {} }
       if (S.current && S.current.el) {
         if (!S.current.artifacts) S.current.artifacts = [];
-        if (S.current.artifacts.indexOf(p) < 0) S.current.artifacts.unshift(p);
+        if (S.current.artifacts.indexOf(p) < 0) S.current.artifacts.push(p);
         S.current.el._artifacts = S.current.artifacts;
         ensureArtifactAction(S.current.el);
         addChatImage(p, S.current.body);
       }
       if (!document.getElementById('artifactSheet').classList.contains('hidden')) renderArtifacts();
+    } catch (e) {}
+  }
+  /** 历史回放时把消息里的产出并进会话级清单（时间正序，去重）。 */
+  function noteSessionArtifact(p) {
+    try {
+      if (!p || isCodeArtifact(p) || !S.sessionFile) return;
+      var k = artifactKey();
+      var arr = JSON.parse(localStorage.getItem(k) || '[]');
+      if (!Array.isArray(arr)) arr = [];
+      if (arr.indexOf(p) < 0) {
+        arr.push(p);
+        if (arr.length > 200) arr.shift();
+        localStorage.setItem(k, JSON.stringify(arr));
+      }
     } catch (e) {}
   }
   function flushPendingArtifacts() {
@@ -1360,11 +1548,30 @@
       var k = artifactKey();
       var arr = JSON.parse(localStorage.getItem(k) || '[]');
       if (!Array.isArray(arr)) arr = [];
-      pend.forEach(function (p) { if (arr.indexOf(p) < 0) arr.unshift(p); });
+      pend.forEach(function (p) { if (arr.indexOf(p) < 0) arr.push(p); });
       if (arr.length > 200) arr = arr.slice(0, 200);
       localStorage.setItem(k, JSON.stringify(arr));
       S.pendingArtifacts = [];
     } catch (e) {}
+  }
+  /**
+   * 从工作目录直接扫本轮新写的文件。这是产出文件的权威来源 ——
+   * 不猜工具命令、不猜文件名。`1点TXT` 这种没有扩展名的中文名也能识别。
+   */
+  var turnArtifactSince = 0;
+  function scanTurnArtifacts(slot) {
+    if (!bridge || !bridge.recentTaskFiles) return [];
+    var since = turnArtifactSince || (Date.now() - 24 * 3600 * 1000);
+    var arr = [];
+    try { arr = JSON.parse(bridge.recentTaskFiles(slot == null ? activeSlot : slot, since) || '[]'); } catch (e) { return []; }
+    var out = [];
+    for (var i = 0; i < arr.length; i++) {
+      var p = arr[i] && arr[i].path;
+      if (p && !isCodeArtifact(p) && out.indexOf(p) < 0) out.push(p);
+    }
+    // 扫到就把时间戳推到最后一个文件，下一轮不会把旧文件再算一次。
+    if (arr.length && arr[arr.length - 1].time) turnArtifactSince = Number(arr[arr.length - 1].time) + 1;
+    return out;
   }
   function renderArtifacts(list) {
     var box = $('artifactList');
@@ -1375,7 +1582,7 @@
       try { arr = JSON.parse(localStorage.getItem(artifactKey()) || '[]'); } catch (e) {}
     }
     var allArr = arr;
-    arr = deliverableArtifacts(arr).filter(artifactExists);
+    arr = arr.filter(function (p) { return !isCodeArtifact(p); }).filter(artifactExists);
     if (arr.length !== allArr.length && !Array.isArray(list)) {
       try { localStorage.setItem(artifactKey(), JSON.stringify(arr)); } catch (e) {}
     }
@@ -1385,7 +1592,7 @@
     if (!arr.length) {
       var d = document.createElement('div');
       d.className = 'artifact-empty';
-      d.innerHTML = '<b>这一轮还没有产出文件</b><span>让 Pi 写文件、改代码后，文件会出现在这里。</span>';
+      d.innerHTML = '<b>还没有产出文件</b><span>让 Pi 写文件、改代码后，文件会出现在这里。</span>';
       box.appendChild(d);
       return;
     }
@@ -1990,23 +2197,29 @@
         updateSendBtn();
         submit();
       });
-      opinion = act('plus', '追加意见', function () {
-        input.value = '关于这条回答：';
-        autoGrow();
-        updateSendBtn();
+      opinion = act('plus', '引用回答', function () {
+        setQuote(getText());
         try { input.focus(); } catch (e) {}
-        try {
-          var n = input.value.length;
-          input.setSelectionRange(n, n);
-        } catch (e) {}
       });
+      // 引用做成带文字的胶囊，和「产出文件」同一套苹果式按钮，不再是孤零零的加号
+      opinion.classList.add('has-label');
+      opinion.innerHTML = icon('plus') + '<span>引用</span>';
     }
 
+    // 操作行分三组，组间留白：圆按钮 + 胶囊混排看着乱。
+    //   ① 图标组：复制 / 朗读 / 重新生成
+    //   ② 收藏：单独一个图标，不再夹在引用与产出文件中间
+    //   ③ 胶囊组：引用 / 产出文件（同为胶囊，圆角一致）
     bar.appendChild(copy);
     if (spk) bar.appendChild(spk);
     if (regen) bar.appendChild(regen);
-    if (opinion) bar.appendChild(opinion);
     bar.appendChild(bm);
+    if (opinion || arts) {
+      var sep = document.createElement('span');
+      sep.className = 'msg-act-sep';
+      bar.appendChild(sep);
+    }
+    if (opinion) bar.appendChild(opinion);
     if (arts) bar.appendChild(arts);
     el.appendChild(bar);
   }
@@ -2047,13 +2260,46 @@
       });
     } catch (e) {}
   }
+  /** 引用一条回答：输入卡顶部出现引用条，发送后气泡里渲染成引用块。 */
+  function setQuote(t) {
+    var s = String(t || '').replace(/\s+/g, ' ').trim();
+    if (!s) { toast('这条回答没有可引用的文字'); return; }
+    if (s.length > 160) s = s.slice(0, 160) + '…';
+    S.quote = s;
+    var qtx = $('quoteText');
+    if (qtx) qtx.textContent = s;
+    var bar = $('quoteBar');
+    if (bar) bar.classList.remove('hidden');
+    try { input.focus(); } catch (e) {}
+  }
+  function clearQuote() {
+    S.quote = '';
+    var bar = $('quoteBar');
+    if (bar) bar.classList.add('hidden');
+  }
   function addUser(text, images) {
     S.lastUserText = String(text || '');
     try { localStorage.removeItem(interruptKey()); } catch (e) {}
     var el = document.createElement('div');
     el.className = 'msg user';
     el.innerHTML = '<div class="bubble"><div class="bubble-text"></div><div class="bubble-imgs"></div></div>';
-    el.querySelector('.bubble-text').textContent = text;
+    // 引用回答：消息以「> 摘录\n\n正文」开头时，把摘录渲染成气泡里的引用块。
+    var bubbleText = String(text == null ? '' : text);
+    var qm = /^> ([^\n]*)\n\n([\s\S]*)$/.exec(bubbleText);
+    if (qm) {
+      bubbleText = qm[2];
+      var bq = document.createElement('div');
+      bq.className = 'bubble-quote';
+      var bqm = document.createElement('span');
+      bqm.className = 'bubble-quote-mark';
+      var bqt = document.createElement('span');
+      bqt.className = 'bubble-quote-text';
+      bqt.textContent = qm[1];
+      bq.appendChild(bqm); bq.appendChild(bqt);
+      var bub0 = el.querySelector('.bubble');
+      bub0.insertBefore(bq, bub0.firstChild);
+    }
+    el.querySelector('.bubble-text').textContent = bubbleText;
     var imgs = el.querySelector('.bubble-imgs');
     (images || []).forEach(function (im) {
       var kind = attachKind(im);
@@ -2310,8 +2556,10 @@
     // 同一段回答里同类工具共用一个框，交错出现也并进来；只有被正文
     // （closeToolGroups）隔开之后才另起一组。
     if (g && g.parentNode === host && !g._piClosed) {
-      // 挪到宿主末尾：这一类的框始终排在最新动作旁边。
-      try { host.appendChild(g); } catch (e) {}
+      // 不要在这里 appendChild(g)。旧实现每来一次同类工具就把整组挪到
+      // 宿主末尾，结果「思考卡」全被顶到上面、工具组永远沉底 —— 用户截图
+      // 里 8 张思考卡连成一排就是这个。工具组应停在它第一次出现的位置，
+      // 保持 思考 → 工具组 → 陈述 → 思考 的真实顺序。
       return g;
     }
     g = document.createElement('div');
@@ -2903,12 +3151,17 @@
         var cimgs = contentImages(m.content);
         if (txt || cimgs.length) { addUser(txt, cimgs); shown++; }
       } else if (m.role === 'assistant') {
+        // 每条 assistant 消息 = 模型的一次回答 = 新的一段。先给上一段的
+        // 工具组封口，让这一段的工具另起新组，顺序才跟实时流式一致
+        // （思考 → 工具组 → 陈述 → 思考 → 工具组）。
+        if (lastBot && lastBot.body) closeToolGroups(lastBot.body);
         lastBot = renderAssistantMessage(m, toolResults, lastBot);
         var ma = artifactsForMessage(m);
         if (ma.length) {
           if (!lastBot.el._artifacts) lastBot.el._artifacts = [];
           ma.forEach(function (p) {
-            if (lastBot.el._artifacts.indexOf(p) < 0) lastBot.el._artifacts.unshift(p);
+            if (lastBot.el._artifacts.indexOf(p) < 0) lastBot.el._artifacts.push(p);
+            noteSessionArtifact(p);
           });
           showArtifactsAsImages(lastBot.el, lastBot.el._artifacts);
         }
@@ -3099,9 +3352,12 @@
       v.textEls = {};
       v.thinkEls = {};
       v.toolEls = {};
-      // 新一轮模型回答沿用同一个「工作记录」折叠框，不另起小卡片：
-      // 只有模型说了话（正文）才会 closeToolGroups()，把这一组收进历史。
-      // A new model iteration starts a new round in the same thinking card.
+      // 每一次模型回答都是新的「一段」：上一段已经用过的工具组要封口，
+      // 这一段的工具另起新组。否则整轮所有工具都并进同一个框，用户看到的
+      // 就是「8 张思考卡连成一排 + 底下 9 步挤一堆」。
+      // 正文（text_start）本来就会 closeToolGroups，这里补的是「模型没说话
+      // 就直接又调工具」的情形。
+      closeToolGroups(v.body);
       v.thinkRoundActive = false;
       v.el.classList.add('streaming');
       S.current = v;
@@ -3156,27 +3412,70 @@
     if (!view._renderQueued) {
       view._renderQueued = true;
       clearTimeout(view._renderTimer);
+      // 流式重绘的节奏跟屏幕刷新率走：一帧最多重绘一次，且不跟布局抢同一帧。
+      // 用 rAF 而不是固定 120ms —— 120Hz 屏上 120ms 会攒 14 帧的字一次刷出来，
+      // 视觉上就是「一顿一顿」。rAF + 最小间隔 40ms 兼顾顺滑与开销。
+      var minGap = isVisibleSlot() ? 40 : 400;
       view._renderTimer = setTimeout(function () {
-        view._renderQueued = false;
-        Object.keys(view.textEls).forEach(function (k) {
-          var te = view.textEls[k];
-          if (te && te._pendingText != null) {
+        view._renderTimer = 0;
+        view._renderRaf = requestAnimationFrame(function () {
+          view._renderRaf = 0;
+          view._renderQueued = false;
+          Object.keys(view.textEls).forEach(function (k) {
+            var te = view.textEls[k];
+            if (!te || te._pendingText == null) return;
             var pending = te._pendingText;
             te._pendingText = null;
             if (!te.isConnected) return;
-            // Long replies: parsing Markdown on every delta is O(n²). Show
-            // plain text while streaming, then typeset once at the end.
-            if (pending.length > 4000) {
-              te.textContent = pending;
-              te._plain = true;
-            } else {
-              te.innerHTML = md(pending);
+            var prev = te._renderedText || '';
+            var appended = pending.length > prev.length && pending.indexOf(prev) === 0;
+            // 流式的常态是纯追加。整块 innerHTML 会销毁重建已有节点（长回复一次
+            // 30ms+），所以追加时只动尾部：
+            //   - 已经排版过的部分保持不动（存在 _typedLen 之前的内容）
+            //   - 尾巴用一个独立 span 承接，只对它做 Markdown
+            // 这样每次重绘的成本只跟「新增的那几十个字」有关，与全文长度无关。
+            if (appended && te._tailEl) {
+              var typed = te._typedLen || 0;
+              var tail = pending.slice(typed);
+              // 段落边界（空行）到了：把尾巴排版成正式段落「冻结」下来，
+              // 再开一个新尾巴。已冻结的部分永不再动 —— 单次重排成本只跟这一段
+              // 有关，跟整篇长度无关（不会随回复变长而越来越卡）。
+              var br = tail.lastIndexOf('\n\n');
+              if (br >= 0) {
+                var done = tail.slice(0, br);
+                var rest = tail.slice(br + 2);
+                var frag = document.createElement('div');
+                frag.innerHTML = md(done);
+                while (frag.firstChild) te.insertBefore(frag.firstChild, te._tailEl);
+                te._typedLen = typed + br + 2;
+                te._tailEl.textContent = rest;
+              } else {
+                te._tailEl.textContent = tail;
+              }
+              te._renderedText = pending;
               te._plain = false;
+              return;
             }
-          }
+            if (pending.length > 4000) {
+              // 超长回复：纯文本 + 增量追加，收尾时再整体排版一次
+              if (!te._plain) { te.textContent = pending; te._plain = true; te._tailEl = null; }
+              else if (appended) te.appendChild(document.createTextNode(pending.slice(prev.length)));
+              else te.textContent = pending;
+              te._renderedText = pending;
+              return;
+            }
+            // 首次 / 非追加：整体排版一次，并挂上尾节点准备后续增量
+            te.innerHTML = md(pending);
+            te._plain = false;
+            te._typedLen = pending.length;
+            te._tailEl = document.createElement('span');
+            te._tailEl.className = 'stream-tail';
+            te.appendChild(te._tailEl);
+            te._renderedText = pending;
+          });
+          if (slots[activeSlot] && slots[activeSlot].current === view) scrollBottom();
         });
-        if (slots[activeSlot] && slots[activeSlot].current === view) scrollBottom();
-      }, isVisibleSlot() ? 120 : 500);
+      }, minGap);
     }
   }
 
@@ -3209,7 +3508,11 @@
       if (up.content != null) b3.text = up.content;
       if (view.textEls[idx]) {
         view.textEls[idx]._pendingText = null;
+        view.textEls[idx]._renderedText = null;
+        view.textEls[idx]._tailEl = null;
+        view.textEls[idx]._typedLen = 0;
         view.textEls[idx].innerHTML = md(b3.text);
+        view.textEls[idx]._plain = false;
         decorateCodeBlocks(view.textEls[idx]);
       }
       scrollBottom();
@@ -3366,6 +3669,12 @@
       view.body.appendChild(er);
     }
     view.el.classList.remove('streaming');
+    // 本轮真正写出来的文件（含无扩展名的中文文件）直接扫工作目录，
+    // 不再依赖命令文本解析。推断失败也不影响历史里已记的产出。
+    try {
+      var fs2 = scanTurnArtifacts(renderSlot);
+      fs2.forEach(function (p) { recordArtifact(p); });
+    } catch (e) {}
     // 被 abort 的回合可能一个字都没吐就结束了：这种空卡片留着只是一块空白 + 一排
     // 没意义的按钮。没有正文、没有工具卡、没有产物时直接移除。
     if (view.el.parentNode && !String(view.body.textContent || '').trim() &&
@@ -3385,6 +3694,12 @@
       return out.join('\n');
     });
     ensureArtifactAction(view.el);
+    // 本轮用时：起点在 agent_start 记到 slot 上，这里收尾时算差值。
+    // 取不到起点（例如中途切过槽）就不写，别显示一个假数字。
+    try {
+      var elSl = slots[renderSlot];
+      if (elSl && elSl.turnStartedAt) markElapsed(view.el, Date.now() - elSl.turnStartedAt);
+    } catch (e) {}
     showArtifactsAsImages(view.el, view.artifacts);
     try { refreshChatImages(view.el); } catch (e) {}
     S.current = null;
@@ -3895,6 +4210,9 @@
             setStatus('err', '无回复');
           }
           try { document.dispatchEvent(new CustomEvent('pi:assistant-done')); } catch (e) {}
+          // 首轮结束后用默认模型给会话起个标题（只做一次，不打断用户）
+          try { maybeAutoTitle(slot); } catch (e) {}
+          try { maybeRefreshMemory(); } catch (e) {}
         } else {
           fsl.turnState = 'done';
           // 后台继续跑的会话结束时提醒一声（用户此时在看别的会话）
@@ -3957,6 +4275,7 @@
         sendCmd('get_state');
         sendCmd('get_session_stats');
         if (slot === activeSlot) setTimeout(enforceThink, 260);
+        if (slot === activeSlot && S.permRestartPending) { S.permRestartPending = false; try { restartRpc(); } catch (e) {} }
         break;
       }
       case 'message_start':
@@ -3988,6 +4307,15 @@
         break;
       case 'tool_execution_end':
         updateToolCard(ev.toolCallId, ev.toolName, ev.args, ev.result, ev.isError, ev.isError ? '出错' : '完成');
+        // name_task_dir 是扩展在 Pi 进程里直接 renameSync 的；这里把原生的目录指针
+        // （pi_task_dir/dir<slot>）同步到新名字，否则 workDirFor 会把旧占位目录重建出来。
+        if (ev.toolName === 'name_task_dir' && !ev.isError && ev.args && ev.args.name) {
+          try {
+            if (bridge && bridge.renameTaskDir) bridge.renameTaskDir(slot == null ? activeSlot : slot, String(ev.args.name));
+            // 目录名同时也是会话名和侧栏路径 —— 一处改，三处一起跟上
+            syncTaskName(slot, String(ev.args.name));
+          } catch (e) {}
+        }
         break;
       case 'queue_update': {
         var n = (ev.steering ? ev.steering.length : 0) + (ev.followUp ? ev.followUp.length : 0);
@@ -4092,12 +4420,26 @@
         }
         if (S.sessionFile) flushPendingArtifacts();
         S.tools = d.tools || [];
-        if (d.thinkingLevel !== undefined && d.thinkingLevel !== null) S.thinkingLevel = d.thinkingLevel;
+        if (d.thinkingLevel !== undefined && d.thinkingLevel !== null) {
+          // 状态行显示「设置里的默认思考强度」。默认 Auto（''）时别拿 Pi 自报的
+          // medium 来显示；本会话手动选过档位才跟 Pi 的实际值走。
+          if (S.thinkManual) {
+            S.thinkingLevel = d.thinkingLevel;
+          } else {
+            var tdef = '';
+            try {
+              tdef = String((window.piSettingsBridge && window.piSettingsBridge.getSettings
+                ? window.piSettingsBridge.getSettings() : {}).think_default || '');
+            } catch (e) { tdef = ''; }
+            S.thinkingLevel = tdef;
+          }
+        }
         renderThinking();
         if (isVisibleSlot() && !input.value) loadDraft();
         if (d.model && d.model.id && d.model.id !== 'unknown') setModel(d.model);
         renderSlotChips();
         adoptSessionTitle(slot == null ? renderSlot : slot, S.sessionFile);
+        refreshWorkspacePath(slot);
         if (d.isStreaming) {
           setSendStop(true, slot == null ? renderSlot : slot);
           setStatus('busy', '干活中');
@@ -4160,11 +4502,16 @@
           toast('新建会话被取消');
           break;
         }
+        // 新对话 = 新任务目录。旧目录留着（用户可能还要回去看），
+        // 这里只把当前槽的目录指针清掉，下次启动 Pi 时自动建新的占位目录，
+        // 模型第一轮会把它改成贴合任务的名字。
+        try { if (bridge && bridge.rotateTaskDir) bridge.rotateTaskDir(slot == null ? activeSlot : slot); } catch (e) {}
         chat.innerHTML = '';
         S.current = null;
         S.toolCards = Object.create(null);
         S.stats = null;
         S.sessionFile = null;
+        S.thinkManual = false;
         S.turnEpoch = (S.turnEpoch || 0) + 1;
         if (slot != null && slots[slot]) {
           slots[slot].sessionFile = null;
@@ -4652,6 +4999,7 @@
     return THINK_CHOICES;
   }
   function setThinkingLevel(lv) {
+    S.thinkManual = true;
     sendCmd('set_thinking_level', { level: lv }, function (r) {
       if (!r.success) {
         // models often under-report thinking support; keep the user's pick
@@ -4844,7 +5192,15 @@
     clearTimeout(el._closeTimer);
     el._closeTimer = 0;
     el.classList.remove('closing');
+    var wasHidden = el.classList.contains('hidden');
     el.classList.remove('hidden');
+    // 之前一直是「去掉 hidden 就算打开」：动画只在第一次播，后面重开是硬切；
+    // 先藏一帧再显，让 sheetUp 每次都从头放（同时避免圆角在切换瞬间缺失）。
+    if (!wasHidden) {
+      el.style.animation = 'none';
+      void el.offsetWidth;
+      el.style.animation = '';
+    }
   }
   function showSheetLayer(sheet, scrim) {
     // The native dock floats above the WebView. Hide it in the same frame the
@@ -5290,9 +5646,6 @@
     // The native dock floats above the WebView; retract it in the same frame
     // the drawer starts sliding in (waiting for the observer added ~240ms).
     try { if (bridge && bridge.dockVisibleNow) bridge.dockVisibleNow(false); } catch (e) {}
-    // Same source as the top chips: reopen the drawer with the freshest names.
-    syncSlotTitlesFromSessions(true);
-    renderDrawerRecent();
     var dw = $('drawer'), sc = $('scrim');
     if (dw) {
       clearTimeout(dw._closeTimer);
@@ -5311,6 +5664,15 @@
       sc.classList.remove('hidden');
     }
     if (dw) dw.classList.remove('hidden');
+    // 会话列表在抽屉**滑入之后**再填：以前这里同步跑 syncSlotTitlesFromSessions
+    // + renderDrawerRecent（重建整列 DOM），把动画第一帧卡了 100ms。
+    // 先让动画跑起来，下一帧再填内容 —— 用户看不到任何延迟。
+    requestAnimationFrame(function () {
+      requestAnimationFrame(function () {
+        try { syncSlotTitlesFromSessions(true); } catch (e) {}
+        try { renderDrawerRecent(); } catch (e) {}
+      });
+    });
   }
 
   function closeDrawer() {
@@ -5356,8 +5718,11 @@
     if (name === 'chat' && prevName && prevName !== 'chat') {
       var chatEl = document.getElementById('chat');
       if (chatEl) {
+        // 切 tab 时**完全不碰布局**：旧实现 `void offsetWidth` 会强制同步重排，
+        // 长会话下一次 100ms+（实测切 tab 掉到 166ms 就是这个）。
+        // 连 `style.animation` 的读改写也会触发 style recalc，所以只用 class 切换，
+        // 动画本身只动 transform/opacity（合成层，不重排不重绘）。
         chatEl.classList.remove('enter');
-        void chatEl.offsetWidth;
         chatEl.classList.add('enter');
         setTimeout(function () { chatEl.classList.remove('enter'); }, 300);
       }
@@ -5374,26 +5739,25 @@
     try { if (bridge && bridge.dockSelected) bridge.dockSelected(order[name] == null ? 0 : order[name]); } catch (e) {}
     var blob = $('dockBlob');
     if (!blob || !target) return;
-    var tw = target.offsetWidth;
-    var lw = blob.offsetWidth || 87;
-    // 风格切换会隐藏中间两个 tab（两枚胶囊底栏）。display:none 的元素
-    // offsetLeft 是 0，直接拿 target.offsetLeft 会把 blob 算到最左边 ——
-    // 用「可见按钮里的序号 × 等分宽度」定位，两种 tab 数量都对。
-    var visible = [];
+    // 底栏胶囊位置用缓存的等分宽度，不在切 tab 时读任何布局属性。
+    // offsetWidth / offsetParent / clientWidth 都是强制同步重排 —— 长会话里
+    // 一次就是几十毫秒，正是切 tab 掉帧的来源。
+    var visibleCount = 0;
     for (var vi = 0; vi < items.length; vi++) {
-      if (items[vi].offsetParent !== null) visible.push(items[vi]);
+      if (!items[vi].classList.contains('hidden') && items[vi].getAttribute('data-hidden') !== '1') visibleCount++;
     }
-    var idx = visible.indexOf(target);
-    var slotW = visible.length ? (target.parentNode.clientWidth || target.offsetWidth * visible.length) / visible.length : tw;
-    var to = Math.round(idx * slotW + (slotW - lw) / 2);
-    if (!target.offsetWidth) return;
+    if (!visibleCount) visibleCount = 4;
+    var idx = Number(target.getAttribute('data-index') || 0);
+    var slotW = (window.innerWidth || 400) / visibleCount;
+    var to = Math.round(idx * slotW + (slotW - 87) / 2);
     var prev = parseFloat(blob.getAttribute('data-x'));
     if (animate === false || !isFinite(prev)) {
       blob.style.transition = 'none';
       blob.style.setProperty('--dock-x', to + 'px');
       blob.setAttribute('data-x', String(to));
-      void blob.offsetWidth;
-      blob.style.transition = '';
+      // 不用 void offsetWidth 强刷：transition:none 在同帧写两个属性时
+      // 浏览器会直接用最终值，下一帧恢复 transition 即可。
+      requestAnimationFrame(function () { blob.style.transition = ''; });
       return;
     }
     blob.style.setProperty('--dock-x', to + 'px');
@@ -5402,9 +5766,10 @@
 
   var lastDockDragEnd = 0;
   function dockRestX(item) {
-    var blob = $('dockBlob');
-    if (!blob || !item) return 0;
-    return item.offsetLeft + (item.offsetWidth - blob.offsetWidth) / 2;
+    // 拖拽回弹也用缓存的等分位置，不在 pointerup 时读布局。
+    var idx = Number(item && item.getAttribute('data-index') || 0);
+    var slotW = (window.innerWidth || 400) / 4;
+    return Math.round(idx * slotW + (slotW - 87) / 2);
   }
   function activateDockTab(k) {
     // 关闭所有浮层（包括 miuixSettingsRoot Vue 设置页与 old 设置页），
@@ -5461,15 +5826,12 @@
       try { inner.releasePointerCapture(e.pointerId); } catch (err) {}
       if (!d.moved) return;
       lastDockDragEnd = Date.now();
-      var items = document.querySelectorAll('#dock .dock-item');
-      var lensCenter = (parseFloat(blob.getAttribute('data-x')) || 0) + blob.offsetWidth / 2;
-            /** @type {any} */
-            var best = null, bestDist = Infinity;
-      Array.prototype.forEach.call(items, function (b) {
-        var dist = Math.abs(b.offsetLeft + b.offsetWidth / 2 - lensCenter);
-        if (dist < bestDist) { bestDist = dist; best = b; }
-      });
-      if (best) activateDockTab(best.getAttribute('data-dock'));
+      // 拖拽落点同样用缓存几何，不在 pointerup 时读 offsetWidth/offsetLeft。
+      var x = d.baseX + (e.clientX - d.startX);
+      var slotW = (window.innerWidth || 400) / 4;
+      var idx = Math.max(0, Math.min(3, Math.round((x + 87 / 2 - slotW / 2) / slotW)));
+      var names = ['chat', 'usage', 'bookmarks', 'settings'];
+      activateDockTab(names[idx]);
     }
     inner.addEventListener('pointerup', end);
     inner.addEventListener('pointercancel', end);
@@ -5525,21 +5887,42 @@
     renderPermSheet();
     showSheetLayer($('permSheet'), $('permScrim'));
   }
-  function applyPermLevel(id) {
+  /** 改权限档位并让 Pi 重新加载 env：空闲就地重启；在跑就等本轮结束再重启。 */
+  function permLevelSet(level) {
+    try { if (window.piSetPermissionLevel) window.piSetPermissionLevel(level); } catch (e) {}
+    if (S.streaming) { S.permRestartPending = true; return; }
+    try { restartRpc(); } catch (e) {}
+  }
+  /** 两个「极端档位」都要确认：全部放行（危险）、全部拒绝（会让 Pi 什么都干不了）。 */
+  function confirmPermLevel(id) {
+    var cur = 'ask';
+    try { if (window.piCurrentPermissionLevel) cur = window.piCurrentPermissionLevel(); } catch (e) {}
+    if (cur === id) return false;
+    var title = $('permConfirmTitle'), msg = $('permConfirmMsg'),
+        hint = $('permConfirmHint'), ok = $('permConfirmOk');
     if (id === 'allow') {
-      var cur = 'ask';
-      try { if (window.piCurrentPermissionLevel) cur = window.piCurrentPermissionLevel(); } catch (e) {}
-      if (cur !== 'allow') {
-        showSheetLayer($('permConfirm'), $('permConfirmScrim'));
-        return;
-      }
+      if (title) title.textContent = '全部放行？';
+      if (msg) msg.innerHTML = '开启后，Pi 执行<strong>任何命令、修改或删除文件、联网请求</strong>都不会再弹确认，也不再给你反悔的机会。';
+      if (hint) hint.textContent = '只有在你完全信任当前模型和任务内容时才开启；建议任务结束后切回「逐项确认」。';
+      if (ok) ok.textContent = '我了解风险，确认放行';
+    } else {
+      if (title) title.textContent = '全部拒绝？';
+      if (msg) msg.innerHTML = '开启后，Pi <strong>不能读文件、不能执行命令、不能修改任何内容</strong>，只能陪你聊天。';
+      if (hint) hint.textContent = '如果你只是想让它别乱改文件，用「只读规划」更合适。';
+      if (ok) ok.textContent = '我确定全部拒绝';
     }
-    try { if (window.piSetPermissionLevel) window.piSetPermissionLevel(id); } catch (e) {}
+    $('permConfirm').setAttribute('data-level', id || '');
+    showSheetLayer($('permConfirm'), $('permConfirmScrim'));
+    return true;
+  }
+  function applyPermLevel(id) {
+    if ((id === 'allow' || id === 'deny') && confirmPermLevel(id)) return;
+    permLevelSet(id);
     applyAccessChip();
     renderPermSheet();
     var meta = permLevelMeta(id);
     closePermSheet();
-    toast('权限已切换为「' + meta.label + '」，重启 Pi 生效');
+    toast('权限已切换为「' + meta.label + '」');
   }
 
   function resolveThemeLight(mode) {
@@ -6640,6 +7023,84 @@
     { id: 'doc-writer', name: '文档写作', desc: '把代码/需求整理成结构清晰的中文文档',
       body: '# 文档写作\n\n先读相关代码和现有文档，再写结构清晰、可直接使用的中文文档。\n保留准确的命令、路径和版本号；不要写空泛的营销话术。' }
   ];
+  /** 市场：技能 / 插件 / MCP 的在线目录。按当前栏展示对应条目。 */
+  var EXT_MARKET = {
+    skill: [
+      { id: 'code-review', name: '代码审查', desc: '检查改动里的 bug、边界和回归风险', body: '' },
+      { id: 'data-analysis', name: '数据分析', desc: '读取 CSV/JSON，做清洗、统计和图表建议', body: '' },
+      { id: 'doc-writer', name: '文档写作', desc: '把代码/需求整理成结构清晰的中文文档', body: '' },
+      { id: 'git-commit', name: '提交信息生成', desc: '按改动生成规范的 commit message', body: '# 提交信息生成\n\n读取 git diff，按 Conventional Commits 生成一条提交信息。\n先说明改了什么、为什么改；一行标题不超过 72 字符。' },
+      { id: 'refactor', name: '重构助手', desc: '在不改行为的前提下拆函数、去重复', body: '# 重构助手\n\n只改结构不改行为。每次重构后跑一遍现有测试或手动验证路径。\n拆完给出改动清单与风险点。' }
+    ],
+    plugin: [
+      { id: 'pi-webfetch', name: '网页抓取', desc: '抓取公开 http(s) 页面并提取正文', builtin: true },
+      { id: 'pi-websearch', name: '联网搜索', desc: '免密钥搜索（DuckDuckGo + Bing 兜底）', builtin: true },
+      { id: 'pi-memory', name: '长期记忆', desc: '跨会话记住项目约定与偏好', builtin: true },
+      { id: 'pi-subagent', name: '子代理', desc: '把大任务拆给子代理并行跑', builtin: true }
+    ],
+    mcp: [
+      { name: 'filesystem', desc: '官方文件系统 MCP：读写指定目录', cmd: 'npx -y @modelcontextprotocol/server-filesystem' },
+      { name: 'fetch', desc: '官方抓取 MCP：把网页转成 markdown', cmd: 'npx -y @modelcontextprotocol/server-fetch' },
+      { name: 'sqlite', desc: '官方 SQLite MCP：查询本地数据库', cmd: 'npx -y @modelcontextprotocol/server-sqlite' }
+    ]
+  };
+
+  function openExtMarket() {
+    var box = $('extBody');
+    if (!box) return;
+    box.innerHTML = '';
+    var head = document.createElement('div');
+    head.className = 'ext-sec';
+    head.textContent = extTab === 'mcp' ? 'MCP 市场' : (extTab === 'plugin' ? '插件市场' : '技能市场');
+    box.appendChild(head);
+
+    var note = document.createElement('div');
+    note.className = 'ext-empty';
+    note.textContent = extTab === 'mcp'
+      ? '点一个即可加入 MCP 配置；需要令牌的会在终端提示。'
+      : (extTab === 'plugin' ? '内置插件随运行时提供，这里是它们的说明与开关。' : '点「安装」写入 ~/.pi/agent/skills，立即可用。');
+    box.appendChild(note);
+
+    var list = EXT_MARKET[extTab] || [];
+    var card = document.createElement('div');
+    card.className = 'ext-card';
+    list.forEach(function (it) {
+      var r = document.createElement('div');
+      r.className = 'ext-market-row';
+      var main = document.createElement('span');
+      main.className = 'em-main';
+      var b = document.createElement('b'); b.textContent = it.name;
+      var sm = document.createElement('small'); sm.textContent = it.desc || '';
+      main.appendChild(b); main.appendChild(sm);
+      r.appendChild(main);
+      var btn = document.createElement('button');
+      btn.className = 'set-btn primary';
+      if (extTab === 'skill') {
+        btn.textContent = '安装';
+        btn.addEventListener('click', function () {
+          var t = { id: it.id, name: it.name, desc: it.desc, body: it.body || ('# ' + it.name + '\n\n' + it.desc) };
+          installSkillTemplate(t);
+          btn.textContent = '已安装';
+          btn.disabled = true;
+        });
+      } else if (extTab === 'plugin') {
+        btn.textContent = it.builtin ? '内置' : '安装';
+        btn.disabled = true;
+      } else {
+        btn.textContent = '添加';
+        btn.addEventListener('click', function () {
+          closeExtensions();
+          openConfigEditor('mcp.json', 'MCP 配置', '把这条加到 mcpServers：\n{\n  "' + it.name + '": { "command": "' + it.cmd + '", "args": [] }\n}', 'settings');
+        });
+      }
+      r.appendChild(btn);
+      card.appendChild(r);
+    });
+    box.appendChild(card);
+    showSheetLayer($('extSheet'), $('extScrim'));
+  }
+  window.piOpenExtMarket = openExtMarket;
+
   function installSkillTemplate(s) {
     var content = '---\nname: ' + s.id + '\ndescription: ' + s.desc + '\n---\n\n' + s.body + '\n';
     var r = {};
@@ -6649,7 +7110,18 @@
     restartRpc();
   }
 
-  function openExtensions() {
+  // 扩展页当前栏：skill / plugin / mcp
+  var extTab = 'skill';
+  function setExtTab(t) {
+    extTab = (t === 'plugin' || t === 'mcp') ? t : 'skill';
+    Array.prototype.forEach.call(document.querySelectorAll('#extSheet .ext-tab'), function (b) {
+      b.classList.toggle('on', b.getAttribute('data-exttab') === extTab);
+    });
+    openExtensions(true);
+  }
+  window.piSetExtTab = setExtTab;
+
+  function openExtensions(keepTab) {
     closeDrawer();
     var box = $('extBody');
     box.innerHTML = '';
@@ -6660,23 +7132,11 @@
       extensions: (d.extensions || []).length, skills: (d.skills || []).length,
       prompts: (d.prompts || []).length
     };
-    // 概览：四张统计卡，点一下跳到对应分区（像能力页那样直观）。
-    var overview = document.createElement('div');
-    overview.className = 'ext-overview';
-    [['MCP 服务器', counts.mcp, 'ext-sec-mcp'], ['技能', counts.skills, 'ext-sec-skills'],
-     ['扩展', counts.extensions, 'ext-sec-ext'], ['指令', counts.prompts, 'ext-sec-prompts']].forEach(function (it) {
-      var c = document.createElement('button');
-      c.type = 'button'; c.className = 'ext-stat';
-      var n = document.createElement('b'); n.textContent = String(it[1]);
-      var l = document.createElement('span'); l.textContent = it[0];
-      c.appendChild(n); c.appendChild(l);
-      c.addEventListener('click', function () {
-        var t = box.querySelector('.' + it[2]);
-        if (t) t.scrollIntoView({ block: 'start', behavior: 'smooth' });
-      });
-      overview.appendChild(c);
+    // 三栏各自只渲染自己那一段：技能 / 插件 / MCP。
+    // 以前是一屏四段全铺开，手机上要滑很久才找得到，而且每次打开都全量重建。
+    Array.prototype.forEach.call(document.querySelectorAll('#extSheet .ext-tab'), function (b) {
+      b.classList.toggle('on', b.getAttribute('data-exttab') === extTab);
     });
-    box.appendChild(overview);
 
     var section = function (title, cls) {
       var h = document.createElement('div');
@@ -6706,9 +7166,22 @@
       var t = document.createElement('div'); t.className = 'ext-row-empty'; t.textContent = text; card.appendChild(t);
     };
 
-    var mcpCard = section('MCP 服务器', 'ext-sec-mcp');
-    if (!counts.mcp) emptyRow(mcpCard, '还没有配置 MCP；点下面「MCP 服务器」添加');
-    else (d.mcp || []).forEach(function (x) { row(mcpCard, '⇄', String(x), '', '', function () { closeExtensions(); openMcp(); }); });
+    if (extTab === 'mcp') {
+      var mcpCard = section('MCP 服务器', 'ext-sec-mcp');
+      if (!counts.mcp) emptyRow(mcpCard, '还没有配置 MCP；点「市场」挑一个，或「自定义」加自己的');
+      else (d.mcp || []).forEach(function (x) { row(mcpCard, '⇄', String(x), '', '', function () { closeExtensions(); openMcp(); }); });
+      showSheetLayer($('extSheet'), $('extScrim'));
+      return;
+    }
+
+    if (extTab === 'plugin') {
+      var extCard2 = section('插件与包', 'ext-sec-ext');
+      if (!counts.extensions && !counts.packages) emptyRow(extCard2, '还没有安装插件；点「市场」挑一个，或「自定义」加自己的');
+      (d.extensions || []).forEach(function (x) { row(extCard2, '⌗', String(x), '', '扩展'); });
+      (d.packages || []).forEach(function (x) { row(extCard2, '▣', String(x), '', 'npm 包'); });
+      showSheetLayer($('extSheet'), $('extScrim'));
+      return;
+    }
 
     var skillCard = section('技能', 'ext-sec-skills');
     SKILL_TEMPLATES.forEach(function (t) {
@@ -6721,11 +7194,6 @@
       row(skillCard, '◈', name, '', '已装', function () { closeExtensions(); openSkills(); });
     });
     if (!counts.skills && !SKILL_TEMPLATES.length) emptyRow(skillCard, '~/.pi/agent/skills 里没有技能');
-
-    var extCard = section('扩展与包', 'ext-sec-ext');
-    if (!counts.extensions && !counts.packages) emptyRow(extCard, '还没有安装扩展或 Pi 包');
-    (d.extensions || []).forEach(function (x) { row(extCard, '⌗', String(x), '', '扩展'); });
-    (d.packages || []).forEach(function (x) { row(extCard, '▣', String(x), '', 'npm 包'); });
 
     var pCard = section('常用指令', 'ext-sec-prompts');
     if (!counts.prompts) emptyRow(pCard, '~/.pi/agent/prompts 里没有指令');
@@ -8051,7 +8519,7 @@
           if (!r.ok) { toast(r.error || '切换失败'); return; }
           closeProjectSheet();
           toast('已切换到 ' + (p.name || '工作区根目录'));
-          try { $('workspacePath').textContent = bridge.workspacePath ? bridge.workspacePath() : ''; } catch (e2) {}
+          try { var w2 = bridge.workspacePath ? bridge.workspacePath() : ''; $('workspacePath').textContent = shortPath(w2); $('workspacePath').title = w2; } catch (e2) {}
           try { $('subtitle').textContent = (p.name || 'workspace'); } catch (e2) {}
           restartRpc();
         });
@@ -8450,7 +8918,6 @@ var slashCache = { at: 0, prompts: [], skills: [] };
 
   // ---------------- first-run welcome / setup wizard ----------------
   var welcomeStep = 0;
-  var welcomeCurveRaf = 0;
   function welcomeVisible() {
     var el = $('welcome');
     return !!el && !el.classList.contains('hidden');
@@ -8468,8 +8935,31 @@ var slashCache = { at: 0, prompts: [], skills: [] };
       return;
     }
     if (welcomeStep === 2) { welcomeGo(3); return; }
+    if (welcomeStep === 3) {
+      // 必装基础库是 Pi 的运行时依赖：没装齐不许进主界面。
+      if (!requiredLibsReady()) {
+        welcomeOpenComponents(true);
+        return;
+      }
+      welcomeGo(4);
+      return;
+    }
+    if (!requiredLibsReady()) { welcomeOpenComponents(true); return; }
     closeWelcome(true);
   }
+  /** 必装库判据：面板脚本未就绪时轮询等它，不让早到的 undefined 放行。 */
+  function requiredLibsReady() {
+    try { return typeof window.piRequiredReady === 'function' ? !!window.piRequiredReady() : true; }
+    catch (e) { return false; }
+  }
+  function welcomeOpenComponents(gate) {
+    try { if (window.piOpenComponents) window.piOpenComponents(!!gate); } catch (e) {}
+    toast('先把必装基础库装完，再开始使用');
+  }
+  /** 组件库装完必装库后回调：刷新欢迎页状态，让「继续」按钮变可点。 */
+  window.piRequiredLibsDone = function () {
+    try { refreshWelcomeStatus(); } catch (e) {}
+  };
   function welcomeSecondary() {
     if (welcomeStep === 1) {
       if (welcomeAuth()) openLogin('key'); else welcomeGo(2);
@@ -8482,10 +8972,11 @@ var slashCache = { at: 0, prompts: [], skills: [] };
       else toast('已打开电池设置，返回后会自动刷新');
       return;
     }
-    if (welcomeStep === 3) { refreshWelcomeStatus(); toast('已重新检查配置'); }
+    if (welcomeStep === 3) { welcomeOpenComponents(true); refreshWelcomeStatus(); return; }
+    if (welcomeStep === 4) { refreshWelcomeStatus(); toast('已重新检查配置'); }
   }
   function welcomeGo(step) {
-    welcomeStep = Math.max(0, Math.min(3, step));
+    welcomeStep = Math.max(0, Math.min(4, step));
     Array.prototype.forEach.call(document.querySelectorAll('#welcome .w-step'), function (el) {
       el.classList.toggle('on', Number(el.getAttribute('data-step')) === welcomeStep);
     });
@@ -8496,7 +8987,8 @@ var slashCache = { at: 0, prompts: [], skills: [] };
       el.classList.toggle('cur', i === welcomeStep);
     });
     $('wBack').classList.toggle('hidden', welcomeStep === 0);
-    $('wSkip').classList.toggle('hidden', welcomeStep === 3);
+    // 欢迎页没有「跳过」：必装库没装齐就不该进主界面，一个跳过按钮
+    // 等于把闸门作废（用户实测「没装库还是进去了」）。只能一步步走完。
     try { $('wScroll').scrollTop = 0; } catch (e) {}
     renderWelcomeFooter();
   }
@@ -8519,8 +9011,12 @@ var slashCache = { at: 0, prompts: [], skills: [] };
         secondary.textContent = '去设置电池';
         secondary.classList.remove('hidden');
       }
+    } else if (welcomeStep === 3) {
+      primary.textContent = requiredLibsReady() ? '继续' : '安装必装库';
+      secondary.textContent = '重新检查';
+      secondary.classList.remove('hidden');
     } else {
-      primary.textContent = '开始使用';
+      primary.textContent = requiredLibsReady() ? '开始使用' : '先装必装库';
       secondary.textContent = '重新检查';
       secondary.classList.remove('hidden');
     }
@@ -8562,6 +9058,28 @@ var slashCache = { at: 0, prompts: [], skills: [] };
       row('电池优化', bat ? '已加入白名单' : '未设置', bat ? 'ok' : 'warn');
       row('工作区', wsShort || '应用私有目录');
     }
+    try {
+      var libTitle = $('wLibTitle'), libDot = $('wLibDot');
+      if (libTitle && bridge && bridge.termuxList) {
+        var td = JSON.parse(bridge.termuxList() || '{}');
+        if (td && td.ok && td.packages) {
+          // 只统计必装组：可选工具不影响能不能进主界面。
+          // 显示「必装 55 / 55」而不是「226 个包已装 132」，用户才知道还差什么。
+          var tl = 0, th = 0;
+          for (var ti = 0; ti < td.packages.length; ti++) {
+            var tp = td.packages[ti];
+            if (tp.group !== 'required') continue;
+            tl++;
+            if (td.installed && td.installed[tp.id]) th++;
+          }
+          var ready = tl > 0 && th >= tl;
+          libTitle.textContent = ready
+            ? ('必装基础库已就绪（' + th + ' / ' + tl + '）')
+            : ('必装基础库 ' + th + ' / ' + tl + '，还差 ' + Math.max(0, tl - th) + ' 个');
+          if (libDot) libDot.classList.toggle('ok', ready);
+        }
+      }
+    } catch (e) {}
     renderWelcomeFooter();
   }
   function closeTransientOverlays() {
@@ -8597,8 +9115,13 @@ var slashCache = { at: 0, prompts: [], skills: [] };
     document.body.classList.add('welcome-open');
     try { if (bridge && bridge.setThemeChrome) bridge.setThemeChrome(false); } catch (e) {}
     welcomeGo(0);
-    refreshWelcomeStatus();
-    startWelcomeCurve();
+    // 面板脚本在 app.js 之后加载：轮询等它把 piRequiredReady 挂上，
+    // 避免拿到 undefined 就当「不需要闸门」放行（用户实测的漏洞）。
+    var tries = 0;
+    (function waitGate() {
+      if (typeof window.piRequiredReady === 'function' || ++tries > 30) { refreshWelcomeStatus(); return; }
+      setTimeout(waitGate, 100);
+    })();
   }
   function closeWelcome(done) {
     var el = $('welcome');
@@ -8606,7 +9129,6 @@ var slashCache = { at: 0, prompts: [], skills: [] };
     el.classList.add('hidden');
     document.body.classList.remove('welcome-open');
     try { if (bridge && bridge.setThemeChrome) bridge.setThemeChrome(currentThemeLight()); } catch (e) {}
-    stopWelcomeCurve();
     if (done) {
       try { bridge.completeOnboarding && bridge.completeOnboarding(); } catch (e) {}
     }
@@ -8617,61 +9139,6 @@ var slashCache = { at: 0, prompts: [], skills: [] };
     } catch (e) {}
     if (!S.rpcRunning) startRpc();
     try { if (!input.value) input.focus(); } catch (e) {}
-  }
-  function startWelcomeCurve() {
-    stopWelcomeCurve();
-    var c = $('wCurve');
-    if (!c || !c.getContext) return;
-    var ctx = c.getContext('2d');
-    if (!ctx) return;
-    var reduce = false;
-    try { reduce = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); } catch (e) {}
-    var start = (window.performance && performance.now) ? performance.now() : Date.now();
-    function frame(now) {
-      if (!welcomeVisible()) { welcomeCurveRaf = 0; return; }
-      var w = c.width, h = c.height;
-      ctx.clearRect(0, 0, w, h);
-      var elapsed = ((now || Date.now()) - start) / 1000;
-      var t = reduce ? 0 : elapsed;
-      var cx = w / 2, cy = h / 2, k = w / 100 * 2.8;
-      var base = 7, detail = 3, petals = 7;
-      ctx.save();
-      ctx.translate(cx, cy);
-      ctx.rotate(t * 0.12);
-      var span = Math.PI * 2 * 0.52;
-      var head = t * 0.5;
-      var N = 54;
-      for (var i = 0; i < N; i++) {
-        var p = head - (i / N) * span;
-        var s = 0.86 + 0.14 * Math.sin(t * 1.2);
-        var x = (base * Math.cos(p) - detail * s * Math.cos(petals * p)) * k;
-        var y = (base * Math.sin(p) - detail * s * Math.sin(petals * p)) * k;
-        var a = (1 - i / N) * 0.55;
-        ctx.fillStyle = 'rgba(228,184,99,' + (a * 1.5).toFixed(3) + ')';
-        ctx.beginPath();
-        ctx.arc(x, y, i < 3 ? 2.2 : 1.2, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      ctx.beginPath();
-      for (var j = 0; j <= 180; j++) {
-        var pp = j / 180 * Math.PI * 2;
-        var xx = (base * Math.cos(pp) - detail * Math.cos(petals * pp)) * k;
-        var yy = (base * Math.sin(pp) - detail * Math.sin(petals * pp)) * k;
-        if (j === 0) ctx.moveTo(xx, yy); else ctx.lineTo(xx, yy);
-      }
-      ctx.strokeStyle = 'rgba(228,184,99,.13)';
-      ctx.lineWidth = 1;
-      ctx.stroke();
-      ctx.restore();
-      if (!reduce) welcomeCurveRaf = requestAnimationFrame(frame);
-    }
-    welcomeCurveRaf = requestAnimationFrame(frame);
-  }
-  function stopWelcomeCurve() {
-    if (welcomeCurveRaf) {
-      try { cancelAnimationFrame(welcomeCurveRaf); } catch (e) {}
-      welcomeCurveRaf = 0;
-    }
   }
   window.piCurve = { start: curveStart, stop: curveStop };
   window.piOpenWelcome = function (force) { openWelcome(force); };
@@ -9025,6 +9492,8 @@ var slashCache = { at: 0, prompts: [], skills: [] };
     try { if (parallelLimit !== 1) applyParallelLimit(1); } catch (e) {}
   };
 
+  window.piMemoryAuto = { get: memoryAutoOn, set: setMemoryAuto };
+
   window.piSettingsBridge = {
     getSettings: function () { try { return JSON.parse(bridge.getPiSettings() || '{}'); } catch (e) { return {}; } },
     setPref: function (k, v) { savePiPref(k, v); },
@@ -9163,13 +9632,90 @@ var slashCache = { at: 0, prompts: [], skills: [] };
     return true;
   }
 
+  /**
+   * 压缩触发点滑块。
+   *
+   * 用户不想填「预留多少 token」这种抽象数字，只想拖到「用到 60% 就压缩」。
+   * 这里在 UI 层用百分比，落到设置里仍写 reserveTokens（Pi 认识的字段）：
+   *   reserve = round(window × (1 − pct/100))
+   * window 取当前模型的 contextWindow；拿不到就按 200k 估，并在提示里写明。
+   */
+  function ctxWindowNow() {
+    var w = 0;
+    try {
+      var cu = S.stats && S.stats.contextUsage;
+      if (cu && cu.contextWindow) w = Number(cu.contextWindow) || 0;
+    } catch (e) {}
+    if (!w && S.model && S.model.contextWindow) w = Number(S.model.contextWindow) || 0;
+    return w || 200000;
+  }
+  var RESERVE_PCT_KEY = 'pi.compactPct';
+  function reservePctNow() {
+    // 百分比本身要直接存下来。以前只存换算出的 reserveTokens，读回时用
+    // 「当前模型的 contextWindow」反算——窗口一变（或还没连上按 200k 估）
+    // 就落回默认 60%，用户看到的就是「每次都被重置」。
+    try {
+      var raw = localStorage.getItem(RESERVE_PCT_KEY);
+      if (raw != null && raw !== '') {
+        var v = Math.round(Number(raw) / 5) * 5;
+        if (isFinite(v)) return Math.max(60, Math.min(90, v));
+      }
+    } catch (e) {}
+    // 兼容旧版：只有 reserveTokens 时按当前窗口反算一次
+    var st = null;
+    try { st = JSON.parse(localStorage.getItem('pi.agentSettings') || 'null'); } catch (e) {}
+    var cur = st && st.reserveTokens;
+    if (cur == null) return 60;
+    var w = ctxWindowNow();
+    var pct = Math.round((1 - Number(cur) / w) * 100);
+    if (!isFinite(pct)) return 60;
+    pct = Math.round(pct / 5) * 5;
+    return Math.max(60, Math.min(90, pct));
+  }
+  function paintReserveSlider(pct) {
+    var r = $('setReserveRange'), lab = $('setReservePct'), hint = $('setReserveHint');
+    if (!r) return;
+    if (pct == null) pct = reservePctNow();
+    r.value = String(pct);
+    var p = (pct - 60) / 30 * 100;
+    r.style.setProperty('--range-pct', p.toFixed(1) + '%');
+    if (lab) lab.textContent = pct + '%';
+    if (hint) {
+      var w = ctxWindowNow();
+      var reserve = Math.max(1024, Math.round(w * (1 - pct / 100)));
+      hint.textContent = '上下文用到 ' + pct + '% 就开始压缩（预留约 ' + fmtCtxNum(reserve) + ' token）';
+    }
+  }
+  function bindReserveSlider() {
+    var r = $('setReserveRange');
+    if (!r) return;
+    paintReserveSlider();
+    var apply = function (commit) {
+      var pct = Math.round(Number(r.value) / 5) * 5;
+      pct = Math.max(60, Math.min(90, pct));
+      paintReserveSlider(pct);
+      if (!commit) return;
+      var w = ctxWindowNow();
+      var reserve = Math.max(1024, Math.round(w * (1 - pct / 100)));
+      // 先记住百分比本身：即使 Pi 侧写失败或模型窗口变了，滑块也不会跳回默认
+      try { localStorage.setItem(RESERVE_PCT_KEY, String(pct)); } catch (e) {}
+      if (saveAgentSettingsPatch({ reserveTokens: reserve })) {
+        toast('已设为 ' + pct + '% 触发压缩，重启 Pi 后生效');
+      }
+    };
+    // input：拖动过程中实时更新百分比与提示；change：松手才落盘，
+    // 避免拖一次写几十遍设置。
+    r.addEventListener('input', function () { apply(false); });
+    r.addEventListener('change', function () { apply(true); });
+  }
+
   function paintAgentSettings(st) {
     if (!st) {
       try { st = JSON.parse(bridge.getAgentSettings() || '{}'); } catch (e) { st = {}; }
     }
     if ($('setCompaction')) setSwitch($('setCompaction'), st.compactionEnabled !== false);
-    var rt = $('setReserveTokens');
-    if (rt && document.activeElement !== rt) rt.value = (st.reserveTokens == null ? '' : String(st.reserveTokens));
+    // 压缩触发点已改成滑块：从 reserveTokens 反算百分比再画。
+    try { paintReserveSlider(); } catch (e) {}
     var kt = $('setKeepRecentTokens');
     if (kt && document.activeElement !== kt) kt.value = (st.keepRecentTokens == null ? '' : String(st.keepRecentTokens));
     var steer = st.steeringMode === 'all' ? 'all' : 'one-at-a-time';
@@ -9217,9 +9763,7 @@ var slashCache = { at: 0, prompts: [], skills: [] };
         curThink = tset.think_default || '';
       } catch (e) { curThink = ''; }
       var tchips = $('setThinkChips');
-      var tval = $('setThinkVal');
       var tlevels = [['', 'Auto'], ['off', 'Off'], ['minimal', 'Minimal'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['xhigh', 'Extra high'], ['max', 'Max']];
-      if (tval) tval.textContent = (tlevels.filter(function (p) { return p[0] === curThink; })[0] || tlevels[0])[1];
       if (tchips) {
         tchips.innerHTML = '';
         tlevels.forEach(function (lv) {
@@ -9256,21 +9800,11 @@ var slashCache = { at: 0, prompts: [], skills: [] };
         }
       }
       paintAgentSettings(null);
-      var lvl = 'allow';
-      try {
-        var s = bridge && bridge.getPiSettings ? JSON.parse(bridge.getPiSettings() || '{}') : {};
-        var deny = bridge && bridge.getPermissionDeny && bridge.getPermissionDeny();
-        var on = !bridge || !bridge.getApproveTools || bridge.getApproveTools();
-        if (deny) lvl = 'deny';
-        else if (s.deny_bash || s.deny_edit || s.deny_write) lvl = 'safe';
-        else if (on) lvl = 'ask';
-      } catch (e) {}
-      var ps = $('setPermLevels');
-      if (ps) {
-        Array.prototype.forEach.call(ps.querySelectorAll('[data-perm]'), function (b) {
-          b.classList.toggle('on', b.getAttribute('data-perm') === lvl);
-        });
-      }
+      // 权限档位标签统一由 extras.js 的 piCurrentPermissionLevel 决定 ——
+      // 它读的是 approve_deny / deny_bash / approve_* 这套真实写入的键。
+      // 以前这里自己拼了一套判据去刷一个不存在的 #setPermLevels（真实元素是
+      // #permList 里的 .perm-opt），标签于是永远停在「逐项确认」。
+      try { if (window.piRefreshPermLevel) window.piRefreshPermLevel(); } catch (e) {}
     } catch (e) {}
   }
 
@@ -9773,6 +10307,12 @@ var slashCache = { at: 0, prompts: [], skills: [] };
       var g = pageById(id);
       Array.prototype.forEach.call(pages.children, function (p) {
         p.classList.toggle('hidden', !g || p.getAttribute('data-page') !== g.id);
+        // 二级页顶部的大标题已经是分类名了，再留一行「模型与思考」就是重复。
+        // 首个 .mi-sec 是分组标题，只在首页有意义；二级页里隐藏它。
+        if (g) {
+          var firstSec = p.querySelector('.mi-sec');
+          if (firstSec) firstSec.classList.add('subpage-hide-sec');
+        }
       });
       home.classList.toggle('hidden', !!g);
       // 标题与副标题走字典，切外文后进入二级页不会留下中文。
@@ -9826,7 +10366,12 @@ var slashCache = { at: 0, prompts: [], skills: [] };
       // The original MIUI-style settings page is the one users know; the newer
       // generated settings screen stays loaded only for its pickers.
       $('setModel').textContent = S.model ? (S.model.name || S.model.id) : '未选择';
-      try { $('setWorkspace').textContent = bridge && bridge.workspacePath ? bridge.workspacePath() : ''; } catch (e) { $('setWorkspace').textContent = ''; }
+      // 设置里「工作区」要显示工作区根目录，不是当前任务的子文件夹
+      try {
+        var wsFull = bridge && bridge.workspaceRootPath ? bridge.workspaceRootPath() : (bridge && bridge.workspacePath ? bridge.workspacePath() : '');
+        $('setWorkspace').textContent = shortPath(wsFull);
+        $('setWorkspace').title = wsFull;
+      } catch (e) { $('setWorkspace').textContent = ''; }
       applyTheme(currentThemeMode());
       applyAccent(currentAccent());
       applyChatFont(currentChatFont());
@@ -11060,6 +11605,7 @@ var slashCache = { at: 0, prompts: [], skills: [] };
         sendCmd('get_messages');
         sendCmd('get_session_stats');
         syncSlotTitlesFromSessions(true);
+        refreshWorkspacePath();
         if (done) setTimeout(done, 500);
       } else if (r.success && r.data && r.data.cancelled) {
         setStatus('live', '就绪');
@@ -12866,6 +13412,11 @@ var slashCache = { at: 0, prompts: [], skills: [] };
       return;
     }
     if (!checkBudget()) return;
+    // 有引用时把引用块拼在最前面（markdown 引用，模型能读懂；气泡里渲染成引用块）
+    if (S.quote) {
+      text = '> ' + S.quote + '\n\n' + text;
+      clearQuote();
+    }
     if (!imgs.length) { sendWith(text, [], { images: [], notes: [] }); return; }
     // Decoding a photo or pulling video frames takes a moment; paint the status
     // first so the tap does not feel dead.
@@ -13162,7 +13713,9 @@ var slashCache = { at: 0, prompts: [], skills: [] };
     $('wPrimary').addEventListener('click', welcomePrimary);
     $('wSecondary').addEventListener('click', welcomeSecondary);
     $('wBack').addEventListener('click', function () { if (welcomeStep > 0) welcomeGo(welcomeStep - 1); });
-    $('wSkip').addEventListener('click', function () { closeWelcome(true); toast('可以随时在设置 → 设置向导里重新打开'); });
+    $('wBack').addEventListener('click', function () { if (welcomeStep > 0) welcomeGo(welcomeStep - 1); });
+    if ($('quoteClear')) $('quoteClear').addEventListener('click', function () { clearQuote(); try { input.focus(); } catch (e) {} });
+    if ($('wLibOpen')) $('wLibOpen').addEventListener('click', function () { welcomeOpenComponents(true); });
     $('wApiRefresh').addEventListener('click', function () { refreshWelcomeStatus(); toast('已刷新接口状态'); });
     $('wApiConfig').addEventListener('click', function () { openLogin('key'); });
     $('wBatteryBtn').addEventListener('click', function () {
@@ -13397,8 +13950,20 @@ var slashCache = { at: 0, prompts: [], skills: [] };
     $('drawerExt').addEventListener('click', openExtensions);
     $('extScrim').addEventListener('click', closeExtensions);
     $('extClose').addEventListener('click', closeExtensions);
-    $('extMcp').addEventListener('click', function () { closeExtensions(); openMcp(); });
-    $('extSkills').addEventListener('click', function () { closeExtensions(); openSkills(); });
+    // 三栏切换
+    Array.prototype.forEach.call(document.querySelectorAll('#extSheet .ext-tab'), function (b) {
+      if (b._piBound) return;
+      b._piBound = true;
+      b.addEventListener('click', function () { setExtTab(b.getAttribute('data-exttab')); });
+    });
+    if ($('extInstall')) $('extInstall').addEventListener('click', function () { closeExtensions(); showTerminal('shell'); });
+    // 市场 / 自定义
+    if ($('extMarket')) $('extMarket').addEventListener('click', function () { openExtMarket(); });
+    if ($('extCustom')) $('extCustom').addEventListener('click', function () {
+      if (extTab === 'mcp') { closeExtensions(); openMcp(); }
+      else if (extTab === 'plugin') { closeExtensions(); openConfigEditor('extensions', '自定义插件', '在这里声明要加载的 Pi 扩展 / npm 包。', 'settings'); }
+      else { closeExtensions(); openSkills(); }
+    });
     $('mcpClose').addEventListener('click', closeMcp);
     $('mcpScrim').addEventListener('click', closeMcp);
     $('mcpRefresh').addEventListener('click', refreshMcpList);
@@ -13427,7 +13992,7 @@ var slashCache = { at: 0, prompts: [], skills: [] };
     $('skillEditScrim').addEventListener('click', closeSkillEditor);
     $('skillEditSave').addEventListener('click', saveSkill);
     $('skillHidden').addEventListener('click', function () { setSwitch($('skillHidden'), !switchOn($('skillHidden'))); });
-    $('extInstall').addEventListener('click', function () { closeExtensions(); showTerminal('shell'); });
+
     $('drawerLineage').addEventListener('click', openLineage);
     $('plusFork').addEventListener('click', openFork);
     $('forkScrim').addEventListener('click', closeFork);
@@ -13568,7 +14133,8 @@ var slashCache = { at: 0, prompts: [], skills: [] };
     });
     if ($('permConfirmOk')) $('permConfirmOk').addEventListener('click', function () {
       hideSheetLayer($('permConfirm'), $('permConfirmScrim'));
-      try { if (window.piSetPermissionLevel) window.piSetPermissionLevel('allow'); } catch (e) {}
+      var lv = $('permConfirm').getAttribute('data-level') || 'allow';
+      permLevelSet(lv);
       applyAccessChip();
       renderPermSheet();
       closePermSheet();
@@ -13579,9 +14145,9 @@ var slashCache = { at: 0, prompts: [], skills: [] };
       showSheetLayer($('permConfirm'), $('permConfirmScrim'));
     });
     $('approveAll').addEventListener('click', function () {
-      try { if (window.piSetPermissionLevel) window.piSetPermissionLevel('ask'); } catch (e) {}
+      permLevelSet('ask');
       applyAccessChip();
-      toast('已设为逐项确认，重启 Pi 生效');
+      toast('已设为逐项确认');
     });
     var thinkDefaultSel = $('thinkDefault');
     if (thinkDefaultSel) thinkDefaultSel.addEventListener('change', function (e) { savePiPref('think_default', e.target.value || ''); toast('默认思考强度已保存'); });
@@ -13661,7 +14227,10 @@ var slashCache = { at: 0, prompts: [], skills: [] };
         paintAgentSettings(null);
       });
     }
-    bindTokenSetting('setReserveTokens', 'reserveTokens', 16384);
+    // 压缩触发点：60%–90%，步进 5%，拖动即保存。
+    // 换算成 reserveTokens 写回（reserve = window × (1 - pct)），
+    // 这样 Pi 侧拿到的仍是它认识的绝对 token 数，不用改协议。
+    bindReserveSlider();
     bindTokenSetting('setKeepRecentTokens', 'keepRecentTokens', 20000);
     Array.prototype.forEach.call(document.querySelectorAll('#settingsSheet [data-steer]'), function (b) {
       b.addEventListener('click', function () {
@@ -13689,13 +14258,19 @@ var slashCache = { at: 0, prompts: [], skills: [] };
         paintAgentSettings(null);
       }
     });
-    if ($('setPermLevels')) $('setPermLevels').addEventListener('click', function (ev) {
+    // 权限档位点选在 #permList 里（.perm-opt），不是这个不存在的 #setPermLevels。
+    if ($('permList')) $('permList').addEventListener('click', function (ev) {
       var b = ev.target && ev.target.closest ? ev.target.closest('[data-perm]') : null;
       if (!b) return;
-      try { if (window.piSetPermissionLevel) window.piSetPermissionLevel(b.getAttribute('data-perm')); } catch (e) {}
+      var lv = b.getAttribute('data-perm') || 'ask';
+      // 全部放行 / 全部拒绝先弹风险确认层；普通档位直接生效。
+      if ((lv === 'allow' || lv === 'deny') && confirmPermLevel(lv)) return;
+      permLevelSet(lv);
       applyAccessChip();
+      try { if (window.piRefreshPermLevel) window.piRefreshPermLevel(); } catch (e) {}
       refreshOldSettings();
-      toast('权限等级已切换，重启 Pi 生效');
+      closePermSheet();
+      toast('权限已切换为「' + permLevelMeta(lv).label + '」');
     });
     $('themeLight').addEventListener('click', function () { applyTheme(true); });
     $('themeDark').addEventListener('click', function () { applyTheme(false); });
@@ -14049,6 +14624,11 @@ var slashCache = { at: 0, prompts: [], skills: [] };
     if (open('dlgBox')) { closeDlg(null); return true; }
     // 弹层从上到下，一层一层退，最后才离开应用
     if (open('extuiSheet')) { respondExt({ cancelled: true }); return true; }
+    if (open('permConfirm')) { hideSheetLayer($('permConfirm'), $('permConfirmScrim')); return true; }
+    if (open('permSheet')) { closePermSheet(); return true; }
+    if (open('compSheet')) { try { if (window.piCloseComponents) window.piCloseComponents(); } catch (e) {} return true; }
+    if (open('convertSheet')) { hideSheetLayer($('convertSheet'), $('convertScrim')); return true; }
+    if (open('sysSheet')) { hideSheetLayer($('sysSheet'), $('sysScrim')); return true; }
     if (open('configSheet')) { closeConfigEditor(); return true; }
     if (open('loginSheet')) { if (S.authActive) cancelAuth(); else closeLogin(); return true; }
     // Sheets opened on top of settings must close first, or Back would close
@@ -14141,7 +14721,8 @@ var slashCache = { at: 0, prompts: [], skills: [] };
     var ws = '';
     try { ws = bridge.workspacePath(); } catch (e) { }
     if (ws) {
-      $('workspacePath').textContent = ws;
+      $('workspacePath').textContent = shortPath(ws);
+      $('workspacePath').title = ws;
       var parts = ws.split('/');
       $('subtitle').textContent = parts[parts.length - 1] || 'workspace';
     }
@@ -14223,7 +14804,35 @@ var slashCache = { at: 0, prompts: [], skills: [] };
       openWelcome();
     } else {
       // Let the first frame paint before booting Node/Pi and scanning storage.
-      setTimeout(function () { try { startRpc(); } catch (e) {} }, 90);
+      // 必装基础库闸门：没装齐就先弹组件库并锁住，装完再起 Pi。
+      // Pi 运行时依赖这些库（openssl3 / ncurses / libffi 等），
+      // 跳过它们会让 Pi 起来后各种缺库报错。
+      //
+      // 注意时序：components-panel.js 在 app.js 之后加载，这里的定时器
+      // 可能早于它执行完 —— 之前直接判 `typeof piRequiredReady === 'function'`
+      // 会在首帧拿到 undefined 然后当成「不需要闸门」直接放行（用户实测
+      // 「没装常用库还是进去了」就是这个原因）。所以轮询等它就绪再判。
+      var gateTries = 0;
+      (function gateCheck() {
+        var fn = window.piRequiredReady;
+        if (typeof fn !== 'function') {
+          if (++gateTries < 30) { setTimeout(gateCheck, 200); return; }
+          try { startRpc(); } catch (e) {}
+          return;
+        }
+        var needGate = false;
+        try { needGate = !fn(); } catch (e) { needGate = false; }
+        if (!needGate) { try { startRpc(); } catch (e) {} return; }
+        // 非首次启动但库没装齐：直接回欢迎向导第 4 步，强制在那儿装完再进。
+        // 不让用户从组件库「跳过」后落到主界面 —— 欢迎页是唯一入口。
+        try {
+          openWelcome();
+          welcomeGo(3);
+          welcomeOpenComponents(true);
+        } catch (e) {
+          try { startRpc(); } catch (e2) {}
+        }
+      })();
       setTimeout(enforceThink, 2700);
     }
   } else {

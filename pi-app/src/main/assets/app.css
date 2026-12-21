@@ -134,6 +134,16 @@ button { cursor: pointer; }
   background: var(--bg2); color: var(--fg2); font-size: 12px; font-family: var(--mono);
   max-width: 42vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
+/* 组件库里的操作按钮不是状态胶囊：它们带「全部安装 · 226 个 · 1.1 GB」这种长文案，
+   42vw 的省略号规则会把关键数量截掉（截图里只剩「全部安装 · 226 个 · …」）。
+   这里放开宽度，并让它们能一起换行，窄屏也不会溢出。 */
+.comp-actions { flex-wrap: wrap; }
+.comp-actions .chip {
+  max-width: none; flex: 1 1 auto; min-width: 0;
+  font-family: var(--sans); font-weight: 500;
+  display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+}
+.comp-actions .chip.cl-primary-chip { flex: 1 1 100%; }
 .chip:active { background: var(--bg3); color: var(--fg); }
 
 /* ---------- chat ---------- */
@@ -634,6 +644,46 @@ body.light #ctxBar { background: var(--bg); }
 .comp-bar i.indet { width: 40% !important; animation: compIndet 1.1s ease-in-out infinite; }
 @keyframes compIndet { 0% { transform: translateX(-100%); } 100% { transform: translateX(250%); } }
 .comp-actions { display: flex; gap: 8px; padding-top: 8px; align-items: center; }
+.t-req-details { margin-left: auto; font-size: 11.5px; color: var(--fg3); }
+.t-req-details summary { cursor: pointer; }
+.t-req-line { font-size: 11px; color: var(--fg3); padding: 2px 0; }
+/* 组件库：顶部标签 / 总览 / 模块卡 */
+.cl-tabs { display: flex; gap: 8px; padding: 6px 4px 10px; }
+.cl-tab { height: 32px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--line); background: transparent; color: var(--fg2); font-size: 12.5px; font-weight: 500; }
+.cl-tab.on { background: var(--accent); border-color: var(--accent); color: var(--on-accent, #fff); }
+.cl-tab:active { transform: scale(.97); }
+.cl-ov { border: 1px solid var(--line); border-radius: 16px; padding: 12px 12px 10px; margin: 0 0 10px; background: var(--bg2); }
+.cl-ov-top { display: flex; align-items: baseline; gap: 8px; }
+.cl-ov-top b { font-size: 14px; font-weight: 600; color: var(--fg); }
+.cl-ov-stat { margin-left: auto; font-size: 11.5px; color: var(--fg3); }
+.cl-primary-chip { background: var(--accent); border-color: var(--accent); color: var(--on-accent, #fff); }
+.cl-mod { border: 1px solid var(--line); border-radius: 16px; padding: 10px 10px 4px; margin: 0 0 10px; background: var(--bg2); }
+.cl-mod-head { display: flex; align-items: center; gap: 8px; }
+.cl-mod-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; min-width: 0; flex: 1 1 auto; }
+.cl-mod-title b { font-size: 13px; font-weight: 600; color: var(--fg); }
+.cl-mod-title small { flex-basis: 100%; font-size: 11px; color: var(--fg3); }
+.cl-badge { font-size: 10px; line-height: 1; padding: 3px 6px; border-radius: 6px; background: var(--accent); color: var(--on-accent, #fff); }
+.cl-mod-acts { display: flex; align-items: center; gap: 6px; flex: 0 0 auto; }
+.cl-mod-btn { font-family: var(--sans); }
+.cl-mod-rows { margin-top: 4px; }
+.cl-mod-rows .comp-row { padding: 8px 2px 6px; border-bottom: 1px solid var(--line); }
+.cl-mod-rows .comp-row:last-child { border-bottom: 0; }
+.cl-link { border: 0; background: none; color: var(--accent); font-size: 11.5px; padding: 4px 2px; }
+.cl-detail { padding: 4px 2px 8px; border-top: 1px solid var(--line); }
+/* 下载源（镜像）卡：展开后每行一个单选源，显示测速结果 */
+.cl-mirror .cl-mod-title small { flex-basis: auto; }
+.cl-mirror-list { display: flex; flex-direction: column; gap: 6px; padding: 8px 0 4px; }
+.cl-mirror-item {
+  display: flex; align-items: center; gap: 8px; width: 100%;
+  border: 1px solid var(--line); border-radius: 12px; background: transparent;
+  padding: 8px 10px; text-align: left; color: var(--fg);
+}
+.cl-mirror-item.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 9%, transparent); }
+.cl-mirror-item:active { transform: scale(.98); }
+.cl-mirror-dot { width: 14px; height: 14px; border-radius: 50%; border: 1.5px solid var(--fg3); flex: none; }
+.cl-mirror-item.on .cl-mirror-dot { border-color: var(--accent); box-shadow: inset 0 0 0 3px var(--accent); }
+.cl-mirror-item b { font-size: 12.5px; font-weight: 500; }
+.cl-mirror-item small { margin-left: auto; font-size: 10.5px; color: var(--fg3); text-align: right; }
 
 #voiceBtn.rec { color: #fff; background: var(--err); border-color: var(--err); animation: voicePulse 1.2s ease infinite; }
 @keyframes voicePulse { 0%,100% { transform: scale(1); } 50% { transform: scale(1.08); } }
@@ -1027,7 +1077,9 @@ body.dark .small-logo { background: linear-gradient(150deg, #4c8dff, #2b6fdc); }
 .drawer-sub { font-family: var(--sans); }
 .drawer-item { font-size: 15px; border-radius: 14px !important; padding: 12px 14px !important; }
 .drawer-nav .drawer-item.on { box-shadow: inset 0 1px 0 rgba(255,255,255,.5); }
-.drawer-acct { background: rgba(255,255,255,.32) !important; -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
+/* 抽屉账号卡不要 backdrop-filter：抽屉滑入时它要对背后整片内容做一次模糊，
+   实测把第一帧卡到 100ms。改成半透明纯色，视觉几乎无差，成本归零。 */
+.drawer-acct { background: rgba(255,255,255,.32) !important; }
 body.dark .drawer-acct { background: rgba(255,255,255,.06) !important; }
 
 /* Sheets: frosted Miuix panels */
@@ -1694,7 +1746,9 @@ body.dark .fork-item { background: rgba(36,37,42,.68); border-color: rgba(255,25
 
 /* 动效：克制的进入与按压反馈 */
 @keyframes msgIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
-@keyframes sheetUp { from { transform: translateY(28px) scale(.985); opacity: .65; } to { transform: none; opacity: 1; } }
+/* 不要用 scale：position:fixed 的元素被缩放时 WebView 会重新栅格化图层，
+   border-radius 在动画期间丢失，弹层左右上角会闪成直角。只做位移+淡入。 */
+@keyframes sheetUp { from { transform: translateY(28px); opacity: .65; } to { transform: none; opacity: 1; } }
 @keyframes drawerIn { from { transform: translateX(-14px); opacity: .5; } to { transform: none; opacity: 1; } }
 @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
 .msg { animation: msgIn .26s cubic-bezier(.22,.8,.24,1) both; }
@@ -1962,7 +2016,6 @@ body[data-glass="off"] .dock-blob { display: none; }
 @keyframes wStepIn { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
 
 .w-logo { position: relative; width: 166px; height: 166px; margin: 6px auto 12px; display: grid; place-items: center; }
-#wCurve { position: absolute; inset: 0; width: 166px; height: 166px; pointer-events: none; }
 .w-logo-pi {
   position: relative; width: 78px; height: 78px; border-radius: 50%; display: grid; place-items: center;
   font-size: 42px; font-weight: 500; color: #fff; line-height: 1;
@@ -1981,9 +2034,14 @@ body[data-glass="off"] .dock-blob { display: none; }
   -webkit-backdrop-filter: blur(40px) saturate(180%); backdrop-filter: blur(40px) saturate(180%);
   box-shadow: 0 16px 40px rgba(3,7,18,.5), inset 0 1px 0 rgba(255,255,255,.22), inset 0 -1px 0 rgba(2,6,16,.35);
 }
-.w-features { padding: 4px 16px; }
-.w-feature { display: flex; align-items: flex-start; gap: 12px; padding: 14px 0; border-bottom: 1px solid rgba(255,255,255,.08); }
-.w-feature:last-child { border-bottom: 0; }
+.w-features { padding: 8px; display: flex; flex-direction: column; gap: 8px; }
+.w-feature {
+  display: flex; align-items: flex-start; gap: 12px; padding: 12px;
+  border: 1px solid rgba(255,255,255,.08); border-radius: 18px;
+  background: rgba(255,255,255,.05);
+  -webkit-backdrop-filter: blur(18px) saturate(160%); backdrop-filter: blur(18px) saturate(160%);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.08);
+}
 .w-feature > span:last-child { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .w-feature b { font-size: 14px; font-weight: 500; color: #fff; }
 .w-feature small { font-size: 12px; line-height: 1.5; color: var(--w-moon); }
@@ -2044,7 +2102,6 @@ body[data-glass="off"] .dock-blob { display: none; }
 
 @media (max-height: 720px) {
   .w-logo { width: 132px; height: 132px; margin-bottom: 4px; }
-  #wCurve { width: 132px; height: 132px; }
   .w-logo-pi { width: 66px; height: 66px; font-size: 34px; }
   .w-title { font-size: 32px; }
   .w-scroll { padding-bottom: 112px; }
@@ -2077,13 +2134,12 @@ body[data-glass="off"] .dock-blob { display: none; }
 
 @media (max-height: 680px) {
   .w-logo { width: 104px; height: 104px; margin: 0 auto 4px; }
-  #wCurve { width: 104px; height: 104px; }
   .w-logo-pi { width: 56px; height: 56px; font-size: 28px; }
   .w-kicker { margin: 12px 0 6px; font-size: 10.5px; }
   .w-title { font-size: 30px; }
   .w-body { font-size: 13.5px; margin-bottom: 14px; }
   .w-card { border-radius: 20px; padding: 12px; }
-  .w-feature { padding: 10px 0; gap: 10px; }
+  .w-feature { padding: 10px 12px; gap: 10px; }
   .w-feature b { font-size: 13.5px; }
   .w-feature small { font-size: 11.5px; }
   .w-ico { width: 32px; height: 32px; }
@@ -3814,19 +3870,29 @@ body[data-glass] #extSheet, body[data-glass] #extuiSheet, body[data-glass] #fork
 /* ---------- 7. Chat tables: scroll + rounded + glass copy ---------- */
 .table-shell { position: relative; margin: 10px 0; }
 .table-shell > table { margin: 0; }
+/* 表格必须保持 display: table —— 之前写成 display: block 是为了横向滚动，
+   但块级表格丢掉了列宽分配，每列被压到最窄，中文只能逐字竖排（手机上完全读不了）。
+   现在表格本身是表格，外层 .table-shell 负责横向滚动。 */
 #chat table {
-  display: block;
-  max-width: 100%;
-  overflow-x: auto;
-  overflow-y: hidden;
-  -webkit-overflow-scrolling: touch;
+  display: table;
+  width: max-content;
+  min-width: 100%;
+  max-width: none;
   border: 0;
   border-collapse: collapse;
   border-radius: 14px;
   background: color-mix(in srgb, var(--bg2) 64%, transparent);
   box-shadow: inset 0 0 0 .5px color-mix(in srgb, var(--fg) 10%, transparent);
-  scrollbar-width: thin;
 }
+#chat table th, #chat table td {
+  /* 中文按词组断行；不给列设死宽，浏览器按内容分配 */
+  word-break: normal;
+  overflow-wrap: anywhere;
+  min-width: 4.5em;
+  max-width: 22em;
+  vertical-align: top;
+}
+.table-shell { overflow-x: auto; overflow-y: hidden; -webkit-overflow-scrolling: touch; scrollbar-width: thin; }
 #chat table::-webkit-scrollbar { height: 5px; }
 #chat table::-webkit-scrollbar-thumb {
   background: color-mix(in srgb, var(--fg) 18%, transparent);
@@ -4656,11 +4722,36 @@ body.native-shell #composer #statusLine .think-chip {
    旧的 .think-round 分段样式已随「整轮一窗」实现一起删除。 */
 
 /* ── artifacts: text action in the reply row + card list ─────────── */
+/* 「产出文件」按苹果风格做：胶囊 + 极细描边 + 无重阴影 + 按下轻微缩放。
+   和旁边的圆形图标按钮等高（34px），只把横向留白放宽到 12px，
+   视觉上像一组同源的控件，而不是一个贴上去的标签。 */
 .msg-act.has-label {
-  width: auto; min-width: 0; padding: 0 10px;
-  display: inline-flex; align-items: center; gap: 5px; border-radius: 999px;
+  width: auto; min-width: 0; height: 34px; padding: 0 12px;
+  display: inline-flex; align-items: center; gap: 6px;
+  border-radius: 999px;
+  border: .5px solid rgba(128,128,140,.22);
+  background: rgba(128,128,140,.10);
+  letter-spacing: .01em;
+  transition: transform .14s cubic-bezier(.22,.9,.24,1), background .2s ease,
+              border-color .2s ease, color .2s ease;
 }
-.msg-act.has-label span { font-size: 11px; white-space: nowrap; }
+.msg-act.has-label span { font-size: 12px; font-weight: 500; white-space: nowrap; }
+.msg-act.has-label .icon { width: 15px; height: 15px; stroke-width: 1.8; }
+.msg-act.has-label:active { transform: scale(.965); background: rgba(128,128,140,.18); }
+body.light .msg-act.has-label { background: rgba(0,0,0,.035); border-color: rgba(0,0,0,.085); }
+body.light .msg-act.has-label:active { background: rgba(0,0,0,.075); }
+
+/* 本轮用时：跟在操作行末尾的弱化小字，不抢按钮的位置。
+   只有一轮真的跑过（≥1s）才出现。 */
+.msg-elapsed {
+  margin-left: auto;
+  font-family: var(--mono);
+  font-size: 10.5px;
+  color: var(--fg3);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: .01em;
+}
 
 .artifact-empty {
   display: flex; flex-direction: column; gap: 6px;
@@ -6431,12 +6522,132 @@ body.dark .git-c { color: #ef8a80; }
   html body #welcome .w-progress i { background: rgba(24,36,58,.12); }
   html body #welcome .w-progress i.on { background: var(--w-champagne); box-shadow: none; }
   html body #welcome .w-card,
-  html body #welcome .w-feature,
   html body #welcome .w-status-card {
     border-color: var(--w-line);
     box-shadow: 0 8px 24px rgba(24,36,58,.06), inset 0 1px 0 rgba(255,255,255,.85);
   }
+  /* 三个功能块：浅色下单独给圆角玻璃底，不再套 .w-card 的投影（以前 .w-feature
+     没圆角又吃到 box-shadow，就是用户看到的三个直角方框） */
+  html body #welcome .w-feature {
+    border-color: var(--w-line);
+    background: rgba(255,255,255,.55);
+    box-shadow: 0 6px 18px rgba(24,36,58,.05), inset 0 1px 0 rgba(255,255,255,.9);
+  }
   html body #welcome .w-ico { color: var(--w-champagne); }
+  /* 浅色下这两处原来沿用深色主题的白色文字，白底白字 -> 值看不见 */
+  html body #welcome .w-sum-row span:last-child { color: var(--fg); }
+  html body #welcome .w-sum-row span.ok { color: #1f8a4c; }
+  html body #welcome .w-note .mono { color: var(--fg); }
   html body #welcome .w-cta { background: var(--accent); color: var(--on-accent, #fff); }
   html body #welcome .w-cta:active { background: var(--accent); transform: scale(.985); }
+  html body #welcome .w-foot { background: linear-gradient(180deg, rgba(242,243,247,0) 0%, rgba(242,243,247,.92) 38%, var(--w-deep) 100%); }
 }
+
+/* 二级页顶部已经有分类大标题，分组标题行不再重复显示 */
+.settings-subpage .mi-sec.subpage-hide-sec { display: none; }
+
+/* ── 压缩触发点滑块 ─────────────────────────────────────────────────
+   用户要的是「像滑动变阻器一样能拖」，不是填一个数字。
+   轨道用中性灰，已选段用强调色；拇指做成白色圆片 + 细阴影，
+   在深浅两套主题里都站得住。 */
+.mi-slider-wrap { padding: 2px 16px 14px 16px; }
+.mi-range {
+  -webkit-appearance: none; appearance: none;
+  width: 100%; height: 28px; background: transparent; margin: 0;
+  touch-action: pan-y;
+}
+.mi-range::-webkit-slider-runnable-track {
+  height: 4px; border-radius: 999px;
+  background: linear-gradient(to right,
+    var(--accent) 0%, var(--accent) var(--range-pct, 0%),
+    rgba(128,128,140,.24) var(--range-pct, 0%), rgba(128,128,140,.24) 100%);
+}
+.mi-range::-webkit-slider-thumb {
+  -webkit-appearance: none; appearance: none;
+  width: 22px; height: 22px; margin-top: -9px;
+  border-radius: 50%;
+  background: #fff;
+  border: .5px solid rgba(0,0,0,.10);
+  box-shadow: 0 1px 4px rgba(0,0,0,.18), 0 0 0 .5px rgba(0,0,0,.04);
+  transition: transform .14s cubic-bezier(.22,.9,.24,1);
+}
+.mi-range:active::-webkit-slider-thumb { transform: scale(1.12); }
+body.dark .mi-range::-webkit-slider-thumb { background: #f2f2f4; }
+.mi-range-scale {
+  display: flex; justify-content: space-between;
+  margin-top: 2px;
+  font-family: var(--mono); font-size: 10px; color: var(--fg3);
+  font-variant-numeric: tabular-nums;
+}
+.mi-pct {
+  font-family: var(--mono); font-size: 13px; font-weight: 600;
+  color: var(--accent); font-variant-numeric: tabular-nums;
+  min-width: 40px; text-align: right;
+}
+
+
+/* 顶栏「Pi」下面那行文件夹名不再显示 */
+#subtitle { display: none !important; }
+
+/* 空状态铺满整个对话区：空 #chat 还会占 16px 上内边距 → 顶部一条空白 */
+#chat { width: 100%; }
+#chatScroll { display: flex; flex-direction: column; }
+#chat:empty { display: none; }
+#empty { flex: 1 1 auto; box-sizing: border-box; }
+
+/* 引用回答：输入卡顶部的引用条 + 气泡里的引用块 */
+.quote-bar { display: flex; align-items: stretch; gap: 8px; margin: 2px 2px 8px; padding: 7px 8px 7px 0; border-radius: 12px; background: color-mix(in srgb, var(--accent) 8%, var(--bg2)); border: .5px solid color-mix(in srgb, var(--accent) 20%, var(--line)); }
+.quote-bar.hidden { display: none; }
+.quote-bar-mark { width: 3px; border-radius: 2px; background: var(--accent); margin: 1px 0 1px 9px; flex: none; }
+.quote-bar-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.quote-bar-label { font-size: 10.5px; font-weight: 600; color: var(--accent); }
+.quote-bar-text { font-size: 12px; color: var(--fg2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.quote-bar-x { flex: none; align-self: center; border: 0; background: transparent; color: var(--fg3); font-size: 20px; line-height: 1; padding: 0 4px; }
+.bubble-quote { display: flex; gap: 6px; align-items: stretch; margin-bottom: 6px; padding: 5px 8px 5px 0; border-radius: 10px; background: color-mix(in srgb, var(--fg) 6%, transparent); }
+.bubble-quote-mark { width: 3px; border-radius: 2px; background: var(--accent); opacity: .8; margin-left: 7px; flex: none; }
+.bubble-quote-text { font-size: 11.5px; color: var(--fg3); line-height: 1.5; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: break-word; }
+
+/* ── 长会话内存与滚动：屏幕外的消息不布局、不绘制 ──────────────────────
+   长会话里几百条消息全在 DOM 里，每条带代码高亮/表格/工具卡。浏览器平时
+   会为所有消息保留布局树和绘制数据 —— 内存随会话长度线性涨，滚动时还要
+   反复重算。content-visibility: auto 让视口外的消息跳过这两步，
+   contain-intrinsic-size 给它们一个估计高度，滚动条高度不会乱跳。 */
+.msg { content-visibility: auto; contain-intrinsic-size: auto 120px; }
+/* 正在流式输出的那条必须马上布局（否则自动跟随底部会量到错误高度） */
+.msg.streaming, .msg.bot.streaming { content-visibility: visible; }
+
+/* 必装闸门提示条 */
+.cl-gate {
+  margin: 0 0 10px; padding: 10px 12px; border-radius: 14px;
+  background: color-mix(in srgb, var(--accent) 10%, var(--bg2));
+  border: .5px solid color-mix(in srgb, var(--accent) 26%, var(--line));
+  color: var(--fg2); font-size: 12px; line-height: 1.55;
+}
+
+/* ── 切 tab / 开抽屉的动画成本：从源头压到合成层 ─────────────────────
+   `contain: layout paint` 让浏览器把每个页面/抽屉的布局与绘制隔离开：
+   切换其中一个时不会牵连整棵树重算（长会话里这是最大的单次开销）。 */
+#chat, #usagePage, #settingsSheet, #bookmarkSheet, #projectSheet {
+  contain: layout paint;
+}
+#drawer, #compSheet, #settingsSheet, #permSheet, #loginSheet, #modelSheet {
+  will-change: opacity, transform;
+}
+/* 抽屉滑入：只动 transform，不碰 width/left/margin */
+@keyframes drawerSlideIn {
+  from { transform: translate3d(-100%, 0, 0); opacity: .6; }
+  to   { transform: translate3d(0, 0, 0); opacity: 1; }
+}
+#drawer:not(.hidden).open {
+  animation: drawerSlideIn .28s cubic-bezier(.32,.72,0,1) both;
+}
+
+/* 扩展页三栏：技能 / 插件 / MCP —— 与组件库同一套标签样式 */
+.ext-tabs { display: flex; gap: 8px; padding: 4px 14px 10px; }
+.ext-tab { height: 32px; padding: 0 16px; border-radius: 999px; border: 1px solid var(--line); background: transparent; color: var(--fg2); font-size: 13px; font-weight: 500; transition: transform .14s cubic-bezier(.22,.9,.24,1), background .2s ease, color .2s ease; }
+.ext-tab.on { background: var(--accent); border-color: var(--accent); color: var(--on-accent, #fff); }
+.ext-tab:active { transform: scale(.97); }
+.ext-market-row { display: flex; align-items: center; gap: 10px; padding: 10px 8px; border-bottom: 1px solid var(--line); }
+.ext-market-row .em-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.ext-market-row b { font-size: 13px; color: var(--fg); }
+.ext-market-row small { font-size: 11.5px; color: var(--fg3); }

@@ -1,0 +1,2888 @@
+{
+  "version": 1,
+  "note": "Termux 官方 aarch64 仓库（清华镜像）的包清单。必装为基础库，可选由用户自己勾。安装时先校验 SHA-256，再解包、等长重写路径前缀并合并进 usr/。",
+  "source": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/",
+  "mirrors": [
+    {
+      "id": "tuna",
+      "name": "清华源",
+      "base": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/"
+    },
+    {
+      "id": "ustc",
+      "name": "中科大源",
+      "base": "https://mirrors.ustc.edu.cn/termux/apt/termux-main/"
+    },
+    {
+      "id": "bfsu",
+      "name": "北外源",
+      "base": "https://mirrors.bfsu.edu.cn/termux/apt/termux-main/"
+    },
+    {
+      "id": "nju",
+      "name": "南大源",
+      "base": "https://mirrors.nju.edu.cn/termux/apt/termux-main/"
+    },
+    {
+      "id": "iscas",
+      "name": "中科院源",
+      "base": "https://mirror.iscas.ac.cn/termux/apt/termux-main/"
+    },
+    {
+      "id": "sustech",
+      "name": "南科大源",
+      "base": "https://mirrors.sustech.edu.cn/termux/apt/termux-main/"
+    }
+  ],
+  "required": [
+    {
+      "id": "attr",
+      "name": "attr",
+      "desc": "Termux 运行库",
+      "version": "2.6.0",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/a/attr/attr_2.6.0_aarch64.deb",
+      "sha256": "50a4d1238564a49985d398061ef61a0020348ddc84bd296e6450c5f0bdca2435",
+      "size": 56188,
+      "requires": []
+    },
+    {
+      "id": "ca-certificates",
+      "name": "ca-certificates",
+      "desc": "Termux 运行库",
+      "version": "1:2026.12.03",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/c/ca-certificates/ca-certificates_1:2026.12.03_all.deb",
+      "sha256": "88f0589eed0543064cf74b3c327e5dfe17a83dd00081e285c778872fddce7540",
+      "size": 103900,
+      "requires": []
+    },
+    {
+      "id": "findutils",
+      "name": "findutils",
+      "desc": "Termux 运行库",
+      "version": "4.11.0",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/f/findutils/findutils_4.11.0_aarch64.deb",
+      "sha256": "6922198895b41394aad417b9793c3bc9b336a4d83bae310346fc1a2ca97abbd3",
+      "size": 260932,
+      "requires": []
+    },
+    {
+      "id": "flex",
+      "name": "flex",
+      "desc": "Termux 运行库",
+      "version": "2.7.24",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/f/flex/flex_2.7.24_aarch64.deb",
+      "sha256": "db29bb877b034e33e09b8ee55d605706f6f8ddd521578305dc8eea1356146537",
+      "size": 253572,
+      "requires": [
+        "m4"
+      ]
+    },
+    {
+      "id": "jsoncpp",
+      "name": "jsoncpp",
+      "desc": "Termux 运行库",
+      "version": "1.9.8",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/j/jsoncpp/jsoncpp_1.9.8_aarch64.deb",
+      "sha256": "872523b31f0cb92e7c7c88db946c1765ef322b7878571887a08f973a215a5d3e",
+      "size": 96112,
+      "requires": []
+    },
+    {
+      "id": "krb5",
+      "name": "krb5",
+      "desc": "Termux 运行库",
+      "version": "1.22.5",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/k/krb5/krb5_1.22.5_aarch64.deb",
+      "sha256": "768a2d00180a2409a896e7bccb847e8edf0bb41c310806bfffc58a081b032a61",
+      "size": 903804,
+      "requires": [
+        "libresolv-wrapper",
+        "openssl",
+        "libdb"
+      ]
+    },
+    {
+      "id": "ldns",
+      "name": "ldns",
+      "desc": "Termux 运行库",
+      "version": "1.9.2-1",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/l/ldns/ldns_1.9.2-1_aarch64.deb",
+      "sha256": "4033e5ef8a4a1b44f1a250b9a88b0b19ae960b8b5652100f7ac6cfcbef50e8ee",
+      "size": 304492,
+      "requires": [
+        "openssl",
+        "resolv-conf"
+      ]
+    },
+    {
+      "id": "less",
+      "name": "less",
+      "desc": "Termux 运行库",
+      "version": "710",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/l/less/less_710_aarch64.deb",
+      "sha256": "bff261b48553bcde3a93e0d7c2a51dbb1b7e5025767a1ee9a1cb4459a3789499",
+      "size": 143624,
+      "requires": []
+    },
+    {
+      "id": "libacl",
+      "name": "libacl",
+      "desc": "Termux 运行库",
+      "version": "2.4.0",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/liba/libacl/libacl_2.4.0_aarch64.deb",
+      "sha256": "cb620e33405e74b566cb05740dca488705cf0c475ec7f795fa333412211b6d92",
+      "size": 123540,
+      "requires": [
+        "attr"
+      ]
+    },
+    {
+      "id": "libandroid-selinux",
+      "name": "libandroid-selinux",
+      "desc": "Termux 运行库",
+      "version": "14.0.0.11-2",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/liba/libandroid-selinux/libandroid-selinux_14.0.0.11-2_aarch64.deb",
+      "sha256": "bd12262a7adbad8b827a9ac9d43576e9eb5ecf419abb5ba4cc4ba48a20b6b7b7",
+      "size": 59252,
+      "requires": []
+    },
+    {
+      "id": "libandroid-spawn",
+      "name": "libandroid-spawn",
+      "desc": "Termux 运行库",
+      "version": "0.3",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/liba/libandroid-spawn/libandroid-spawn_0.3_aarch64.deb",
+      "sha256": "7988fa788ef48ab5da9660443905a2e4099ac36221739d72f5c39acc644b4d1c",
+      "size": 15216,
+      "requires": []
+    },
+    {
+      "id": "libarchive",
+      "name": "libarchive",
+      "desc": "Termux 运行库",
+      "version": "3.8.11-1",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/liba/libarchive/libarchive_3.8.11-1_aarch64.deb",
+      "sha256": "fc83a0f205c987552f2a2fdb47cb6ef617a93f108092d5ba7b269bbc2205a441",
+      "size": 397448,
+      "requires": [
+        "openssl"
+      ]
+    },
+    {
+      "id": "libdb",
+      "name": "libdb",
+      "desc": "Termux 运行库",
+      "version": "18.1.40-6",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/libd/libdb/libdb_18.1.40-6_aarch64.deb",
+      "sha256": "60bfb4e8bed834d334806f39aae27ffc11ab819f2da2f9abb7a3b2d37970a532",
+      "size": 496988,
+      "requires": []
+    },
+    {
+      "id": "libduckdb",
+      "name": "libduckdb",
+      "desc": "Termux 运行库",
+      "version": "2.0.1-3",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/libd/libduckdb/libduckdb_2.0.1-3_aarch64.deb",
+      "sha256": "edce502f3595593419e3699be517ff2d5f0390af5584da5fb13128f5b3150ffa",
+      "size": 13905392,
+      "requires": [
+        "openssl"
+      ]
+    },
+    {
+      "id": "libedit",
+      "name": "libedit",
+      "desc": "Termux 运行库",
+      "version": "20260512-3.1-0",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/libe/libedit/libedit_20260512-3.1-0_aarch64.deb",
+      "sha256": "728da8f45e9c0027f0c5844346dd8cea153a43394bceee36a257972acf0ed440",
+      "size": 79888,
+      "requires": []
+    },
+    {
+      "id": "libevent",
+      "name": "libevent",
+      "desc": "Termux 运行库",
+      "version": "2.1.13",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/libe/libevent/libevent_2.1.13_aarch64.deb",
+      "sha256": "cf99e8e6cd1218c0e4956d2ee69efbb26520211b3e03407463eac9016fe55f25",
+      "size": 202848,
+      "requires": []
+    },
+    {
+      "id": "libgit2",
+      "name": "libgit2",
+      "desc": "Termux 运行库",
+      "version": "1.9.8",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/libg/libgit2/libgit2_1.9.8_aarch64.deb",
+      "sha256": "5fb96efdb93d0e03c96f726457d0a2ef370b40fcbcae717f3f109ccf60bd8e62",
+      "size": 728488,
+      "requires": [
+        "libssh2",
+        "openssl"
+      ]
+    },
+    {
+      "id": "libidn2",
+      "name": "libidn2",
+      "desc": "Termux 运行库",
+      "version": "2.3.8-1",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/libi/libidn2/libidn2_2.3.8-1_aarch64.deb",
+      "sha256": "a450a1ba25759ebf78738484a3efee316c51a1fe7bafb0b01a68e2c058a91020",
+      "size": 105308,
+      "requires": [
+        "libunistring"
+      ]
+    },
+    {
+      "id": "liblz4",
+      "name": "liblz4",
+      "desc": "Termux 运行库",
+      "version": "1.11.1",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/libl/liblz4/liblz4_1.11.1_aarch64.deb",
+      "sha256": "314d1a014f74f667122afd5e6b5d7541fbb60fab9e28086382568f8140b523ed",
+      "size": 93908,
+      "requires": []
+    },
+    {
+      "id": "libmagic",
+      "name": "libmagic",
+      "desc": "Termux 运行库",
+      "version": "5.48-3",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/libm/libmagic/libmagic_5.48-3_aarch64.deb",
+      "sha256": "e1ea626c31ac38e31023a61a1b1d347c60caaa860ff4e68f176e3a88806af2cb",
+      "size": 396656,
+      "requires": []
+    },
+    {
+      "id": "libmsgpack",
+      "name": "libmsgpack",
+      "desc": "Termux 运行库",
+      "version": "7.0.2",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/libm/libmsgpack/libmsgpack_7.0.2_aarch64.deb",
+      "sha256": "88742223bd4e119c3eeea386662165f1f19def73d7fc7255478fa5d56e36f2a1",
+      "size": 26284,
+      "requires": []
+    },
+    {
+      "id": "libpixman",
+      "name": "libpixman",
+      "desc": "Termux 运行库",
+      "version": "0.46.4-1",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/libp/libpixman/libpixman_0.46.4-1_aarch64.deb",
+      "sha256": "364b8c82ff68f8513930e5d413459fb7c52eccc7ba75a97a8c5a38760eee8d33",
+      "size": 157712,
+      "requires": []
+    },
+    {
+      "id": "libpopt",
+      "name": "libpopt",
+      "desc": "Termux 运行库",
+      "version": "1.19-3",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/libp/libpopt/libpopt_1.19-3_aarch64.deb",
+      "sha256": "8de7d28d5bb749fa1e38d229638e2f0b8c15bddd9d0eae3217b7a52fe5668145",
+      "size": 33272,
+      "requires": []
+    },
+    {
+      "id": "libresolv-wrapper",
+      "name": "libresolv-wrapper",
+      "desc": "Termux 运行库",
+      "version": "1.1.8",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/libr/libresolv-wrapper/libresolv-wrapper_1.1.8_aarch64.deb",
+      "sha256": "41c989a4c6f85575ac542ab5d710fead6fec4cb41941f634666a68a765c13370",
+      "size": 11248,
+      "requires": [
+        "resolv-conf"
+      ]
+    },
+    {
+      "id": "libssh2",
+      "name": "libssh2",
+      "desc": "Termux 运行库",
+      "version": "1.11.1-3",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/libs/libssh2/libssh2_1.11.1-3_aarch64.deb",
+      "sha256": "7116d89d473ea508412204f9ee3cb318274bacd96b49218b3d4193778aa3e0f8",
+      "size": 219300,
+      "requires": [
+        "openssl"
+      ]
+    },
+    {
+      "id": "libunibilium",
+      "name": "libunibilium",
+      "desc": "Termux 运行库",
+      "version": "2.1.4",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/libu/libunibilium/libunibilium_2.1.4_aarch64.deb",
+      "sha256": "998bd50f035d0722cb5b3abe314ea87ed00eeb5a6942a37a5586fada65349c02",
+      "size": 21780,
+      "requires": []
+    },
+    {
+      "id": "libunistring",
+      "name": "libunistring",
+      "desc": "Termux 运行库",
+      "version": "1.5",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/libu/libunistring/libunistring_1.5_aarch64.deb",
+      "sha256": "8853ca1421d6472046a0683d53084b26db1caa50a3aa2bf6422a1276c7dba69b",
+      "size": 574056,
+      "requires": []
+    },
+    {
+      "id": "libuuid",
+      "name": "libuuid",
+      "desc": "Termux 运行库",
+      "version": "2.42.4",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/libu/libuuid/libuuid_2.42.4_aarch64.deb",
+      "sha256": "ecbaab0afd7f4c2c84d687c8e4ba46794d71001866efc261a7015f663eec4e85",
+      "size": 15456,
+      "requires": []
+    },
+    {
+      "id": "libuv",
+      "name": "libuv",
+      "desc": "Termux 运行库",
+      "version": "1.53.0",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/libu/libuv/libuv_1.53.0_aarch64.deb",
+      "sha256": "781b74829af29e16f054de5b469ef1816b66d82d11baeb8beb98749d2f1de2dd",
+      "size": 83928,
+      "requires": [
+        "libandroid-spawn"
+      ]
+    },
+    {
+      "id": "libvterm",
+      "name": "libvterm",
+      "desc": "Termux 运行库",
+      "version": "1:0.3.3-2",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/libv/libvterm/libvterm_1:0.3.3-2_aarch64.deb",
+      "sha256": "08716782eb4cc28cf719857152eddf0d7b031b7ee8bcb0df192aefb9cd3f2963",
+      "size": 32928,
+      "requires": []
+    },
+    {
+      "id": "lua51",
+      "name": "lua51",
+      "desc": "Termux 运行库",
+      "version": "5.1.5-10",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/l/lua51/lua51_5.1.5-10_aarch64.deb",
+      "sha256": "4f6c86fd301f19a34c1ebbe179319ca9ef06d5d66549f3f1c815b1d0aff1fb96",
+      "size": 118452,
+      "requires": []
+    },
+    {
+      "id": "lua51-lpeg",
+      "name": "lua51-lpeg",
+      "desc": "Termux 运行库",
+      "version": "1.1.0-6",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/l/lua51-lpeg/lua51-lpeg_1.1.0-6_aarch64.deb",
+      "sha256": "0cfbb76ba375e9e89d53599d59698359a58ee9b8eb4bc204a967403ee8fbb988",
+      "size": 21548,
+      "requires": [
+        "lua51"
+      ]
+    },
+    {
+      "id": "luajit",
+      "name": "luajit",
+      "desc": "Termux 运行库",
+      "version": "1:2.1.1795877850+gb82d612",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/l/luajit/luajit_1:2.1.1795877850+gb82d612_aarch64.deb",
+      "sha256": "7861fb9cdbb32d18bfbe6f37b407bd2f49f8a0b2f1ed54364367a9a67a7f2897",
+      "size": 294044,
+      "requires": []
+    },
+    {
+      "id": "luv",
+      "name": "luv",
+      "desc": "Termux 运行库",
+      "version": "1.53.0-1-0",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/l/luv/luv_1.53.0-1-0_aarch64.deb",
+      "sha256": "f093eceed002651b51966ea6587bd35d357c5c34446837478d7e75e7fa8e99f8",
+      "size": 52136,
+      "requires": [
+        "libuv",
+        "luajit"
+      ]
+    },
+    {
+      "id": "m4",
+      "name": "m4",
+      "desc": "Termux 运行库",
+      "version": "1.4.21",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/m/m4/m4_1.4.21_aarch64.deb",
+      "sha256": "9bf98cb08ed3da84bbf44a484765c57d9264e93a7cc1818edcf620f28c541a96",
+      "size": 203680,
+      "requires": []
+    },
+    {
+      "id": "ncurses-utils",
+      "name": "ncurses-utils",
+      "desc": "Termux 运行库",
+      "version": "6.6.20260307+really6.5.20250830",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/n/ncurses-utils/ncurses-utils_6.6.20260307+really6.5.20250830_aarch64.deb",
+      "sha256": "6fc33807c23594a2c085780924b87b348b389c6c778588c8f59d8f6669f17d20",
+      "size": 89000,
+      "requires": []
+    },
+    {
+      "id": "openssh",
+      "name": "openssh",
+      "desc": "Termux 运行库",
+      "version": "10.6p2-1",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/o/openssh/openssh_10.6p2-1_aarch64.deb",
+      "sha256": "9897a774568943073c7cffe78b491c418a24573c450a76fe83d0b68b99d1c1d5",
+      "size": 967952,
+      "requires": [
+        "krb5",
+        "ldns",
+        "libedit",
+        "openssh-sftp-server",
+        "openssl",
+        "termux-auth"
+      ]
+    },
+    {
+      "id": "openssh-sftp-server",
+      "name": "openssh-sftp-server",
+      "desc": "Termux 运行库",
+      "version": "10.6p2-1",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/o/openssh-sftp-server/openssh-sftp-server_10.6p2-1_aarch64.deb",
+      "sha256": "f1ac88b7e4290d1866700941eb77665777d40057b5fc3ab9052cb226a314f342",
+      "size": 56664,
+      "requires": []
+    },
+    {
+      "id": "openssl",
+      "name": "openssl",
+      "desc": "Termux 运行库",
+      "version": "1:4.1.1",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/o/openssl/openssl_1:4.1.1_aarch64.deb",
+      "sha256": "7fc9cc8ce4e8212cabb70d782dbfdebffab1a42a5f9aee15b706be19e51a5368",
+      "size": 2540828,
+      "requires": [
+        "ca-certificates"
+      ]
+    },
+    {
+      "id": "openssl-tool",
+      "name": "openssl-tool",
+      "desc": "Termux 运行库",
+      "version": "1:4.1.1",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/o/openssl-tool/openssl-tool_1:4.1.1_aarch64.deb",
+      "sha256": "9922a192080e229a2c0a155af4adf19564c6dbf75019ecfe7a2aabef07612492",
+      "size": 284900,
+      "requires": [
+        "openssl"
+      ]
+    },
+    {
+      "id": "resolv-conf",
+      "name": "resolv-conf",
+      "desc": "Termux 运行库",
+      "version": "1.3-1",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/r/resolv-conf/resolv-conf_1.3-1_all.deb",
+      "sha256": "0305ab0dfde3fdc5adafb673f4b920d20f4532a19cbfa9981429e2428601e974",
+      "size": 1012,
+      "requires": []
+    },
+    {
+      "id": "rhash",
+      "name": "rhash",
+      "desc": "Termux 运行库",
+      "version": "1.4.7",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/r/rhash/rhash_1.4.7_aarch64.deb",
+      "sha256": "26eedc93877864f8e41fbe2aeffb5da9cf8d171d32833d57b62c3589136d311f",
+      "size": 167708,
+      "requires": [
+        "openssl"
+      ]
+    },
+    {
+      "id": "termux-auth",
+      "name": "termux-auth",
+      "desc": "Termux 运行库",
+      "version": "1.5.0-2",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/t/termux-auth/termux-auth_1.5.0-2_aarch64.deb",
+      "sha256": "fd6e58b9f611fb7cea351b3f4cfc0f158accf5693760c6b2571bf7ae3263932b",
+      "size": 6924,
+      "requires": [
+        "openssl"
+      ]
+    },
+    {
+      "id": "tree-sitter",
+      "name": "tree-sitter",
+      "desc": "Termux 运行库",
+      "version": "0.27.3",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/t/tree-sitter/tree-sitter_0.27.3_aarch64.deb",
+      "sha256": "af52ffa458f128a1f11fd47e605165de802c008e5a6d38d582990f8956b8aaec",
+      "size": 2486644,
+      "requires": []
+    },
+    {
+      "id": "tree-sitter-c",
+      "name": "tree-sitter-c",
+      "desc": "Termux 运行库",
+      "version": "0.24.2-1",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/t/tree-sitter-c/tree-sitter-c_0.24.2-1_aarch64.deb",
+      "sha256": "b9667fb6398e688affd0629a7fb728031fe51b9d081e3b2748af0513024dc49f",
+      "size": 49252,
+      "requires": []
+    },
+    {
+      "id": "tree-sitter-diff",
+      "name": "tree-sitter-diff",
+      "desc": "Termux 运行库",
+      "version": "0.2.0",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/t/tree-sitter-diff/tree-sitter-diff_0.2.0_aarch64.deb",
+      "sha256": "00010bb98e1d970916f3ac240b047f4d5fd94d5825b1a0df39dd35da0caa861c",
+      "size": 10112,
+      "requires": []
+    },
+    {
+      "id": "tree-sitter-lua",
+      "name": "tree-sitter-lua",
+      "desc": "Termux 运行库",
+      "version": "0.5.0-2",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/t/tree-sitter-lua/tree-sitter-lua_0.5.0-2_aarch64.deb",
+      "sha256": "7c63e665261c5fcbad921402d5fb5c4bd4ae6de6adedfdf58a7c022cf79d1203",
+      "size": 13988,
+      "requires": []
+    },
+    {
+      "id": "tree-sitter-markdown",
+      "name": "tree-sitter-markdown",
+      "desc": "Termux 运行库",
+      "version": "0.5.4",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/t/tree-sitter-markdown/tree-sitter-markdown_0.5.4_aarch64.deb",
+      "sha256": "9e5e54778148b220793161fe61c05a9c5c8471a3814dec368ced50cd04fa2704",
+      "size": 87972,
+      "requires": []
+    },
+    {
+      "id": "tree-sitter-parsers",
+      "name": "tree-sitter-parsers",
+      "desc": "Termux 运行库",
+      "version": "0.27-1",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/t/tree-sitter-parsers/tree-sitter-parsers_0.27-1_all.deb",
+      "sha256": "16e7c454cc368a57bcec100a135f9485c31d15b2e3405d7d1065238a32769545",
+      "size": 844,
+      "requires": [
+        "tree-sitter-c",
+        "tree-sitter-diff",
+        "tree-sitter-lua",
+        "tree-sitter-markdown",
+        "tree-sitter-query",
+        "tree-sitter-vim",
+        "tree-sitter-vimdoc"
+      ]
+    },
+    {
+      "id": "tree-sitter-query",
+      "name": "tree-sitter-query",
+      "desc": "Termux 运行库",
+      "version": "0.8.0-3",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/t/tree-sitter-query/tree-sitter-query_0.8.0-3_aarch64.deb",
+      "sha256": "a88d428026c4ee01c4ea2e0351580ead481dbe343e19c625d5f056fee0ffd2d5",
+      "size": 6392,
+      "requires": []
+    },
+    {
+      "id": "tree-sitter-vim",
+      "name": "tree-sitter-vim",
+      "desc": "Termux 运行库",
+      "version": "0.8.1-2",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/t/tree-sitter-vim/tree-sitter-vim_0.8.1-2_aarch64.deb",
+      "sha256": "7d61519ddf31adb75b5b9450d0142ba55d05bb504d5c82e9e7fe8907c2aa793f",
+      "size": 111984,
+      "requires": []
+    },
+    {
+      "id": "tree-sitter-vimdoc",
+      "name": "tree-sitter-vimdoc",
+      "desc": "Termux 运行库",
+      "version": "4.3.0",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/t/tree-sitter-vimdoc/tree-sitter-vimdoc_4.3.0_aarch64.deb",
+      "sha256": "23bfacf1d6513a8a521d9d843e07ceabcd8f7250a36cb8bf4744c5fcdd56e830",
+      "size": 24176,
+      "requires": []
+    },
+    {
+      "id": "utf8proc",
+      "name": "utf8proc",
+      "desc": "Termux 运行库",
+      "version": "2.12.0",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/u/utf8proc/utf8proc_2.12.0_aarch64.deb",
+      "sha256": "2b5886b04030e957e1b6522faa10a8170ab203d40b60b06cf8c7f9a1ff2c24d1",
+      "size": 60756,
+      "requires": []
+    },
+    {
+      "id": "xxhash",
+      "name": "xxhash",
+      "desc": "Termux 运行库",
+      "version": "0.8.4",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/x/xxhash/xxhash_0.8.4_aarch64.deb",
+      "sha256": "e747c95589d887156db013c7d198a83fc539315bb6ac52f0e6e204eb740443c6",
+      "size": 80192,
+      "requires": []
+    },
+    {
+      "id": "zstd",
+      "name": "zstd",
+      "desc": "Termux 运行库",
+      "version": "1.6.0",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/z/zstd/zstd_1.6.0_aarch64.deb",
+      "sha256": "c487af7d68664585cc5187330acc7a7a054614cb742fcbb1d8a62e214bb3368a",
+      "size": 321312,
+      "requires": []
+    }
+  ],
+  "optional": [
+    {
+      "id": "tree",
+      "name": "tree",
+      "desc": "树状列出目录结构",
+      "version": "2.3.2",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/t/tree/tree_2.3.2_aarch64.deb",
+      "sha256": "77bf9ef3035a18e3b6fb5d833b7d452733e7e0cff889bd2b71e5071c58a54867",
+      "size": 35988,
+      "requires": [],
+      "cat": "cli"
+    },
+    {
+      "id": "htop",
+      "name": "htop",
+      "desc": "交互式进程监视器",
+      "version": "3.5.3",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/h/htop/htop_3.5.3_aarch64.deb",
+      "sha256": "4b0acb92474fb41bb0d11903753515d3ec160773283950b4bbe7bdea4e74dd6e",
+      "size": 131016,
+      "requires": [],
+      "cat": "cli"
+    },
+    {
+      "id": "tmux",
+      "name": "tmux",
+      "desc": "终端复用器：分屏、会话保持",
+      "version": "3.8a",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/t/tmux/tmux_3.8a_aarch64.deb",
+      "sha256": "4bbd937372fc414d0c478dfce7c24de5ff583e8bac9e74c634d9af9ec3781c25",
+      "size": 450000,
+      "requires": [
+        "libevent",
+        "utf8proc"
+      ],
+      "cat": "cli"
+    },
+    {
+      "id": "fzf",
+      "name": "fzf",
+      "desc": "通用命令行模糊查找",
+      "version": "0.76.0",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/f/fzf/fzf_0.76.0_aarch64.deb",
+      "sha256": "3796355e5e4e1176a63942712bdac67f776fceae3cbdd00b09faaf09ee9f56d5",
+      "size": 1662380,
+      "requires": [
+        "findutils",
+        "ncurses-utils"
+      ],
+      "cat": "cli"
+    },
+    {
+      "id": "bat",
+      "name": "bat",
+      "desc": "带语法高亮与行号的 cat",
+      "version": "0.27.0",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/b/bat/bat_0.27.0_aarch64.deb",
+      "sha256": "ae16a3e2cc368278de8aa7eebcf58426b7ecb0edc547c1ddb253dc7799e39f6e",
+      "size": 2826300,
+      "requires": [
+        "less"
+      ],
+      "cat": "cli"
+    },
+    {
+      "id": "eza",
+      "name": "eza",
+      "desc": "现代版 ls：图标、Git 状态、树形",
+      "version": "0.23.5",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/e/eza/eza_0.23.5_aarch64.deb",
+      "sha256": "e0d5023289f904fe5cab1be9db7d6825734138a2afa62a759a5bbe95f93fdd1c",
+      "size": 599032,
+      "requires": [
+        "libgit2"
+      ],
+      "cat": "cli"
+    },
+    {
+      "id": "zoxide",
+      "name": "zoxide",
+      "desc": "按访问频率智能跳转目录",
+      "version": "0.11.0",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/z/zoxide/zoxide_0.11.0_aarch64.deb",
+      "sha256": "1730027b50e57af1407e37e4796211be4843bea64e4238034aa22f991f02a0ac",
+      "size": 384724,
+      "requires": [],
+      "cat": "cli"
+    },
+    {
+      "id": "nano",
+      "name": "nano",
+      "desc": "简单的终端文本编辑器",
+      "version": "9.4",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/n/nano/nano_9.4_aarch64.deb",
+      "sha256": "d65bdc78bd9e6aef6658c506257d492bb091e791569efc19a219a3a669f5c91d",
+      "size": 243436,
+      "requires": [
+        "libmagic"
+      ],
+      "cat": "cli"
+    },
+    {
+      "id": "screen",
+      "name": "screen",
+      "desc": "终端复用器 / 会话保持",
+      "version": "5.0.3",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/s/screen/screen_5.0.3_aarch64.deb",
+      "sha256": "a168aa19de15449fa3ae1fac4c9dcb09475b442e02261043162a7cfbba41cb9d",
+      "size": 449692,
+      "requires": [
+        "termux-auth"
+      ],
+      "cat": "cli"
+    },
+    {
+      "id": "wget",
+      "name": "wget",
+      "desc": "命令行下载工具",
+      "version": "1.25.0-2",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/w/wget/wget_1.25.0-2_aarch64.deb",
+      "sha256": "6d916d43df1bd3fb6d4cd4c7046dc5aafaa96d7f4c0bf7d288ceeea5bf1026ac",
+      "size": 281900,
+      "requires": [
+        "libidn2",
+        "libuuid",
+        "openssl"
+      ],
+      "cat": "net"
+    },
+    {
+      "id": "rsync",
+      "name": "rsync",
+      "desc": "增量同步与远程复制",
+      "version": "3.5.2-1",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/r/rsync/rsync_3.5.2-1_aarch64.deb",
+      "sha256": "42ecffc2dd7b6f43bdc3209b353791b148714065a472341fb3a35d4bbd5ba5ea",
+      "size": 307236,
+      "requires": [
+        "libidn2",
+        "liblz4",
+        "libpopt",
+        "openssh",
+        "openssl",
+        "openssl-tool",
+        "xxhash",
+        "zstd"
+      ],
+      "cat": "net"
+    },
+    {
+      "id": "make",
+      "name": "make",
+      "desc": "Makefile 构建工具",
+      "version": "4.4.1-1",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/m/make/make_4.4.1-1_aarch64.deb",
+      "sha256": "beb7ac00ee4f9958ec8e584ac1b2e1612c549425674ab2aa197d343594bcc5a3",
+      "size": 240436,
+      "requires": [],
+      "cat": "build"
+    },
+    {
+      "id": "file",
+      "name": "file",
+      "desc": "识别文件类型",
+      "version": "5.48-3",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/f/file/file_5.48-3_aarch64.deb",
+      "sha256": "4ccf6730b375d8be61043a78c78c7875a2df5018bccd42d6dcd44d881702cf16",
+      "size": 17536,
+      "requires": [
+        "libmagic"
+      ],
+      "cat": "cli"
+    },
+    {
+      "id": "diffutils",
+      "name": "diffutils",
+      "desc": "diff / cmp 文件比较",
+      "version": "3.12-2",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/d/diffutils/diffutils_3.12-2_aarch64.deb",
+      "sha256": "ab039ac163550ebb73a601f104da2dfb8bbd26f028086821c48edaa2384e68d2",
+      "size": 162672,
+      "requires": [],
+      "cat": "cli"
+    },
+    {
+      "id": "patch",
+      "name": "patch",
+      "desc": "应用补丁文件",
+      "version": "2.8.1",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/p/patch/patch_2.8.1_aarch64.deb",
+      "sha256": "a712cb5acde9bceae855d928b17cc5dba834f24e356356984a5d685c4aaa7fdd",
+      "size": 74076,
+      "requires": [],
+      "cat": "cli"
+    },
+    {
+      "id": "grep",
+      "name": "grep",
+      "desc": "文本正则搜索",
+      "version": "3.12-3",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/g/grep/grep_3.12-3_aarch64.deb",
+      "sha256": "a2819b49c621b61567e39c5c647d5ed6fe9d51eab71ed73eebf18be76719457d",
+      "size": 128312,
+      "requires": [],
+      "cat": "cli"
+    },
+    {
+      "id": "gzip",
+      "name": "gzip",
+      "desc": "gzip 压缩 / 解压",
+      "version": "1.15",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/g/gzip/gzip_1.15_aarch64.deb",
+      "sha256": "0c9806c03dedf51a753f1dc7d93e016fb9e6c8d522d0b1418fd2209244985c84",
+      "size": 75552,
+      "requires": [],
+      "cat": "archive"
+    },
+    {
+      "id": "tar",
+      "name": "tar",
+      "desc": "tar 归档打包 / 解包",
+      "version": "1.35-3",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/t/tar/tar_1.35-3_aarch64.deb",
+      "sha256": "a3847bc259b8654f621d36fa6345b1d6e93932e60e315e526eac2e3ecc5549ec",
+      "size": 345636,
+      "requires": [
+        "libacl",
+        "libandroid-selinux"
+      ],
+      "cat": "archive"
+    },
+    {
+      "id": "zip",
+      "name": "zip",
+      "desc": "ZIP 压缩",
+      "version": "3.0-7",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/z/zip/zip_3.0-7_aarch64.deb",
+      "sha256": "0c121e7f633e439e3c46f6e661e7a3f488ef5ee446cdcff5aed4c9ddf25001bf",
+      "size": 142212,
+      "requires": [],
+      "cat": "archive"
+    },
+    {
+      "id": "unzip",
+      "name": "unzip",
+      "desc": "ZIP 解压",
+      "version": "6.0-11",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/u/unzip/unzip_6.0-11_aarch64.deb",
+      "sha256": "ec0d9f0413f7f0807544ae35dc45a0e651b91bcf0758c1ae5598a03321da01d4",
+      "size": 116992,
+      "requires": [],
+      "cat": "archive"
+    },
+    {
+      "id": "procps",
+      "name": "procps",
+      "desc": "ps / top / free 等进程工具",
+      "version": "4.0.7-2",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/p/procps/procps_4.0.7-2_aarch64.deb",
+      "sha256": "4dbc101282481bba10499c1f449bcf8d6ae2986872155dc09b643a70326fa1ad",
+      "size": 226136,
+      "requires": [],
+      "cat": "cli"
+    },
+    {
+      "id": "psmisc",
+      "name": "psmisc",
+      "desc": "killall / fuser / pstree",
+      "version": "23.7-1",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/p/psmisc/psmisc_23.7-1_aarch64.deb",
+      "sha256": "99d0db5ba934e7fa38e33bebbda82c78be59b90e4ba85a74a6dabc3d5b5939b0",
+      "size": 41188,
+      "requires": [],
+      "cat": "cli"
+    },
+    {
+      "id": "which",
+      "name": "which",
+      "desc": "查找命令的完整路径",
+      "version": "2.26",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/w/which/which_2.26_aarch64.deb",
+      "sha256": "838bf3921f23475f05451149873411fc8f5b29afdac54d649cbb68a246a573be",
+      "size": 12736,
+      "requires": [],
+      "cat": "cli"
+    },
+    {
+      "id": "bc",
+      "name": "bc",
+      "desc": "任意精度计算器",
+      "version": "1.08.2-1",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/b/bc/bc_1.08.2-1_aarch64.deb",
+      "sha256": "76a69e38125c1fe06e21f39ebc9592b21a768fd33bce778ddade1a0f27f94b5d",
+      "size": 75696,
+      "requires": [
+        "flex"
+      ],
+      "cat": "cli"
+    },
+    {
+      "id": "vim",
+      "name": "vim",
+      "desc": "Vim 文本编辑器",
+      "version": "9.2.1550",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/v/vim/vim_9.2.1550_aarch64.deb",
+      "sha256": "31dc7ab9f7b11c296ce732e7607554b4913350e77f3325371b7d4c308fedac0b",
+      "size": 6862432,
+      "requires": [
+        "libacl",
+        "libpixman"
+      ],
+      "cat": "editor"
+    },
+    {
+      "id": "neovim",
+      "name": "neovim",
+      "desc": "Neovim 文本编辑器",
+      "version": "0.13.0-1",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/n/neovim/neovim_0.13.0-1_aarch64.deb",
+      "sha256": "fb59782f0fee5598df2daa11394b10cbd8511ae7109d2a0fc40bef708dfc90ef",
+      "size": 6286072,
+      "requires": [
+        "libmsgpack",
+        "libunibilium",
+        "libuv",
+        "libvterm",
+        "lua51-lpeg",
+        "luajit",
+        "luv",
+        "tree-sitter",
+        "tree-sitter-parsers",
+        "utf8proc"
+      ],
+      "cat": "editor"
+    },
+    {
+      "id": "typst",
+      "name": "typst",
+      "desc": "Typst 排版系统",
+      "version": "0.15.1-1",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/t/typst/typst_0.15.1-1_aarch64.deb",
+      "sha256": "fc5ba123677460369bec124035e389830bdf9c810827fd17ed43957bb065018d",
+      "size": 14362980,
+      "requires": [
+        "openssl"
+      ],
+      "cat": "data"
+    },
+    {
+      "id": "duckdb",
+      "name": "duckdb",
+      "desc": "嵌入式分析型 SQL 数据库",
+      "version": "2.0.1-3",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/d/duckdb/duckdb_2.0.1-3_aarch64.deb",
+      "sha256": "fef19ed18df66e00dcfc85b83ccc0b0111ee92e018cbf6fcbdcb0878c5a30af6",
+      "size": 11212620,
+      "requires": [
+        "libduckdb"
+      ],
+      "cat": "data"
+    },
+    {
+      "id": "rclone",
+      "name": "rclone",
+      "desc": "云存储同步（S3 / WebDAV / Drive 等）",
+      "version": "1.76.1",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/r/rclone/rclone_1.76.1_aarch64.deb",
+      "sha256": "e5164cc6394693156f5f1f7e0468b4f3636a1435145fbe7c7a279271bc8f63b5",
+      "size": 19867704,
+      "requires": [],
+      "cat": "net"
+    },
+    {
+      "id": "cmake",
+      "name": "cmake",
+      "desc": "跨平台构建系统",
+      "version": "4.5.2",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/c/cmake/cmake_4.5.2_aarch64.deb",
+      "sha256": "40c9d7e41af0cc5d92b2b0e58633cfcc58ca3b23e4c83bb89935ae7dae743028",
+      "size": 11196336,
+      "requires": [
+        "libarchive",
+        "jsoncpp",
+        "libuv",
+        "rhash"
+      ],
+      "cat": "build"
+    },
+    {
+      "id": "libcompiler-rt",
+      "name": "libcompiler-rt",
+      "desc": "编译器运行时库",
+      "version": "21.1.8-3",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/libc/libcompiler-rt/libcompiler-rt_21.1.8-3_aarch64.deb",
+      "sha256": "89de02f642e34fa6494ad16105bd08510bd1dbdbe4fdb2b297aaa4f4e8e534b6",
+      "size": 3024604,
+      "requires": [],
+      "cat": "cc"
+    },
+    {
+      "id": "libllvm",
+      "name": "libllvm",
+      "desc": "LLVM 共享库",
+      "version": "21.1.8-3",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/libl/libllvm/libllvm_21.1.8-3_aarch64.deb",
+      "sha256": "5056a73f2645fc9c0759e6f94a1bd6edcf36305acaef58dc685211ced9cc2a02",
+      "size": 30733892,
+      "requires": [
+        "zstd"
+      ],
+      "cat": "cc"
+    },
+    {
+      "id": "lld",
+      "name": "lld",
+      "desc": "LLVM 链接器",
+      "version": "21.1.8-3",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/l/lld/lld_21.1.8-3_aarch64.deb",
+      "sha256": "6299c8fdff59dcff972f6b444805bcdb211c2bd797a64d2ddb3875e699f30630",
+      "size": 2812212,
+      "requires": [
+        "libllvm"
+      ],
+      "cat": "cc"
+    },
+    {
+      "id": "llvm",
+      "name": "llvm",
+      "desc": "LLVM 工具链",
+      "version": "21.1.8-3",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/l/llvm/llvm_21.1.8-3_aarch64.deb",
+      "sha256": "2d17e4dde485cae71e6872d19ce1d44555789208708b4e0fd15ebf6818a146d3",
+      "size": 14911960,
+      "requires": [
+        "libllvm"
+      ],
+      "cat": "cc"
+    },
+    {
+      "id": "ndk-sysroot",
+      "name": "ndk-sysroot",
+      "desc": "Android NDK 头文件与库",
+      "version": "30",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/n/ndk-sysroot/ndk-sysroot_30_aarch64.deb",
+      "sha256": "73502f9b04fce210c430c83bf9ae2b8e332ba5c319f3eb94a61ba5cef090f787",
+      "size": 1996888,
+      "requires": [],
+      "cat": "cc"
+    },
+    {
+      "id": "clang",
+      "name": "clang",
+      "desc": "C/C++ / Objective-C 编译器",
+      "version": "21.1.8-3",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/c/clang/clang_21.1.8-3_aarch64.deb",
+      "sha256": "9fb565013b96ce10abd8f8f217aaebb48f72873f53acbf8886329bcea841a21c",
+      "size": 30740228,
+      "requires": [
+        "libcompiler-rt",
+        "lld",
+        "llvm",
+        "ndk-sysroot",
+        "libllvm"
+      ],
+      "cat": "cc"
+    },
+    {
+      "id": "golang",
+      "name": "golang",
+      "desc": "Go 语言工具链",
+      "version": "3:1.27.5",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/g/golang/golang_3:1.27.5_aarch64.deb",
+      "sha256": "364466d2052af1d8699ad2aef55051066c56807d8a50f18335802a691adebfeb",
+      "size": 38223128,
+      "requires": [
+        "clang"
+      ],
+      "cat": "lang-go"
+    },
+    {
+      "id": "nodejs",
+      "name": "nodejs",
+      "desc": "Node.js 运行时",
+      "version": "26.15.1",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/n/nodejs/nodejs_26.15.1_aarch64.deb",
+      "sha256": "bd130fc00e08c570b8e4f0041b884fc949e359ce259981417a954588e27f94c5",
+      "size": 10673880,
+      "requires": [
+        "openssl"
+      ],
+      "cat": "lang-node"
+    },
+    {
+      "id": "git",
+      "name": "git",
+      "desc": "运行库",
+      "version": "2.56.1-2",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/g/git/git_2.56.1-2_aarch64.deb",
+      "sha256": "56ffa6bdaefded94efe076bfa3957c3bc188f812e11a6738546f4a0114a1236f",
+      "size": 4550084,
+      "requires": [
+        "less",
+        "openssl"
+      ],
+      "cat": "lang-node"
+    },
+    {
+      "id": "pnpm",
+      "name": "pnpm",
+      "desc": "PNPM 包管理器",
+      "version": "12.30.1",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/p/pnpm/pnpm_12.30.1_aarch64.deb",
+      "sha256": "8f0e04689edf080c40df90d6b2f96553547162a6e1bf5730605018fd72b2fbb4",
+      "size": 16133336,
+      "requires": [
+        "git",
+        "nodejs"
+      ],
+      "cat": "lang-node"
+    },
+    {
+      "id": "yarn",
+      "name": "yarn",
+      "desc": "Yarn 包管理器",
+      "version": "1.22.22",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/y/yarn/yarn_1.22.22_all.deb",
+      "sha256": "6c6a15f613221f02ab121855cede42e8edbd5ec8ebb7e86107f892d472926ad1",
+      "size": 895600,
+      "requires": [
+        "nodejs"
+      ],
+      "cat": "lang-node"
+    },
+    {
+      "id": "libandroid-stub",
+      "name": "libandroid-stub",
+      "desc": "运行库",
+      "version": "30-4",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/liba/libandroid-stub/libandroid-stub_30-4_aarch64.deb",
+      "sha256": "fc4be1b4b3ec9ccc190268c3fcdb2b56703231372f3e7d00984a55f835d4ee9f",
+      "size": 27368,
+      "requires": [],
+      "cat": "lang-node"
+    },
+    {
+      "id": "deno",
+      "name": "deno",
+      "desc": "Deno 运行时",
+      "version": "1:2.9.9",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/d/deno/deno_1:2.9.9_aarch64.deb",
+      "sha256": "85e3a79df11b1f55cfe9ddd5263818086fb0f77168bf243532e3fbd9575bd9f8",
+      "size": 28854392,
+      "requires": [
+        "libandroid-stub"
+      ],
+      "cat": "lang-node"
+    },
+    {
+      "id": "rust-std-aarch64-linux-android",
+      "name": "rust-std-aarch64",
+      "desc": "Rust aarch64 Android 标准库",
+      "version": "1.100.1-1",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/r/rust-std-aarch64-linux-android/rust-std-aarch64-linux-android_1.100.1-1_aarch64.deb",
+      "sha256": "422128a44a578e0ec95a2ed2467ca64ebc04a512444b0a9722cc0af9a201da4a",
+      "size": 3568292,
+      "requires": [],
+      "cat": "lang-rust"
+    },
+    {
+      "id": "rust",
+      "name": "rust",
+      "desc": "Rust 工具链 (rustc / cargo)",
+      "version": "1.100.1-1",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/r/rust/rust_1.100.1-1_aarch64.deb",
+      "sha256": "8c03a2b98343fbd25d1f59164171c9a27669f04de77e86ae32de557daa7185c3",
+      "size": 128176000,
+      "requires": [
+        "clang",
+        "libllvm",
+        "lld",
+        "openssl",
+        "rust-std-aarch64-linux-android"
+      ],
+      "cat": "lang-rust"
+    },
+    {
+      "id": "gdbm",
+      "name": "gdbm",
+      "desc": "运行库",
+      "version": "1.26-1",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/g/gdbm/gdbm_1.26-1_aarch64.deb",
+      "sha256": "c378de833aae3cf41f3028491ea11836479d9833ab653edc27d0c0e0e691d5c5",
+      "size": 150284,
+      "requires": [],
+      "cat": "lang-python"
+    },
+    {
+      "id": "libcrypt",
+      "name": "libcrypt",
+      "desc": "运行库",
+      "version": "0.2-7",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/libc/libcrypt/libcrypt_0.2-7_aarch64.deb",
+      "sha256": "7b682171428cf10544313500367f918a02234b1647150db4358846640f1c1e0c",
+      "size": 8900,
+      "requires": [
+        "openssl"
+      ],
+      "cat": "lang-python"
+    },
+    {
+      "id": "ncurses-ui-libs",
+      "name": "ncurses-ui-libs",
+      "desc": "运行库",
+      "version": "6.6.20260307+really6.5.20250830",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/n/ncurses-ui-libs/ncurses-ui-libs_6.6.20260307+really6.5.20250830_aarch64.deb",
+      "sha256": "7393f369009be189b3d4ec1f9b16ebd57621d6a1b22949ae07685573950d1f37",
+      "size": 32940,
+      "requires": [],
+      "cat": "lang-python"
+    },
+    {
+      "id": "python",
+      "name": "python",
+      "desc": "Python 3.14",
+      "version": "3.14.11",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/p/python/python_3.14.11_aarch64.deb",
+      "sha256": "d04ae745668ec828ac98aa2761111dc98e3cb7d879a4d1cb13ef0d80022dc1a4",
+      "size": 4901048,
+      "requires": [
+        "gdbm",
+        "libcrypt",
+        "ncurses-ui-libs",
+        "openssl",
+        "zstd"
+      ],
+      "cat": "lang-python"
+    },
+    {
+      "id": "uv",
+      "name": "uv",
+      "desc": "极快的 Python 包管理器",
+      "version": "0.14.0",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/u/uv/uv_0.14.0_aarch64.deb",
+      "sha256": "6f3d537a9fbb02737e7559844512652603614e5e8c0e8acba0e8180239ca8f93",
+      "size": 10817120,
+      "requires": [],
+      "cat": "lang-python"
+    },
+    {
+      "id": "ruff",
+      "name": "ruff",
+      "desc": "Python Linter / Formatter",
+      "version": "0.17.8",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/r/ruff/ruff_0.17.8_aarch64.deb",
+      "sha256": "0c02c494b71b4cb0596d27877110803af93622c3ec567915cc12d1bb8b08b618",
+      "size": 6190948,
+      "requires": [],
+      "cat": "lang-python"
+    },
+    {
+      "id": "ca-certificates-java",
+      "name": "ca-certificates-java",
+      "desc": "运行库",
+      "version": "1:2026.12.03",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/c/ca-certificates-java/ca-certificates-java_1:2026.12.03_all.deb",
+      "sha256": "a9573b7fe917f79f8e53ee7c0d92452d831fd1e6929f7adec396f5ec8b676957",
+      "size": 89292,
+      "requires": [
+        "ca-certificates"
+      ],
+      "cat": "lang-jvm"
+    },
+    {
+      "id": "libjpeg-turbo",
+      "name": "libjpeg-turbo",
+      "desc": "运行库",
+      "version": "3.2.2",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/libj/libjpeg-turbo/libjpeg-turbo_3.2.2_aarch64.deb",
+      "sha256": "a158c91d6dfc13d12a4168bf7bec95e57498ed39d74bbce2f94a207005d9ee41",
+      "size": 457016,
+      "requires": [],
+      "cat": "lang-jvm"
+    },
+    {
+      "id": "littlecms",
+      "name": "littlecms",
+      "desc": "运行库",
+      "version": "2.20",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/l/littlecms/littlecms_2.20_aarch64.deb",
+      "sha256": "20be10d39b67e50366e172d11e7f3895fa2a71b5a86139713a101fa1d3b8d015",
+      "size": 144508,
+      "requires": [],
+      "cat": "lang-jvm"
+    },
+    {
+      "id": "libandroid-sysv-semaphore",
+      "name": "libandroid-sysv-semaphore",
+      "desc": "运行库",
+      "version": "0.1-1",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/liba/libandroid-sysv-semaphore/libandroid-sysv-semaphore_0.1-1_aarch64.deb",
+      "sha256": "c3369a92814690d56278d0455ae6df7bf2ad7678ae9543e86d1e3aa433937c69",
+      "size": 3568,
+      "requires": [],
+      "cat": "lang-jvm"
+    },
+    {
+      "id": "alsa-lib",
+      "name": "alsa-lib",
+      "desc": "运行库",
+      "version": "1.2.16.1",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/a/alsa-lib/alsa-lib_1.2.16.1_aarch64.deb",
+      "sha256": "34d850de4cf6a832b638a125ac2b029a46697e7a44c66f88fb388486c93314a5",
+      "size": 453056,
+      "requires": [
+        "libandroid-sysv-semaphore"
+      ],
+      "cat": "lang-jvm"
+    },
+    {
+      "id": "libxau",
+      "name": "libxau",
+      "desc": "运行库",
+      "version": "1.0.12-2",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/libx/libxau/libxau_1.0.12-2_aarch64.deb",
+      "sha256": "2d86bed61ce89dd8fdb55e565aede10155f2ce3adaccb61d5f1375aec3314083",
+      "size": 9120,
+      "requires": [],
+      "cat": "lang-jvm"
+    },
+    {
+      "id": "libxdmcp",
+      "name": "libxdmcp",
+      "desc": "运行库",
+      "version": "1.1.5-2",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/libx/libxdmcp/libxdmcp_1.1.5-2_aarch64.deb",
+      "sha256": "caea0cf5c0028af0840774094b8900ef7afffd8f9bbd7b1abfbe66851f0d6077",
+      "size": 24460,
+      "requires": [],
+      "cat": "lang-jvm"
+    },
+    {
+      "id": "libxcb",
+      "name": "libxcb",
+      "desc": "运行库",
+      "version": "1.17.0-1",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/libx/libxcb/libxcb_1.17.0-1_aarch64.deb",
+      "sha256": "191c3642b6a8c754bc75b69b94a81858ecb5f18766dc085aff55559b8087ad34",
+      "size": 913948,
+      "requires": [
+        "libxau",
+        "libxdmcp"
+      ],
+      "cat": "lang-jvm"
+    },
+    {
+      "id": "xorg-util-macros",
+      "name": "xorg-util-macros",
+      "desc": "运行库",
+      "version": "1.20.2",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/x/xorg-util-macros/xorg-util-macros_1.20.2_all.deb",
+      "sha256": "11765ad1a6f181e36f807464f7b4360593d847dce245202a393eb2ca156520d0",
+      "size": 21948,
+      "requires": [],
+      "cat": "lang-jvm"
+    },
+    {
+      "id": "xorgproto",
+      "name": "xorgproto",
+      "desc": "运行库",
+      "version": "2026.1",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/x/xorgproto/xorgproto_2026.1_all.deb",
+      "sha256": "2463651143a386eba0d7baebac87ca5d2db5239d36cf38f9b2086f3c1bfdcbce",
+      "size": 249848,
+      "requires": [
+        "xorg-util-macros"
+      ],
+      "cat": "lang-jvm"
+    },
+    {
+      "id": "libx11",
+      "name": "libx11",
+      "desc": "运行库",
+      "version": "1.8.14",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/libx/libx11/libx11_1.8.14_aarch64.deb",
+      "sha256": "c5206ee9cc26a63985d110b57bc24f23c7c97505e6100c4d6a8547a1aeed5532",
+      "size": 1910512,
+      "requires": [
+        "libxcb",
+        "xorgproto"
+      ],
+      "cat": "lang-jvm"
+    },
+    {
+      "id": "dbus",
+      "name": "dbus",
+      "desc": "运行库",
+      "version": "1.16.6",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/d/dbus/dbus_1.16.6_aarch64.deb",
+      "sha256": "7fdc2d7891b80504808e762e010aff221555f7e7b66ad89b3a19e56add490e1b",
+      "size": 428268,
+      "requires": [
+        "libx11"
+      ],
+      "cat": "lang-jvm"
+    },
+    {
+      "id": "libltdl",
+      "name": "libltdl",
+      "desc": "运行库",
+      "version": "2.6.2",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/libl/libltdl/libltdl_2.6.2_aarch64.deb",
+      "sha256": "7b4643fe9d0ab42c0c3c8a1018640816bdb43d422f2268a5e4ea80675624f539",
+      "size": 17996,
+      "requires": [],
+      "cat": "lang-jvm"
+    },
+    {
+      "id": "libogg",
+      "name": "libogg",
+      "desc": "运行库",
+      "version": "1.3.6-1",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/libo/libogg/libogg_1.3.6-1_aarch64.deb",
+      "sha256": "4f1700a532f251ad3600f44f88cd764f1f6b0542d3343391117944b47a92802d",
+      "size": 188636,
+      "requires": [],
+      "cat": "lang-jvm"
+    },
+    {
+      "id": "libflac",
+      "name": "libflac",
+      "desc": "运行库",
+      "version": "1.5.0-1",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/libf/libflac/libflac_1.5.0-1_aarch64.deb",
+      "sha256": "d1d6fcac6fd6d15c36f34464cb01d5e2140e321d8448dfc396cd7eb1536b1f6c",
+      "size": 202828,
+      "requires": [
+        "libogg"
+      ],
+      "cat": "lang-jvm"
+    },
+    {
+      "id": "libmpg123",
+      "name": "libmpg123",
+      "desc": "运行库",
+      "version": "1.33.7",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/libm/libmpg123/libmpg123_1.33.7_aarch64.deb",
+      "sha256": "883b104faae53820b2e758363300ccf99e28f627a263d766af61ae07b73b07b3",
+      "size": 175116,
+      "requires": [],
+      "cat": "lang-jvm"
+    },
+    {
+      "id": "libmp3lame",
+      "name": "libmp3lame",
+      "desc": "运行库",
+      "version": "4.1",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/libm/libmp3lame/libmp3lame_4.1_aarch64.deb",
+      "sha256": "a7d6c13c198f719d519e06e324436bea2f9d8dd4b3433e5acba1d8dfe744255d",
+      "size": 101844,
+      "requires": [
+        "libmpg123"
+      ],
+      "cat": "lang-jvm"
+    },
+    {
+      "id": "libopus",
+      "name": "libopus",
+      "desc": "运行库",
+      "version": "1.6.1",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/libo/libopus/libopus_1.6.1_aarch64.deb",
+      "sha256": "005a9335ce0ec0f510bbe6e0229c901d6f920cc375fcda56461e96cef70f8ff0",
+      "size": 191480,
+      "requires": [],
+      "cat": "lang-jvm"
+    },
+    {
+      "id": "libvorbis",
+      "name": "libvorbis",
+      "desc": "运行库",
+      "version": "1.3.7-4",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/libv/libvorbis/libvorbis_1.3.7-4_aarch64.deb",
+      "sha256": "6bfd70c4b570b85594bd06116b75a6f8109ec58cbc123e938b630a6eefdedf4e",
+      "size": 261740,
+      "requires": [
+        "libogg"
+      ],
+      "cat": "lang-jvm"
+    },
+    {
+      "id": "libsndfile",
+      "name": "libsndfile",
+      "desc": "运行库",
+      "version": "1.2.2-3",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/libs/libsndfile/libsndfile_1.2.2-3_aarch64.deb",
+      "sha256": "1e1fb77b14ec26f3ff6ded069e9ec816ab7535ae5d074122c6727b0f59d8aff3",
+      "size": 223576,
+      "requires": [
+        "libflac",
+        "libmp3lame",
+        "libmpg123",
+        "libogg",
+        "libopus",
+        "libvorbis"
+      ],
+      "cat": "lang-jvm"
+    },
+    {
+      "id": "libsoxr",
+      "name": "libsoxr",
+      "desc": "运行库",
+      "version": "0.1.3-8",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/libs/libsoxr/libsoxr_0.1.3-8_aarch64.deb",
+      "sha256": "a1c5f66aae3b9900e9a492b43901b2b98586870c7905feb9f3c835cc9af464be",
+      "size": 282436,
+      "requires": [],
+      "cat": "lang-jvm"
+    },
+    {
+      "id": "abseil-cpp",
+      "name": "abseil-cpp",
+      "desc": "运行库",
+      "version": "20260817.0",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/a/abseil-cpp/abseil-cpp_20260817.0_aarch64.deb",
+      "sha256": "b698963bb7096494ad928ce89cd869a53e6adf0b05f5f407b40fda9c85c6e2b0",
+      "size": 1214712,
+      "requires": [],
+      "cat": "lang-jvm"
+    },
+    {
+      "id": "libwebrtc-audio-processing",
+      "name": "libwebrtc-audio-processing",
+      "desc": "运行库",
+      "version": "2.1",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/libw/libwebrtc-audio-processing/libwebrtc-audio-processing_2.1_aarch64.deb",
+      "sha256": "42d9e12e057dbbbbd513cab67a902ebff0f991c4b1cfe58a42374ab18c278be0",
+      "size": 325772,
+      "requires": [
+        "abseil-cpp"
+      ],
+      "cat": "lang-jvm"
+    },
+    {
+      "id": "speexdsp",
+      "name": "speexdsp",
+      "desc": "运行库",
+      "version": "1.2.1-1",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/s/speexdsp/speexdsp_1.2.1-1_aarch64.deb",
+      "sha256": "21cd5d122a8d24dffb9b2926dff7059f8f42cde7c5a91f27ea5c9b4f40356be0",
+      "size": 37332,
+      "requires": [],
+      "cat": "lang-jvm"
+    },
+    {
+      "id": "pulseaudio",
+      "name": "pulseaudio",
+      "desc": "运行库",
+      "version": "17.0-5",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/p/pulseaudio/pulseaudio_17.0-5_aarch64.deb",
+      "sha256": "4e110e32007fee5aaf67cfa2f35ae67c11ed53f45da857d0def426e2ca66f8c8",
+      "size": 848676,
+      "requires": [
+        "dbus",
+        "libandroid-stub",
+        "libltdl",
+        "libsndfile",
+        "libsoxr",
+        "libwebrtc-audio-processing",
+        "speexdsp"
+      ],
+      "cat": "lang-jvm"
+    },
+    {
+      "id": "alsa-plugins",
+      "name": "alsa-plugins",
+      "desc": "运行库",
+      "version": "1.2.12-1",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/a/alsa-plugins/alsa-plugins_1.2.12-1_aarch64.deb",
+      "sha256": "98317be934cedd3006d6c5796b727a907ff4ab53465ee7582bfccc8ac934aa3b",
+      "size": 25604,
+      "requires": [
+        "libandroid-sysv-semaphore",
+        "alsa-lib",
+        "pulseaudio"
+      ],
+      "cat": "lang-jvm"
+    },
+    {
+      "id": "openjdk-21",
+      "name": "openjdk-21",
+      "desc": "OpenJDK 21 运行时与开发工具",
+      "version": "21.0.13.1",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/o/openjdk-21/openjdk-21_21.0.13.1_aarch64.deb",
+      "sha256": "2cfd61fab6bdc76bc78030199f4b339aa641afd1ff3f21122a7ca018446a7a83",
+      "size": 106019064,
+      "requires": [
+        "ca-certificates-java",
+        "libandroid-spawn",
+        "libjpeg-turbo",
+        "littlecms",
+        "alsa-plugins"
+      ],
+      "cat": "lang-jvm"
+    },
+    {
+      "id": "kotlin",
+      "name": "kotlin",
+      "desc": "Kotlin 编译器 (kotlinc)",
+      "version": "2.5.0",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/k/kotlin/kotlin_2.5.0_all.deb",
+      "sha256": "a6fa37e6528b777d33c00751a6be871d0585f38c3d5f547110f06a1d79e0fc67",
+      "size": 89276132,
+      "requires": [
+        "openjdk-21"
+      ],
+      "cat": "lang-jvm"
+    },
+    {
+      "id": "capstone",
+      "name": "capstone",
+      "desc": "运行库",
+      "version": "5.0.9",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/c/capstone/capstone_5.0.9_aarch64.deb",
+      "sha256": "4f2c4123364d0084699ebd61c9c6789e37da7b8831039b27d89cd2d6b98ea991",
+      "size": 1467276,
+      "requires": [],
+      "cat": "lang-php"
+    },
+    {
+      "id": "libgmp",
+      "name": "libgmp",
+      "desc": "运行库",
+      "version": "6.3.0-2",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/libg/libgmp/libgmp_6.3.0-2_aarch64.deb",
+      "sha256": "5a3c1325638946ca212ddcb89bffb2c4459b4c90757d6e69f820e176534037fa",
+      "size": 328368,
+      "requires": [],
+      "cat": "lang-php"
+    },
+    {
+      "id": "libgpg-error",
+      "name": "libgpg-error",
+      "desc": "运行库",
+      "version": "1.61",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/libg/libgpg-error/libgpg-error_1.61_aarch64.deb",
+      "sha256": "452afa22fe36e4d79679e91eae6e22855dd1f855e2a7e1840736279b26611d8f",
+      "size": 121284,
+      "requires": [],
+      "cat": "lang-php"
+    },
+    {
+      "id": "libgcrypt",
+      "name": "libgcrypt",
+      "desc": "运行库",
+      "version": "1.12.5",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/libg/libgcrypt/libgcrypt_1.12.5_aarch64.deb",
+      "sha256": "19dee7e1f3ca311bdda80a5c2ef01feaeb2b081046a1f840df976200f56bba23",
+      "size": 515120,
+      "requires": [
+        "libgpg-error"
+      ],
+      "cat": "lang-php"
+    },
+    {
+      "id": "libxslt",
+      "name": "libxslt",
+      "desc": "运行库",
+      "version": "1.1.45-1",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/libx/libxslt/libxslt_1.1.45-1_aarch64.deb",
+      "sha256": "b104451c28d11e44a904cc665326a7161a5d5db6b339d3010096b34778cc0ee1",
+      "size": 225140,
+      "requires": [
+        "libgcrypt",
+        "libgpg-error"
+      ],
+      "cat": "lang-php"
+    },
+    {
+      "id": "libzip",
+      "name": "libzip",
+      "desc": "运行库",
+      "version": "1.12.1-1",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/libz/libzip/libzip_1.12.1-1_aarch64.deb",
+      "sha256": "f990241b72737a410e4a7c5e1cdb72dc7b27702f0bc141e898b2bfa5f4653668",
+      "size": 248000,
+      "requires": [
+        "openssl",
+        "zstd"
+      ],
+      "cat": "lang-php"
+    },
+    {
+      "id": "tidy",
+      "name": "tidy",
+      "desc": "运行库",
+      "version": "5.9.14-next-3",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/t/tidy/tidy_5.9.14-next-3_aarch64.deb",
+      "sha256": "efaadeffa7124936c2d00e394d9bdcb257e8a93bc305f302da14cf4031a08115",
+      "size": 309488,
+      "requires": [
+        "libxslt"
+      ],
+      "cat": "lang-php"
+    },
+    {
+      "id": "php",
+      "name": "php",
+      "desc": "PHP 8.5",
+      "version": "8.5.14",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/p/php/php_8.5.14_aarch64.deb",
+      "sha256": "2740716d9b0d8240a929d4e84533e8c4e7069bad941bfad64d283a7e6e760c5c",
+      "size": 11988380,
+      "requires": [
+        "capstone",
+        "libgmp",
+        "libresolv-wrapper",
+        "libxslt",
+        "libzip",
+        "openssl",
+        "tidy"
+      ],
+      "cat": "lang-php"
+    },
+    {
+      "id": "erlang",
+      "name": "erlang",
+      "desc": "Erlang/OTP",
+      "version": "29.2-1",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/e/erlang/erlang_29.2-1_aarch64.deb",
+      "sha256": "e175a82a2c5181a9c2adc595bfed4c2ec300a4ec49f0de928e4c9f50a12cb227",
+      "size": 47069564,
+      "requires": [
+        "openssl"
+      ],
+      "cat": "lang-erlang"
+    },
+    {
+      "id": "dash",
+      "name": "dash",
+      "desc": "运行库",
+      "version": "0.5.13.6",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/d/dash/dash_0.5.13.6_aarch64.deb",
+      "sha256": "92c970951a9e9720ad604398a0ee927830885ecfd47f4a77243934e268ce4bf7",
+      "size": 70672,
+      "requires": [],
+      "cat": "lang-erlang"
+    },
+    {
+      "id": "elixir",
+      "name": "elixir",
+      "desc": "Elixir 语言",
+      "version": "1.20.5",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/e/elixir/elixir_1.20.5_all.deb",
+      "sha256": "caa8f81d3358f0b1836e0e70a95a62e4db95f48c61fbf03b6d54cb64dd7c8ceb",
+      "size": 6828084,
+      "requires": [
+        "dash",
+        "erlang"
+      ],
+      "cat": "lang-erlang"
+    },
+    {
+      "id": "libgc",
+      "name": "libgc",
+      "desc": "运行库",
+      "version": "8.2.12",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/libg/libgc/libgc_8.2.12_aarch64.deb",
+      "sha256": "fcc33cf721160551eacc82b9305d0bcb7c85a6023cdcee2a54fddce9a0ad54cb",
+      "size": 204712,
+      "requires": [],
+      "cat": "lang-lisp"
+    },
+    {
+      "id": "guile",
+      "name": "guile",
+      "desc": "GNU Guile Scheme",
+      "version": "3.0.11-1",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/g/guile/guile_3.0.11-1_aarch64.deb",
+      "sha256": "c28b736842b1ac878fd4c585546fa084dd8cb5269b9d71d27a359fba077f23b9",
+      "size": 7632584,
+      "requires": [
+        "libandroid-spawn",
+        "libgc",
+        "libgmp",
+        "libunistring"
+      ],
+      "cat": "lang-lisp"
+    },
+    {
+      "id": "sbcl",
+      "name": "sbcl",
+      "desc": "Steel Bank Common Lisp",
+      "version": "2.6.11",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/s/sbcl/sbcl_2.6.11_aarch64.deb",
+      "sha256": "bfc808e5b2cbf2afbd3a3ee96b1df74a294718ea8482b0f1fa63edf1291cf24f",
+      "size": 10135208,
+      "requires": [
+        "zstd"
+      ],
+      "cat": "lang-lisp"
+    },
+    {
+      "id": "racket",
+      "name": "racket",
+      "desc": "Racket 语言",
+      "version": "9.3",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/r/racket/racket_9.3_aarch64.deb",
+      "sha256": "82bec28c4ffe68aed2df6f3e27cd77c53aec4559fccad8bb58eefbe0c46190f2",
+      "size": 5791556,
+      "requires": [],
+      "cat": "lang-lisp"
+    },
+    {
+      "id": "nim",
+      "name": "nim",
+      "desc": "Nim 编译器",
+      "version": "2.4.4",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/n/nim/nim_2.4.4_aarch64.deb",
+      "sha256": "e3cdee44ecf714b5a441a5061b89d7ad431c24870d33ae7023af9e61de8df896",
+      "size": 7527144,
+      "requires": [
+        "clang",
+        "git",
+        "openssl",
+        "libandroid-spawn"
+      ],
+      "cat": "lang-modern"
+    },
+    {
+      "id": "libyaml",
+      "name": "libyaml",
+      "desc": "运行库",
+      "version": "0.2.7",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/liby/libyaml/libyaml_0.2.7_aarch64.deb",
+      "sha256": "f705cff4a619cb97ac67e8ca22a62271e90f1fa1de93c9688eaab90c839e04df",
+      "size": 46976,
+      "requires": [],
+      "cat": "lang-modern"
+    },
+    {
+      "id": "crystal",
+      "name": "crystal",
+      "desc": "Crystal 编译器",
+      "version": "1.22.3-3",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/c/crystal/crystal_1.22.3-3_aarch64.deb",
+      "sha256": "6ab37d42896b670d2747694ebba21d6cd1cc9e2b58cc8f7e348bea08e56c6cf2",
+      "size": 4757720,
+      "requires": [
+        "libgc",
+        "libgmp",
+        "libllvm",
+        "libyaml",
+        "openssl"
+      ],
+      "cat": "lang-modern"
+    },
+    {
+      "id": "binutils",
+      "name": "binutils",
+      "desc": "运行库",
+      "version": "2.47",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/b/binutils/binutils_2.47_aarch64.deb",
+      "sha256": "332175eb2621c591f4ef80e335ddd42af8fef0d34cccd28123fc19ace8be8f74",
+      "size": 2445400,
+      "requires": [
+        "zstd"
+      ],
+      "cat": "lang-modern"
+    },
+    {
+      "id": "ldc",
+      "name": "ldc",
+      "desc": "D 语言 LLVM 编译器",
+      "version": "1.30.0-3",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/l/ldc/ldc_1.30.0-3_aarch64.deb",
+      "sha256": "ee83750c2518a428ab86f10aad798d87b79be657f8b21a2c7af0067cdb645fd0",
+      "size": 23298744,
+      "requires": [
+        "binutils",
+        "clang"
+      ],
+      "cat": "lang-modern"
+    },
+    {
+      "id": "zig",
+      "name": "zig",
+      "desc": "Zig 编译器与构建系统",
+      "version": "0.17.1",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/z/zig/zig_0.17.1_aarch64.deb",
+      "sha256": "e39f56f11432245fa6a57949e254d6b2655a8d5106bcaa4906c3c8645b99a66f",
+      "size": 55157276,
+      "requires": [
+        "resolv-conf"
+      ],
+      "cat": "lang-modern"
+    },
+    {
+      "id": "tcl",
+      "name": "tcl",
+      "desc": "Tcl 9 解释器",
+      "version": "9.1.0",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/t/tcl/tcl_9.1.0_aarch64.deb",
+      "sha256": "8b1a3ef8258069d12d418ac4c1574bda391913e717506e15956079f92812840f",
+      "size": 2576228,
+      "requires": [],
+      "cat": "lang-retro"
+    },
+    {
+      "id": "gforth",
+      "name": "gforth",
+      "desc": "Gforth Forth 解释器",
+      "version": "0.7.3-3",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/g/gforth/gforth_0.7.3-3_aarch64.deb",
+      "sha256": "53589e4651b12af0b0634e2b88adb2aaba07eec369470147177a8fb3689f72c2",
+      "size": 615616,
+      "requires": [],
+      "cat": "lang-retro"
+    },
+    {
+      "id": "libandroid-utimes",
+      "name": "libandroid-utimes",
+      "desc": "运行库",
+      "version": "0.4",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/liba/libandroid-utimes/libandroid-utimes_0.4_aarch64.deb",
+      "sha256": "c3d4c315d201225ac1bdd7e7a558c067f2b0f195b6eda73b493c1b49cd203e12",
+      "size": 3120,
+      "requires": [],
+      "cat": "haskell"
+    },
+    {
+      "id": "ghc",
+      "name": "ghc",
+      "desc": "Glasgow Haskell Compiler",
+      "version": "9.12.2-5",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/g/ghc/ghc_9.12.2-5_aarch64.deb",
+      "sha256": "7135947770b04e21bdd8cfd53bed5e843fff26b5ce42f211ff15479b79e2a506",
+      "size": 226424772,
+      "requires": [
+        "libgmp",
+        "libandroid-utimes"
+      ],
+      "cat": "haskell"
+    },
+    {
+      "id": "libprotobuf",
+      "name": "libprotobuf",
+      "desc": "运行库",
+      "version": "2:36.2-1",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/libp/libprotobuf/libprotobuf_2:36.2-1_aarch64.deb",
+      "sha256": "daa3b9169e094644ba95c35d40a5cc283473144decc7dae8396c49cc51440815",
+      "size": 1433000,
+      "requires": [
+        "abseil-cpp"
+      ],
+      "cat": "android"
+    },
+    {
+      "id": "fmt",
+      "name": "fmt",
+      "desc": "运行库",
+      "version": "1:12.2.1",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/f/fmt/fmt_1:12.2.1_aarch64.deb",
+      "sha256": "562111c110ef5b8ebdfd0688c8d63c890aa255e0091567d2fabbe86f49a0b537",
+      "size": 183684,
+      "requires": [],
+      "cat": "android"
+    },
+    {
+      "id": "libzopfli",
+      "name": "libzopfli",
+      "desc": "运行库",
+      "version": "1.0.3-5",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/libz/libzopfli/libzopfli_1.0.3-5_aarch64.deb",
+      "sha256": "95cd7cb2209fbafb25825f5fcd4f86f021512175608e038b1c3d8d3fa0a4fe40",
+      "size": 119064,
+      "requires": [],
+      "cat": "android"
+    },
+    {
+      "id": "aapt2",
+      "name": "aapt2",
+      "desc": "Android 资源编译",
+      "version": "16.0.0.4-4",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/a/aapt2/aapt2_16.0.0.4-4_aarch64.deb",
+      "sha256": "1b3e4d716670d78fed4a66e04a1ba92827a36fe3000e9bef98208392f3100050",
+      "size": 964248,
+      "requires": [
+        "abseil-cpp",
+        "libprotobuf",
+        "fmt",
+        "libzopfli"
+      ],
+      "cat": "android"
+    },
+    {
+      "id": "apksigner",
+      "name": "apksigner",
+      "desc": "APK 签名与校验",
+      "version": "37.0.0",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/a/apksigner/apksigner_37.0.0_all.deb",
+      "sha256": "d281f9836a2663acf5917ca93748ffc84780be3f383734e3fc4d642ea33f6d63",
+      "size": 1069688,
+      "requires": [
+        "openjdk-21"
+      ],
+      "cat": "android"
+    },
+    {
+      "id": "d8",
+      "name": "d8",
+      "desc": "DEX 字节码编译器",
+      "version": "37.0.0",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/d/d8/d8_37.0.0_all.deb",
+      "sha256": "3d29a2ed2ae86ba0f06a39071b5c4b848370019f3aa24bad34ea293938ff5335",
+      "size": 14740648,
+      "requires": [
+        "openjdk-21"
+      ],
+      "cat": "android"
+    },
+    {
+      "id": "brotli",
+      "name": "brotli",
+      "desc": "运行库",
+      "version": "1.2.1",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/b/brotli/brotli_1.2.1_aarch64.deb",
+      "sha256": "4fba29438b2b44f8470d52173b4548e938542dc2fc632f8699be5a284cbb9485",
+      "size": 344000,
+      "requires": [],
+      "cat": "android"
+    },
+    {
+      "id": "android-tools",
+      "name": "android-tools",
+      "desc": "adb / fastboot / mke2fs 等",
+      "version": "37.0.1",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/a/android-tools/android-tools_37.0.1_aarch64.deb",
+      "sha256": "5009adf703150c4a4ae3398f1acf040aaa933c8ecd3aca44a7a7d35f1a097122",
+      "size": 2410820,
+      "requires": [
+        "abseil-cpp",
+        "brotli",
+        "fmt",
+        "liblz4",
+        "libprotobuf",
+        "zstd"
+      ],
+      "cat": "android"
+    },
+    {
+      "id": "libdrm",
+      "name": "libdrm",
+      "desc": "运行库",
+      "version": "2.4.134",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/libd/libdrm/libdrm_2.4.134_aarch64.deb",
+      "sha256": "0cbe82140cf325c15473fbf53a3711fc7a2fb88e36a3eea58a3267c461ab4a17",
+      "size": 180604,
+      "requires": [],
+      "cat": "gpu"
+    },
+    {
+      "id": "libxshmfence",
+      "name": "libxshmfence",
+      "desc": "运行库",
+      "version": "1.3.3-1",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/libx/libxshmfence/libxshmfence_1.3.3-1_aarch64.deb",
+      "sha256": "7644c2969c2ce4d763785bd2a85eb32ccf8e5ad40228cd92b193f7edb6398d92",
+      "size": 4548,
+      "requires": [],
+      "cat": "gpu"
+    },
+    {
+      "id": "libwayland",
+      "name": "libwayland",
+      "desc": "运行库",
+      "version": "1.26.0",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/libw/libwayland/libwayland_1.26.0_aarch64.deb",
+      "sha256": "f03ea02f7d523399514e2463c5459dab234b802bbda41a61c0340b4011dc773d",
+      "size": 129444,
+      "requires": [],
+      "cat": "gpu"
+    },
+    {
+      "id": "vulkan-loader-generic",
+      "name": "vulkan-loader-generic",
+      "desc": "运行库",
+      "version": "1.4.372",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/v/vulkan-loader-generic/vulkan-loader-generic_1.4.372_aarch64.deb",
+      "sha256": "3202edd0b46429e0f8a18a3c9d7eefa6bb87b0dc5cc4640727d64777f6752825",
+      "size": 145100,
+      "requires": [],
+      "cat": "gpu"
+    },
+    {
+      "id": "mesa-vulkan-icd-freedreno",
+      "name": "mesa-vulkan-icd-freedreno",
+      "desc": "Adreno Vulkan 驱动 (freedreno)",
+      "version": "26.3.2",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/m/mesa-vulkan-icd-freedreno/mesa-vulkan-icd-freedreno_26.3.2_aarch64.deb",
+      "sha256": "86ddf3259d529882f41b6da287b395c8e9a11465d40bec7e1930878c70a75cb8",
+      "size": 1631056,
+      "requires": [
+        "libdrm",
+        "libx11",
+        "libxcb",
+        "libxshmfence",
+        "libwayland",
+        "vulkan-loader-generic",
+        "zstd"
+      ],
+      "cat": "gpu"
+    },
+    {
+      "id": "vulkan-loader",
+      "name": "vulkan-loader",
+      "desc": "运行库",
+      "version": "0.0.3",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/v/vulkan-loader/vulkan-loader_0.0.3_all.deb",
+      "sha256": "d290a35afb15217b4da0858bb149d6900f92ee25970b5febd6ea4f2c6d29e2be",
+      "size": 732,
+      "requires": [
+        "vulkan-loader-generic"
+      ],
+      "cat": "gpu"
+    },
+    {
+      "id": "vulkan-tools",
+      "name": "vulkan-tools",
+      "desc": "vulkaninfo 等 Vulkan 工具",
+      "version": "1.4.372",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/v/vulkan-tools/vulkan-tools_1.4.372_aarch64.deb",
+      "sha256": "3037255684c010260946efa72aa04ba0d92a1e930e86b86ae35469a3d2abfe09",
+      "size": 417376,
+      "requires": [
+        "libwayland",
+        "libx11",
+        "libxcb",
+        "vulkan-loader"
+      ],
+      "cat": "gpu"
+    },
+    {
+      "id": "freetype",
+      "name": "freetype",
+      "desc": "运行库",
+      "version": "2.15.0",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/f/freetype/freetype_2.15.0_aarch64.deb",
+      "sha256": "fe217807b22aa40029874eb1d9e01b89a01b5f1e4f0556c4de9c8e83c4db4256",
+      "size": 422056,
+      "requires": [
+        "brotli"
+      ],
+      "cat": "media"
+    },
+    {
+      "id": "ttf-dejavu",
+      "name": "ttf-dejavu",
+      "desc": "运行库",
+      "version": "2.37-8",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/t/ttf-dejavu/ttf-dejavu_2.37-8_all.deb",
+      "sha256": "3fa9352d528cb19aebcdd2de5d1fb0cb67b201be3ae264207fc1a277d2cfd6da",
+      "size": 2468280,
+      "requires": [],
+      "cat": "media"
+    },
+    {
+      "id": "fontconfig",
+      "name": "fontconfig",
+      "desc": "运行库",
+      "version": "2.18.4",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/f/fontconfig/fontconfig_2.18.4_aarch64.deb",
+      "sha256": "c0e36ace6e698259bb362925f377e0c3d728079ee124d7c3655de6900da43b10",
+      "size": 141012,
+      "requires": [
+        "freetype",
+        "ttf-dejavu"
+      ],
+      "cat": "media"
+    },
+    {
+      "id": "glib",
+      "name": "glib",
+      "desc": "运行库",
+      "version": "2.90.3",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/g/glib/glib_2.90.3_aarch64.deb",
+      "sha256": "f2afe9fe090f00269b8cc7dda50f786f3ba61a4214e94eb920d0c42205a10377",
+      "size": 2572228,
+      "requires": [
+        "resolv-conf",
+        "python"
+      ],
+      "cat": "media"
+    },
+    {
+      "id": "fribidi",
+      "name": "fribidi",
+      "desc": "运行库",
+      "version": "1.0.18",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/f/fribidi/fribidi_1.0.18_aarch64.deb",
+      "sha256": "6d9a4f6403a1450d22514dc7dc4de2b2358bec28afbce4576e37a3b224beae4b",
+      "size": 67172,
+      "requires": [
+        "glib"
+      ],
+      "cat": "media"
+    },
+    {
+      "id": "game-music-emu",
+      "name": "game-music-emu",
+      "desc": "运行库",
+      "version": "0.6.6",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/g/game-music-emu/game-music-emu_0.6.6_aarch64.deb",
+      "sha256": "0a416079ce676e4ea5f2a96893f7c3831c59dbb315637ea57542ffd503188adf",
+      "size": 132344,
+      "requires": [],
+      "cat": "media"
+    },
+    {
+      "id": "liblzo",
+      "name": "liblzo",
+      "desc": "运行库",
+      "version": "2.10-5",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/libl/liblzo/liblzo_2.10-5_aarch64.deb",
+      "sha256": "b8a6d232d592dcd6529589c817927cca3254f3ab40a85fce873d997ace7d1ca2",
+      "size": 69560,
+      "requires": [],
+      "cat": "media"
+    },
+    {
+      "id": "libxext",
+      "name": "libxext",
+      "desc": "运行库",
+      "version": "1.3.7",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/libx/libxext/libxext_1.3.7_aarch64.deb",
+      "sha256": "6e98a24e0d1996d25f7db8d70ecae02cfe5fc146343428a065149003454c7fc9",
+      "size": 98008,
+      "requires": [
+        "libx11"
+      ],
+      "cat": "media"
+    },
+    {
+      "id": "libxrender",
+      "name": "libxrender",
+      "desc": "运行库",
+      "version": "0.9.13",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/libx/libxrender/libxrender_0.9.13_aarch64.deb",
+      "sha256": "66b96ac572a9133836b638fb773b0dde4980541d9c49279a75a9ebace8f827c8",
+      "size": 24728,
+      "requires": [
+        "libx11"
+      ],
+      "cat": "media"
+    },
+    {
+      "id": "libcairo",
+      "name": "libcairo",
+      "desc": "运行库",
+      "version": "1.18.6",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/libc/libcairo/libcairo_1.18.6_aarch64.deb",
+      "sha256": "c2caebbd7a5e2c778729868fdbae54f87a324cccb5ad254bcae050a412d9cd57",
+      "size": 487700,
+      "requires": [
+        "fontconfig",
+        "freetype",
+        "glib",
+        "liblzo",
+        "libpixman",
+        "libx11",
+        "libxcb",
+        "libxext",
+        "libxrender"
+      ],
+      "cat": "media"
+    },
+    {
+      "id": "libgraphite",
+      "name": "libgraphite",
+      "desc": "运行库",
+      "version": "1.3.15",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/libg/libgraphite/libgraphite_1.3.15_aarch64.deb",
+      "sha256": "15ac85737a35150cecb9e46ecb32567ae2a4fc28071cdf58fb95e1b77d7889d9",
+      "size": 82208,
+      "requires": [],
+      "cat": "media"
+    },
+    {
+      "id": "harfbuzz",
+      "name": "harfbuzz",
+      "desc": "运行库",
+      "version": "15.2.0",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/h/harfbuzz/harfbuzz_15.2.0_aarch64.deb",
+      "sha256": "956483c3f898fe522d10a494b2c33c221c0c9e9a4c8fc218c142e004f4e4385d",
+      "size": 994440,
+      "requires": [
+        "freetype",
+        "glib",
+        "libcairo",
+        "libgraphite"
+      ],
+      "cat": "media"
+    },
+    {
+      "id": "libaom",
+      "name": "libaom",
+      "desc": "运行库",
+      "version": "3.15.3",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/liba/libaom/libaom_3.15.3_aarch64.deb",
+      "sha256": "942fa9a844e77a5a0bd73da4928261538f08cf79109c0608d28f0243eaeba1a2",
+      "size": 2081952,
+      "requires": [],
+      "cat": "media"
+    },
+    {
+      "id": "libass",
+      "name": "libass",
+      "desc": "运行库",
+      "version": "0.17.5",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/liba/libass/libass_0.17.5_aarch64.deb",
+      "sha256": "4f94205285ea2062be4f60e695723a6f3350339ec89720943b0dce5ae30db01d",
+      "size": 85252,
+      "requires": [
+        "fontconfig",
+        "fribidi",
+        "glib",
+        "harfbuzz"
+      ],
+      "cat": "media"
+    },
+    {
+      "id": "libudfread",
+      "name": "libudfread",
+      "desc": "运行库",
+      "version": "1.2.0",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/libu/libudfread/libudfread_1.2.0_aarch64.deb",
+      "sha256": "61a7e02c30ae61f9cbe46bf8cefa8e361a16b29010a07cacb43513ff533df81c",
+      "size": 15072,
+      "requires": [],
+      "cat": "media"
+    },
+    {
+      "id": "libbluray",
+      "name": "libbluray",
+      "desc": "运行库",
+      "version": "1.5.2",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/libb/libbluray/libbluray_1.5.2_aarch64.deb",
+      "sha256": "f006e86346abd08c71d0c2ad7867892cf3a021ceb31b416e139021a7e7283cf2",
+      "size": 111280,
+      "requires": [
+        "fontconfig",
+        "freetype",
+        "libudfread"
+      ],
+      "cat": "media"
+    },
+    {
+      "id": "libbs2b",
+      "name": "libbs2b",
+      "desc": "运行库",
+      "version": "3.1.0-2",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/libb/libbs2b/libbs2b_3.1.0-2_aarch64.deb",
+      "sha256": "c71660d99e4baa064ba93f0ef750b6b2ea0d1d494a754cf1c67b550bb4baa91d",
+      "size": 13636,
+      "requires": [
+        "libsndfile"
+      ],
+      "cat": "media"
+    },
+    {
+      "id": "libdav1d",
+      "name": "libdav1d",
+      "desc": "运行库",
+      "version": "1.5.5",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/libd/libdav1d/libdav1d_1.5.5_aarch64.deb",
+      "sha256": "18716edc2e9caf2e71a6be7702e66517fbc069b8e24d6a7b6fa00bda6e6d241b",
+      "size": 266264,
+      "requires": [],
+      "cat": "media"
+    },
+    {
+      "id": "libdvdread",
+      "name": "libdvdread",
+      "desc": "运行库",
+      "version": "7.1.1",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/libd/libdvdread/libdvdread_7.1.1_aarch64.deb",
+      "sha256": "8e1606f7d2aec40c9e8f748ab595cf0f684c998b4642bc59fa6b18b5fe1d2fb0",
+      "size": 78252,
+      "requires": [],
+      "cat": "media"
+    },
+    {
+      "id": "libdvdnav",
+      "name": "libdvdnav",
+      "desc": "运行库",
+      "version": "7.0.0",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/libd/libdvdnav/libdvdnav_7.0.0_aarch64.deb",
+      "sha256": "fd8509a88b5966cdadf9925b2687e50c31d796e773cb326e651e76c0a3b16958",
+      "size": 49404,
+      "requires": [
+        "libdvdread"
+      ],
+      "cat": "media"
+    },
+    {
+      "id": "giflib",
+      "name": "giflib",
+      "desc": "运行库",
+      "version": "6.1.3",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/g/giflib/giflib_6.1.3_aarch64.deb",
+      "sha256": "c46823a7a9cb07f1f833392e36d0ead162f9972a4d3881a6e4b5700ec55b2534",
+      "size": 43832,
+      "requires": [],
+      "cat": "media"
+    },
+    {
+      "id": "highway",
+      "name": "highway",
+      "desc": "运行库",
+      "version": "1.4.0-1",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/h/highway/highway_1.4.0-1_aarch64.deb",
+      "sha256": "71b8e0c231ab6b66827374543d55997a5cb02d8882f5d53e059ba78cd2511da1",
+      "size": 682536,
+      "requires": [],
+      "cat": "media"
+    },
+    {
+      "id": "libjxl",
+      "name": "libjxl",
+      "desc": "运行库",
+      "version": "0.13.0-1",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/libj/libjxl/libjxl_0.13.0-1_aarch64.deb",
+      "sha256": "a58c70dd7b16d9be62ca2e6ece73d28d9a25568829c12669dbe9823bb85d285c",
+      "size": 993816,
+      "requires": [
+        "brotli",
+        "giflib",
+        "glib",
+        "highway",
+        "libjpeg-turbo"
+      ],
+      "cat": "media"
+    },
+    {
+      "id": "libmysofa",
+      "name": "libmysofa",
+      "desc": "运行库",
+      "version": "1.3.5",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/libm/libmysofa/libmysofa_1.3.5_aarch64.deb",
+      "sha256": "b083050d4bc0bd11db0f73382ae3db8c5dc352520b78aaa44f150d87cff80215",
+      "size": 1160956,
+      "requires": [],
+      "cat": "media"
+    },
+    {
+      "id": "libopencore-amr",
+      "name": "libopencore-amr",
+      "desc": "运行库",
+      "version": "0.1.6-1",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/libo/libopencore-amr/libopencore-amr_0.1.6-1_aarch64.deb",
+      "sha256": "8ad25c12b892d56e85a21517d814146109fea7865b2548b8637743d7d6e0fee2",
+      "size": 111688,
+      "requires": [],
+      "cat": "media"
+    },
+    {
+      "id": "libopenmpt",
+      "name": "libopenmpt",
+      "desc": "运行库",
+      "version": "0.8.10",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/libo/libopenmpt/libopenmpt_0.8.10_aarch64.deb",
+      "sha256": "ffbd8d03f0f4ca21aefdd5777d133a0b2ddafb44697f1c386e977fb048362235",
+      "size": 543528,
+      "requires": [
+        "libvorbis",
+        "libmpg123"
+      ],
+      "cat": "media"
+    },
+    {
+      "id": "glslang",
+      "name": "glslang",
+      "desc": "运行库",
+      "version": "16.7.0",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/g/glslang/glslang_16.7.0_aarch64.deb",
+      "sha256": "e21e2252c118718d9d44b060fda5eefc4c9401546b8d8461927ecba1ba4dda54",
+      "size": 2464768,
+      "requires": [],
+      "cat": "media"
+    },
+    {
+      "id": "mesa-vulkan-icd-swrast",
+      "name": "mesa-vulkan-icd-swrast",
+      "desc": "运行库",
+      "version": "26.3.2",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/m/mesa-vulkan-icd-swrast/mesa-vulkan-icd-swrast_26.3.2_aarch64.deb",
+      "sha256": "f66bc28c336cdfd5bc15d2770ad88d91d6125d87841af54086002668ae4bf6c7",
+      "size": 1632984,
+      "requires": [
+        "libdrm",
+        "libllvm",
+        "libx11",
+        "libxcb",
+        "libxshmfence",
+        "libwayland",
+        "vulkan-loader-generic",
+        "zstd"
+      ],
+      "cat": "media"
+    },
+    {
+      "id": "vulkan-icd",
+      "name": "vulkan-icd",
+      "desc": "运行库",
+      "version": "0.1-1",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/v/vulkan-icd/vulkan-icd_0.1-1_all.deb",
+      "sha256": "d8d99b23502a3ff5952bc4d1c64375189c6aabce21729a96ccfee64677535329",
+      "size": 740,
+      "requires": [
+        "mesa-vulkan-icd-swrast"
+      ],
+      "cat": "media"
+    },
+    {
+      "id": "libplacebo",
+      "name": "libplacebo",
+      "desc": "运行库",
+      "version": "7.387.0",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/libp/libplacebo/libplacebo_7.387.0_aarch64.deb",
+      "sha256": "925a54773e29aefc790fd1a6d7759ea3b893d0482db878299c8b885233655f82",
+      "size": 451204,
+      "requires": [
+        "littlecms",
+        "glslang",
+        "python",
+        "vulkan-icd"
+      ],
+      "cat": "media"
+    },
+    {
+      "id": "librav1e",
+      "name": "librav1e",
+      "desc": "运行库",
+      "version": "0.8.1",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/libr/librav1e/librav1e_0.8.1_aarch64.deb",
+      "sha256": "ac7842a5896bdff1b4d4974d9c02e60f7d4a587b8618df691118a8591f8dbccf",
+      "size": 695340,
+      "requires": [],
+      "cat": "media"
+    },
+    {
+      "id": "libsrt",
+      "name": "libsrt",
+      "desc": "运行库",
+      "version": "1.5.7-1",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/libs/libsrt/libsrt_1.5.7-1_aarch64.deb",
+      "sha256": "216b979b3affcaf0e4f65633a681d61aad84ebaefbd4cc69d40de7a38f05b33c",
+      "size": 279204,
+      "requires": [
+        "openssl"
+      ],
+      "cat": "media"
+    },
+    {
+      "id": "libssh",
+      "name": "libssh",
+      "desc": "运行库",
+      "version": "0.12.2-1",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/libs/libssh/libssh_0.12.2-1_aarch64.deb",
+      "sha256": "daf76878131226ab94e0c8227caa81373f3e3e92735fd48ef963bb412e02e5f6",
+      "size": 234772,
+      "requires": [
+        "openssl"
+      ],
+      "cat": "media"
+    },
+    {
+      "id": "libtheora",
+      "name": "libtheora",
+      "desc": "运行库",
+      "version": "1.2.0-1",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/libt/libtheora/libtheora_1.2.0-1_aarch64.deb",
+      "sha256": "9d4582f14f71df7a48101ee05297a57a898654ead55ef10ca4d73e254151b1e8",
+      "size": 132020,
+      "requires": [
+        "libogg",
+        "libvorbis"
+      ],
+      "cat": "media"
+    },
+    {
+      "id": "libv4l",
+      "name": "libv4l",
+      "desc": "运行库",
+      "version": "1.32.0-1",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/libv/libv4l/libv4l_1.32.0-1_aarch64.deb",
+      "sha256": "0b3102121ee91167a06de5e9b8b13524c76b7b8d6bdcf2ac57c18dc8e0254e6d",
+      "size": 93336,
+      "requires": [
+        "libjpeg-turbo"
+      ],
+      "cat": "media"
+    },
+    {
+      "id": "libvidstab",
+      "name": "libvidstab",
+      "desc": "运行库",
+      "version": "1.1.2",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/libv/libvidstab/libvidstab_1.1.2_aarch64.deb",
+      "sha256": "598d1c5ea7de4e4c76aa2198602e3dc35684671d9690e69d665058d55a89ab75",
+      "size": 307236,
+      "requires": [],
+      "cat": "media"
+    },
+    {
+      "id": "libvmaf",
+      "name": "libvmaf",
+      "desc": "运行库",
+      "version": "3.2.1",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/libv/libvmaf/libvmaf_3.2.1_aarch64.deb",
+      "sha256": "8c65e85997426c00ce6a419343eb820e164d725e4b267e268a9e8e351e2f9001",
+      "size": 192520,
+      "requires": [],
+      "cat": "media"
+    },
+    {
+      "id": "libvo-amrwbenc",
+      "name": "libvo-amrwbenc",
+      "desc": "运行库",
+      "version": "0.1.3-2",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/libv/libvo-amrwbenc/libvo-amrwbenc_0.1.3-2_aarch64.deb",
+      "sha256": "aa913ca492246ed1e6ce57a3c52fe856c323cbb6e8dbdb6904b80214551f6e00",
+      "size": 52344,
+      "requires": [],
+      "cat": "media"
+    },
+    {
+      "id": "libvpx",
+      "name": "libvpx",
+      "desc": "运行库",
+      "version": "1:1.17.0",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/libv/libvpx/libvpx_1:1.17.0_aarch64.deb",
+      "sha256": "1dbc5be0610c9da58732f480c7a27dbb32cf72a472e88c6c0993bdc0feeae00a",
+      "size": 869952,
+      "requires": [],
+      "cat": "media"
+    },
+    {
+      "id": "libtiff",
+      "name": "libtiff",
+      "desc": "运行库",
+      "version": "4.7.2",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/libt/libtiff/libtiff_4.7.2_aarch64.deb",
+      "sha256": "998c583d65d7d42dcb177548a218545661f02385a51bb9f5c24f0da4fd046574",
+      "size": 869912,
+      "requires": [
+        "libjpeg-turbo",
+        "zstd"
+      ],
+      "cat": "media"
+    },
+    {
+      "id": "libwebp",
+      "name": "libwebp",
+      "desc": "运行库",
+      "version": "1.6.0.0.0.1+really1.6.0",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/libw/libwebp/libwebp_1.6.0.0.0.1+really1.6.0_aarch64.deb",
+      "sha256": "8ba7fcfadd1a9957a7632c6407d6ef3e41d34dbd96a41769b245592ed4559045",
+      "size": 329548,
+      "requires": [
+        "giflib",
+        "libjpeg-turbo",
+        "libtiff"
+      ],
+      "cat": "media"
+    },
+    {
+      "id": "libx264",
+      "name": "libx264",
+      "desc": "运行库",
+      "version": "1:0.164.3191-1",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/libx/libx264/libx264_1:0.164.3191-1_aarch64.deb",
+      "sha256": "fe98852cb06ce1c963a54284179d8cda42af2fa82afcac09f7d81e6de4d9bbc1",
+      "size": 396540,
+      "requires": [],
+      "cat": "media"
+    },
+    {
+      "id": "libx265",
+      "name": "libx265",
+      "desc": "运行库",
+      "version": "4.3",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/libx/libx265/libx265_4.3_aarch64.deb",
+      "sha256": "8dbfd50ad2ceea5ffa2384f0f4cc16a87cbf56ac83b4861fa4f640d1beb352cd",
+      "size": 1599320,
+      "requires": [],
+      "cat": "media"
+    },
+    {
+      "id": "libzimg",
+      "name": "libzimg",
+      "desc": "运行库",
+      "version": "3.0.6",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/libz/libzimg/libzimg_3.0.6_aarch64.deb",
+      "sha256": "a776d30cdb5734fa8feb17fb89fe8a67d14d64e491777d9b62b0fd714a9b59e8",
+      "size": 139012,
+      "requires": [],
+      "cat": "media"
+    },
+    {
+      "id": "libzmq",
+      "name": "libzmq",
+      "desc": "运行库",
+      "version": "4.3.5-2",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/libz/libzmq/libzmq_4.3.5-2_aarch64.deb",
+      "sha256": "1d59efb56905e79159808c6b656cc768ffcc210012bc2d9b63f23162f65480d2",
+      "size": 320404,
+      "requires": [],
+      "cat": "media"
+    },
+    {
+      "id": "ocl-icd",
+      "name": "ocl-icd",
+      "desc": "运行库",
+      "version": "2.3.5",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/o/ocl-icd/ocl-icd_2.3.5_aarch64.deb",
+      "sha256": "2d76ddf09069ad599a4d5b2aee374c58411e1a3b0618b1ca5412467c9fd7b26a",
+      "size": 104028,
+      "requires": [],
+      "cat": "media"
+    },
+    {
+      "id": "fftw",
+      "name": "fftw",
+      "desc": "运行库",
+      "version": "3.3.11",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/f/fftw/fftw_3.3.11_aarch64.deb",
+      "sha256": "0a5140986bbfc69dbfa8f939f78521fb3dc02a193b6c822b7218dae44d99ffd5",
+      "size": 1004996,
+      "requires": [],
+      "cat": "media"
+    },
+    {
+      "id": "libsamplerate",
+      "name": "libsamplerate",
+      "desc": "运行库",
+      "version": "0.2.2-4",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/libs/libsamplerate/libsamplerate_0.2.2-4_aarch64.deb",
+      "sha256": "521d46cc49557c00b2d5c107da1f86f0cdda8a3a3b84bd9958bd7fc52bec2dae",
+      "size": 973440,
+      "requires": [],
+      "cat": "media"
+    },
+    {
+      "id": "rubberband",
+      "name": "rubberband",
+      "desc": "运行库",
+      "version": "4.0.0-1",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/r/rubberband/rubberband_4.0.0-1_aarch64.deb",
+      "sha256": "1172030a1e3ed70976114c8ca3eb4da0b82c1714825bd751ac1ada606dbc685a",
+      "size": 205764,
+      "requires": [
+        "fftw",
+        "libsamplerate",
+        "libsndfile"
+      ],
+      "cat": "media"
+    },
+    {
+      "id": "svt-av1",
+      "name": "svt-av1",
+      "desc": "运行库",
+      "version": "4.3.0",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/s/svt-av1/svt-av1_4.3.0_aarch64.deb",
+      "sha256": "3a9459c012dbe3bf9484ee200ff962a49499c05d3cf2829ac278d37973d03cc0",
+      "size": 1520712,
+      "requires": [],
+      "cat": "media"
+    },
+    {
+      "id": "xvidcore",
+      "name": "xvidcore",
+      "desc": "运行库",
+      "version": "1.3.7-1",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/x/xvidcore/xvidcore_1.3.7-1_aarch64.deb",
+      "sha256": "2f358b11fd750935b43ac19f09bb7c4228e007079426e0b73ee8bae1ddf26fc1",
+      "size": 128616,
+      "requires": [],
+      "cat": "media"
+    },
+    {
+      "id": "ffmpeg",
+      "name": "ffmpeg",
+      "desc": "音视频处理 (ffmpeg / ffprobe)",
+      "version": "9.1-5",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main/pool/main/f/ffmpeg/ffmpeg_9.1-5_aarch64.deb",
+      "sha256": "41e587e84697dc83008cfba47314995de9f396306ea27e991673bb209b2a13f4",
+      "size": 12129564,
+      "requires": [
+        "fontconfig",
+        "freetype",
+        "fribidi",
+        "game-music-emu",
+        "harfbuzz",
+        "libaom",
+        "libandroid-stub",
+        "libass",
+        "libbluray",
+        "libbs2b",
+        "libdav1d",
+        "libdvdnav",
+        "libdvdread",
+        "libjxl",
+        "libmysofa",
+        "libmp3lame",
+        "libopencore-amr",
+        "libopenmpt",
+        "libopus",
+        "libplacebo",
+        "librav1e",
+        "libsoxr",
+        "libsrt",
+        "libssh",
+        "libtheora",
+        "libv4l",
+        "libvidstab",
+        "libvmaf",
+        "libvo-amrwbenc",
+        "libvorbis",
+        "libvpx",
+        "libwebp",
+        "libx264",
+        "libx265",
+        "libxcb",
+        "libzimg",
+        "libzmq",
+        "littlecms",
+        "ocl-icd",
+        "openssl",
+        "rubberband",
+        "svt-av1",
+        "vulkan-icd",
+        "xvidcore"
+      ],
+      "cat": "media"
+    }
+  ]
+}

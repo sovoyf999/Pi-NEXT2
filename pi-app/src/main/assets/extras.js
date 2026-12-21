@@ -123,6 +123,35 @@
   window.piPermissionLevelsInfo = function () { return LEVEL_META; };
   window.piCurrentPermissionLevel = function () { return levelFromSettings(readSettings()); };
   window.piPermissionMeta = function (id) { return metaById(id); };
+  /**
+   * 把当前档位刷到所有显示它的地方：设置页那行「权限确认档位」的说明、
+   * 权限弹层里的选中项、以及状态行胶囊。
+   * 设置页刷新时调用它 —— 以前各页面自己拼判据，键名对不上就永远显示默认值。
+   */
+  window.piRefreshPermLevel = function () {
+    var lv = levelFromSettings(readSettings());
+    var meta = metaById(lv);
+    try {
+      var lab = document.getElementById('permLevelLabel');
+      if (lab) lab.textContent = meta.label + ' · ' + meta.desc;
+      var list = document.getElementById('permList');
+      if (list) {
+        var opts = list.querySelectorAll('.perm-opt');
+        for (var i = 0; i < opts.length; i++) {
+          var on = opts[i].getAttribute('data-perm') === lv;
+          opts[i].classList.toggle('on', on);
+          opts[i].setAttribute('aria-checked', on ? 'true' : 'false');
+        }
+      }
+      var chip = document.getElementById('accessChip');
+      if (chip) {
+        chip.textContent = '确认·' + meta.short;
+        chip.title = '权限确认: ' + meta.label + '（' + meta.desc + '）';
+        chip.classList.toggle('off', lv === 'allow' || lv === 'deny');
+      }
+    } catch (e) {}
+    return lv;
+  };
 
   // level: 'deny' | 'safe' | 'allow' | 'auto'
   // Returns { approve_tools, approve_bash, approve_edit, approve_write } booleans

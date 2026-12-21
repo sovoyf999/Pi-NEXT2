@@ -57,7 +57,7 @@ Pi-NEXT 反过来——运行时、文件、会话、密钥全部在设备本地
 1. 从 [Releases](https://github.com/sovoyf999/Pi-NEXT2/releases/latest) 下载 APK 并安装
    （arm64-v8a，Android 8 以上）。
 2. 首次启动会展开本地运行时（约 335 MB 解压后），界面上有进度提示，等它完成。
-   首次启动会有一个四步向导：本地优先 → 模型接口 → 权限 → 完成。
+   首次启动会有一个五步向导：本地优先 → 模型接口 → 权限 → 常用库（必装基础库装完才能进入主界面）→ 完成。
 3. 打开右上角菜单 → 登录，选择账号登录，或填入你自己的 API Key / 自定义兼容接口。
 4. 在输入框里描述你要做的事，例如「把工作区里的 CSV 合并成一份」。
 5. agent 需要执行命令或改文件时，会弹出确认卡片；你可以逐条确认，也可以在设置里调整权限等级。
@@ -68,7 +68,7 @@ Pi-NEXT 反过来——运行时、文件、会话、密钥全部在设备本地
 | 签名 | 调试签名侧载包（不在 Google Play） |
 | ABI | 仅 `arm64-v8a` |
 | `minSdk` / `targetSdk` / `compileSdk` | 26 / 28 / 37 |
-| APK 体积 | 约 148 MB（内含未压缩的 `assets/usr.zip`） |
+| APK 体积 | 约 95 MB（内含 `assets/usr.tar.xz` 运行时） |
 | 运行时解压后 | 约 335 MB，写入应用私有目录 `files/usr` |
 | root | 不需要 |
 
@@ -157,6 +157,19 @@ Pi-NEXT 反过来——运行时、文件、会话、密钥全部在设备本地
 - **长期记忆** `MEMORY.md`：跨会话注入偏好、事实与项目约定（上限 16000 字符），
   设置 → 提示词 → 长期记忆可编辑，留空即关闭。
 
+### 组件库（Termux 扩展包）
+
+- 组件库面板：Termux 官方 aarch64 包，分「必装基础库 55 个」与「可选工具 171 个」
+  （21 个模块：命令行增强、终端编辑器、压缩与归档、网络与同步、文档与数据、C++/安卓/GPU、
+  音视频、Go/Node/Rust/Python/JVM/PHP/Erlang/Lisp/现代/复古语言、Haskell）；
+- 必装基础库没装齐时欢迎页第 4 步锁住，不允许进入主界面；装齐自动放行；
+- 一键安装（整组 / 全部 / 单包）、卸载、检查更新（按清单版本差异先卸再装）；
+- **下载源可切换**：默认清华源，另含中科大 / 北外 / 南大 / 中科院软件所 / 南科大，
+  可逐个测速（ms + KB/s）后选最快的；
+- 并发预取（4 连接）+ 原子改名，后台前台服务保活（关窗口/切后台/息屏继续装）；
+  `.deb` 的 `data.tar.xz` 用纯 Java XZ 解压（不依赖 Python）；
+- SHA-256 先校验后落盘，安装文件清单登记支持完整卸载。
+
 ### 用量与预算
 
 - 用量面板：本会话 tokens、缓存与花费；历史用量从会话 JSONL 统计（14 天图表、按模型、Top 会话）；
@@ -218,10 +231,11 @@ Pi-NEXT 反过来——运行时、文件、会话、密钥全部在设备本地
 pi-app/src/main
 ├─ java/dev/pidesktop/
 │  ├─ MainActivity.java      全屏 WebView + AndroidBridge
-│  ├─ WebBridge.java         桥接契约（188 个 @JavascriptInterface 方法），逐个委托给 MainActivity
+│  ├─ WebBridge.java         桥接契约（202 个 @JavascriptInterface 方法），逐个委托给 MainActivity
 │  ├─ PiService.java         前台服务，最多 5 个独立 RPC 会话槽 + PTY
 │  ├─ MediaServer.kt       回环 HTTP，按 Range 提供工作区媒体
-│  ├─ RuntimeInstaller.kt  assets/usr.zip → files/usr（STAMP 门控）
+│  ├─ TermuxPackages.kt    Termux 扩展包安装器（.deb 解包 / 等长前缀重写 / 镜像源测速）
+│  ├─ RuntimeInstaller.kt  assets/usr.tar.xz → files/usr（STAMP 门控）
 │  ├─ OAuthActivity.kt     Pi 账号登录
 │  ├─ PiCli.kt             pi 命令行包装
 │  ├─ ScheduleReceiver.kt  定时任务（AlarmManager）
@@ -234,10 +248,11 @@ pi-app/src/main
 │                             （tools/build-jni.sh 编成 armv9.2-a+nosve：要 dotprod/i8mm/bf16，
 │                              但内核没开 SVE，带 SVE 会 SIGILL）
 └─ assets/
-   ├─ index.html app.js app.css      聊天界面（约 14.2k 行 JS / 6.4k 行 CSS）
+   ├─ index.html app.js app.css      聊天界面（约 14.8k 行 JS / 6.7k 行 CSS）
    ├─ miuix-settings.js/.css          设置页
    ├─ extras.js glass-editor.js accent-wheel.js
    ├─ pi-permission.js                工具确认扩展（Pi 侧）
+   ├─ pi-taskdir.js                   任务目录命名扩展（name_task_dir）
    ├─ pi-subagent.js                  子代理扩展
    ├─ pi-memory.js                    长期记忆扩展
    ├─ pi-discipline.js                工作纪律扩展（提示词 + 改前必读 + 循环提示）
@@ -245,7 +260,7 @@ pi-app/src/main
    ├─ pi-websearch.js                 免密钥联网搜索扩展（web_search）
    ├─ xterm.js marked.js purify.js   第三方库（随包内联）
    ├─ fonts/ OFL 字体
-   └─ usr.zip                        本地运行时（不入库，见「构建」）
+   └─ usr.tar.xz                        本地运行时（不入库，见「构建」）
 ```
 
 - **聊天**：WebView ⇄ `AndroidBridge` ⇄ `PiService.RpcSession` ⇄ `pi --mode rpc`（JSONL），
@@ -272,13 +287,13 @@ pi-app/src/main
 
 需要 JDK 21 与 Android SDK 37（`compileSdk 37`），Gradle 9.5。
 
-仓库**不包含** `pi-app/src/main/assets/usr.zip`（约 131 MB，内含 Node、Pi、npm/npx、bash、git、
+仓库**不包含** `pi-app/src/main/assets/usr.tar.xz`（约 78 MB，内含 Node、Pi、npm/npx、bash、git、
 Python/pip、ffmpeg 等，解压后约 335 MB）——它通过 Releases 分发，不进 Git。可以从任一 Release 的
 APK 里取出：
 
 ```sh
-unzip -p PiDesktop-*.apk assets/usr.zip > pi-app/src/main/assets/usr.zip
-python3 tools/check-runtime-pack.py pi-app/src/main/assets/usr.zip
+unzip -p PiDesktop-*.apk assets/usr.tar.xz > pi-app/src/main/assets/usr.tar.xz
+python3 tools/check-runtime-pack.py pi-app/src/main/assets/usr.tar.xz
 ```
 
 `check-runtime-pack.py` 会校验必需的可执行文件是否齐全、条目名不能逃出解压目录、归档不是空的；
@@ -347,7 +362,7 @@ node tools/verify-fmx-abi.mjs           # Fermix JNI 试点：黄金 ABI 头快�
 node tools/verify-doc-tavern.mjs         # Doc Tavern 四角色评审套件：角色档案/评分标准/流程/模板齐全
 node tools/verify-builtin-skills.mjs     # 内置技能：6 个 SKILL.md 的 frontmatter、播种逻辑与提示词指向
 node tools/verify-session-index.mjs      # 会话搜索索引：中文两字命中/增量不重读/内存预算（kotlinc 真跑）
-node tools/verify-16kb.mjs               # 16 KB 页对齐：jniLibs + usr.zip + APK 里每个 PT_LOAD
+node tools/verify-16kb.mjs               # 16 KB 页对齐：jniLibs + usr.tar.xz + APK 里每个 PT_LOAD
 node tools/verify-live-updates.mjs       # 长任务进度胶囊：前端/bridge/通知三环 + 结束必须收掉
 node tools/verify-preview-dock.mjs        # 预览返回后底栏必须恢复（真 chromium 走开/关）
 node tools/verify-think-split.mjs         # 思考按段拆卡：思考→工具→思考 顺序 + 摘要只计本段
@@ -459,7 +474,7 @@ node tools/verify-schedule-unit.test.mjs
 | `pr-cleanup.yml` | PR 合并关闭后 | 自动删除临时分支，跳过 `main`、`release/*`、`spike/*` 与 fork 分支 |
 | `ci-refresh-open-prs.yml` | 门禁/工作流升级合入 `main` 后 | 对落后的同仓 Open PR 调用 update-branch 刷新检查 |
 
-云端 `android-build` 不含 `usr.zip`（131 MB 走 Release 分发），keystore 也不进仓库，所以产物
+云端 `android-build` 不含 `usr.tar.xz`（78 MB 走 Release 分发），keystore 也不进仓库，所以产物
 是**未签名、不含运行时**的编译验证包，不能直接安装；可发布的安装包仍须本地构建。
 
 依赖要从 Google / Maven Central / Plugin Portal 现拉，一次网络抖动就能让整轮变红（实测过一次：

@@ -68,12 +68,22 @@ import org.json.JSONObject
  * four tabs. No hand-written glass material.
  */
 object NativeDock {
+    /** 当前挂载的底栏句柄（只用于接收滚动等轻量通知）。 */
+    @Volatile private var active: Handle? = null
+
+    /** WebView 滚动时调用：告诉底栏「页面还在动，先别抓帧」。 */
+    @JvmStatic
+    fun noteScroll() {
+        try { active?.noteScroll() } catch (_: Throwable) { }
+    }
+
     private val defaultTabNames = listOf("对话", "用量", "收藏", "设置")
     private const val BAR_HEIGHT_DP = 100f
 
     @JvmStatic
     fun attach(activity: ComponentActivity, root: FrameLayout, web: WebView): Handle {
         val handle = Handle(activity, web)
+        active = handle
         val density = activity.resources.displayMetrics.density
         val compose = ComposeView(activity).apply {
             setBackgroundColor(android.graphics.Color.TRANSPARENT)
@@ -261,6 +271,16 @@ object NativeDock {
 
         fun stop() { token++ }
 
+        /**
+         * 页面是否正在滚动。WebView 的 onScrollChanged 会更新这个时间戳；
+         * 最近 250ms 内滚动过就认为「还在动」，这期间不抓帧。
+         */
+        internal fun noteScroll() { lastScrollAt = System.currentTimeMillis() }
+        private fun webScrollActive(): Boolean =
+            System.currentTimeMillis() - lastScrollAt < 250L
+
+        @Volatile private var lastScrollAt = 0L
+
         internal fun onTab(index: Int) {
             (activity as? MainActivity)?.nativeTab(index)
         }
@@ -268,9 +288,13 @@ object NativeDock {
         internal fun capture() {
             if (!visible || !this::composeView.isInitialized) return
             val now = System.currentTimeMillis()
-            // web.draw() 是软件渲染整页，页面越大越贵。320ms 一次已经足够让玻璃
-            // 跟上内容，再密只会把主线程堵在绘制上（这就是切页时的卡顿来源）。
-            if (now - lastCaptureAt < 320L) return
+            // web.draw() 是**软件渲染整页**（不是 GPU 截图），页面越长越贵：
+            // 几百条消息的会话一次要几十毫秒，直接把主线程堵住 —— 底栏滑动
+            // 大卡小卡都来自这里。所以：
+            //  1. 节流提到 500ms（玻璃是 0.22 采样率，内容变化本来就看不出）；
+            //  2. 滚动/列表还在动的时候完全不抓（前端会先停手再叫我们）。
+            if (now - lastCaptureAt < 500L) return
+            if (webScrollActive()) return
             lastCaptureAt = now
             if (!composeView.isShown || composeView.width <= 0 || composeView.height <= 0) return
             if (web.width <= 0 || web.height <= 0 || !web.isShown) return
