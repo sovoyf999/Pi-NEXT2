@@ -3,8 +3,8 @@
   "note": "跨文件复用常量的单一事实来源，由 tools/verify-governance.mjs 机械校验。改这里要同步改消费方。",
   "app": {
     "applicationId": "dev.pidesktop",
-    "versionCode": 109,
-    "versionName": "0.1β",
+    "versionCode": 110,
+    "versionName": "0.2β",
     "minSdk": 26,
     "targetSdk": 28,
     "versionSeries": "pi-next",

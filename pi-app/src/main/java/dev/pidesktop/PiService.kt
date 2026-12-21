@@ -68,6 +68,8 @@ class PiService : Service(), RuntimeInstaller.Progress {
     private val pendingScheduled = java.util.ArrayDeque<String>()
     @Volatile private var scheduledFlushRunning = false
     @Volatile private var backgroundRun = false
+    /** 组件安装是否占着前台服务（决定要不要写通知、要不要 stopForeground）。 */
+    @Volatile private var componentForeground = false
     @Volatile private var backgroundStartedRpc = false
     private var scheduledAwaiting = 0
     @Volatile private var scheduledGen = 0
@@ -83,6 +85,13 @@ class PiService : Service(), RuntimeInstaller.Progress {
     override fun onBind(intent: Intent?): IBinder = binder
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent != null && ACTION_COMPONENT == intent.action) {
+            // 组件安装期间占住前台服务：关窗口、切后台、息屏都继续下载安装。
+            // 以前安装跑在 WebBridge 的后台线程里，进程一被系统回收就断。
+            try { startForeground(NOTIF_ID, buildNotification("正在安装组件…")) } catch (ignored: Throwable) { }
+            componentForeground = true
+            return START_NOT_STICKY
+        }
         if (intent != null && ScheduleReceiver.ACTION_RUN == intent.action) {
             try { startForeground(NOTIF_ID, buildNotification("定时任务正在启动…")) } catch (ignored: Throwable) { }
             val prompt = intent.getStringExtra("prompt")
@@ -97,6 +106,23 @@ class PiService : Service(), RuntimeInstaller.Progress {
             }
         }
         return START_NOT_STICKY
+    }
+
+    /**
+     * 组件安装进度写到通知栏。安装全部结束时调用 [endComponentForeground] 收尾。
+     */
+    fun setComponentProgress(text: String) {
+        if (!componentForeground) return
+        try { notifyText(text) } catch (ignored: Throwable) { }
+    }
+
+    fun endComponentForeground() {
+        if (!componentForeground) return
+        componentForeground = false
+        try {
+            if (android.os.Build.VERSION.SDK_INT >= 24) stopForeground(STOP_FOREGROUND_REMOVE)
+            else @Suppress("DEPRECATION") stopForeground(true)
+        } catch (ignored: Throwable) { }
     }
 
     override fun onDestroy() {
@@ -456,26 +482,124 @@ class PiService : Service(), RuntimeInstaller.Progress {
         }
     }
 
+    /**
+     * 每个会话一个独立工作目录。
+     *
+     * 用户的要求：workspace/ 下按任务分目录（「写脚本」「剪视频」），名字由模型起，
+     * 每个新对话一个，互相看不到对方文件。这里只负责「取目录」：
+     *   - slot 0 用 sharedPrefs 里记的 pi_task_dir/<slot>；
+     *   - 还没有记录（新会话）就先给一个 `task-<时间戳>` 占位目录，
+     *     模型在第一轮里会调 rename_task_dir 换成它起的名字；
+     *   - 名字必须落在 workspace/ 之内，且只允许一层目录，防止串到别处。
+     */
     private fun workDir(): File {
+        return workDirFor(0)
+    }
+
+    private fun workDirFor(slot: Int): File {
         val home = File(filesDir, "home")
         val base = File(home, "workspace")
         home.mkdirs()
         base.mkdirs()
-        var rel = ""
+        val key = "dir$slot"
+        var name = ""
         try {
-            rel = getSharedPreferences("pi_project", MODE_PRIVATE).getString("path", "") ?: ""
+            name = getSharedPreferences("pi_task_dir", MODE_PRIVATE).getString(key, "") ?: ""
         } catch (ignored: Throwable) {
         }
-        try {
-            val f = File(base, rel)
-            val bp = base.canonicalPath
-            val fp = f.canonicalPath
-            if (fp == bp || fp.startsWith(bp + File.separator)) {
+        if (name.isNotEmpty()) {
+            val f = safeTaskDir(base, name)
+            if (f != null) {
                 if (f.isDirectory || f.mkdirs()) return f
             }
-        } catch (ignored: Throwable) {
+        }
+        // 新会话：先建一个占位目录，名字等模型起。
+        val stamp = java.text.SimpleDateFormat("MMdd-HHmmss", java.util.Locale.US)
+            .format(java.util.Date())
+        var placeholder = "task-$stamp"
+        var n = 1
+        while (File(base, placeholder).exists()) placeholder = "task-$stamp-${n++}"
+        val dir = File(base, placeholder)
+        if (dir.mkdirs()) {
+            try {
+                getSharedPreferences("pi_task_dir", MODE_PRIVATE).edit().putString(key, placeholder).apply()
+            } catch (ignored: Throwable) {
+            }
+            return dir
         }
         return base
+    }
+
+    /**
+     * 把模型给的名字变成 workspace 下的安全子目录。返回 null 表示这个名字不能用
+     * （含路径分隔符、`..`、以点开头、空、超长），调用方应当回退到占位目录。
+     */
+    private fun safeTaskDir(base: File, raw: String): File? {
+        var name = raw.trim()
+        if (name.isEmpty() || name.length > 64) return null
+        if (name.startsWith(".") || name.contains('/') || name.contains('\\')) return null
+        if (name == ".." || name.contains('\u0000')) return null
+        // 换掉文件系统不接受的字符，其余（含中文、空格）保留
+        name = name.replace(Regex("[:*?\"<>|]"), "-").trim()
+        if (name.isEmpty() || name == "." ) return null
+        val f = File(base, name)
+        return try {
+            val bp = base.canonicalPath
+            val fp = f.canonicalPath
+            if (fp == bp || !fp.startsWith(bp + File.separator)) null else f
+        } catch (ignored: Throwable) {
+            null
+        }
+    }
+
+    /**
+     * 模型给这个会话的任务起名：把占位目录改名成它给的名字，并记进 prefs。
+     * 目录正在被 Pi 当 cwd 用，rename 后进程的 cwd 会跟着走（Linux 语义），
+     * 所以不需要重启 Pi。
+     */
+    fun renameTaskDir(slot: Int, rawName: String): String {
+        val home = File(filesDir, "home")
+        val base = File(home, "workspace")
+        base.mkdirs()
+        val key = "dir$slot"
+        val cur = try {
+            getSharedPreferences("pi_task_dir", MODE_PRIVATE).getString(key, "") ?: ""
+        } catch (ignored: Throwable) { "" }
+        if (cur.isEmpty()) return "{\"ok\":false,\"error\":\"还没有工作目录\"}"
+        val from = safeTaskDir(base, cur) ?: return "{\"ok\":false,\"error\":\"当前目录不合法\"}"
+        val to = safeTaskDir(base, rawName) ?: return "{\"ok\":false,\"error\":\"名字不合法：不能含斜杠、不能以点开头、不超过 64 字\"}"
+        if (from.canonicalPath == to.canonicalPath) {
+            return "{\"ok\":true,\"path\":\"" + to.absolutePath.replace("\\", "\\\\").replace("\"", "\\\"") + "\"}"
+        }
+        // 扩展 pi-taskdir.js 已经 renameSync 改了目录：旧名字没了、新名字在 → 只同步 prefs 指针。
+        if (!from.exists() && to.isDirectory) {
+            try { getSharedPreferences("pi_task_dir", MODE_PRIVATE).edit().putString(key, to.name).apply() } catch (ignored: Throwable) { }
+            val p2 = to.absolutePath.replace("\\", "\\\\").replace("\"", "\\\"")
+            return "{\"ok\":true,\"path\":\"$p2\"}"
+        }
+        if (to.exists()) return "{\"ok\":false,\"error\":\"已经有同名目录\"}"
+        if (!from.isDirectory) {
+            if (!to.mkdirs()) return "{\"ok\":false,\"error\":\"创建目录失败\"}"
+        } else if (!from.renameTo(to)) {
+            return "{\"ok\":false,\"error\":\"重命名失败\"}"
+        }
+        try {
+            getSharedPreferences("pi_task_dir", MODE_PRIVATE).edit().putString(key, to.name).apply()
+        } catch (ignored: Throwable) {
+        }
+        val p = to.absolutePath.replace("\\", "\\\\").replace("\"", "\\\"")
+        return "{\"ok\":true,\"path\":\"$p\"}"
+    }
+
+    /** 当前会话的工作目录路径（给前端与扩展读）。 */
+    fun taskDirPath(slot: Int): String = workDirFor(slot).absolutePath
+
+    /** 新会话：换一个占位目录，旧的保留（用户可能还要回去看）。 */
+    fun rotateTaskDir(slot: Int) {
+        try {
+            getSharedPreferences("pi_task_dir", MODE_PRIVATE).edit().remove("dir$slot").apply()
+        } catch (ignored: Throwable) {
+        }
     }
 
     private fun pref(key: String, def: Boolean): Boolean {
@@ -532,6 +656,10 @@ class PiService : Service(), RuntimeInstaller.Progress {
     /** todo_write：多步任务的可视清单（照 Claude Code 的 TodoWrite 搬的）。 */
     private fun todoExtensionFile(usr: File): File? =
         extensionAsset("pi-todo.js", usr, null)
+
+    /** 任务目录命名扩展：让模型给本对话的独立工作目录起名。 */
+    private fun taskDirExtensionFile(usr: File): File? =
+        extensionAsset("pi-taskdir.js", usr, null)
 
     /** enter_plan_mode / exit_plan_mode：动手前先把工具收成只读，方案要人批准。 */
     private fun planExtensionFile(usr: File): File? =
@@ -699,9 +827,9 @@ class PiService : Service(), RuntimeInstaller.Progress {
         }
     }
 
-    private fun buildEnv(usr: File): Array<String> {
+    private fun buildEnv(usr: File, slot: Int = 0): Array<String> {
         val home = File(filesDir, "home")
-        val work = workDir()
+        val work = workDirFor(slot)
         val tmp = File(filesDir, "tmp")
         home.mkdirs()
         tmp.mkdirs()
@@ -1202,6 +1330,11 @@ class PiService : Service(), RuntimeInstaller.Progress {
                         tuiCmd.add("--extension")
                         tuiCmd.add(askExt.absolutePath)
                     }
+                    val taskDirExt = taskDirExtensionFile(usr)
+                    if (taskDirExt != null) {
+                        tuiCmd.add("--extension")
+                        tuiCmd.add(taskDirExt.absolutePath)
+                    }
                     val todoExt = todoExtensionFile(usr)
                     if (todoExt != null) {
                         tuiCmd.add("--extension")
@@ -1422,7 +1555,8 @@ class PiService : Service(), RuntimeInstaller.Progress {
                 // ~/.pi/agent/skills 是空的，界面上一个技能都没有。TUI 路径有，
                 // 这里补上，两条拉起路径行为一致。
                 ensureBuiltinSkills()
-                val work = workDir()
+                // 每个会话一个独立工作目录：模型只看得到自己这个任务的文件夹。
+                val work = workDirFor(slot)
                 val node = File(usr, "bin/node")
                 val cli = File(usr,
                     "lib/node_modules/@earendil-works/pi-coding-agent/dist/bundle/cli.js")
@@ -1441,12 +1575,18 @@ class PiService : Service(), RuntimeInstaller.Progress {
                 }
                 val rpcCmd = ArrayList<String>()
                 rpcCmd.add(node.absolutePath)
+                // 给 node 一个堆上限：Pi 跑长会话时默认堆会一直往上扩（几百 MB），
+                // 加上 WebView 渲染进程很容易把手机内存吃紧。512MB 对 Pi 的工作集
+                // 足够宽松，到顶后 V8 会更积极地 GC 而不是继续扩堆。
+                rpcCmd.add("--max-old-space-size=512")
                 rpcCmd.add(cli.absolutePath)
                 rpcCmd.add("--mode")
                 rpcCmd.add("rpc")
                 rpcCmd.add("--continue")
                 rpcCmd.add("--session-dir")
                 rpcCmd.add(sessionDir.absolutePath)
+                // 工作目录用 ProcessBuilder.directory(work) 设置（见下）。
+                // 注意：Pi CLI 没有 --cwd 参数（会报 Unknown option: --cwd 直接退出）。
                 val approveExt = permissionExtensionFile(usr)
                 rpcCmd.add("--no-extensions")
                 if (approveExt != null) {
@@ -1472,6 +1612,11 @@ class PiService : Service(), RuntimeInstaller.Progress {
                 if (askExt != null) {
                     rpcCmd.add("--extension")
                     rpcCmd.add(askExt.absolutePath)
+                }
+                val taskDirExt = taskDirExtensionFile(usr)
+                if (taskDirExt != null) {
+                    rpcCmd.add("--extension")
+                    rpcCmd.add(taskDirExt.absolutePath)
                 }
                 val todoExt = todoExtensionFile(usr)
                 if (todoExt != null) {
@@ -1507,7 +1652,7 @@ class PiService : Service(), RuntimeInstaller.Progress {
                 val pb = ProcessBuilder(rpcCmd)
                 pb.directory(work)
                 pb.environment().clear()
-                for (e in buildEnv(usr)) {
+                for (e in buildEnv(usr, slot)) {
                     val i = e.indexOf('=')
                     if (i > 0) {
                         pb.environment()[e.substring(0, i)] = e.substring(i + 1)
@@ -1801,6 +1946,8 @@ class PiService : Service(), RuntimeInstaller.Progress {
         private const val LIVE_CHANNEL = "pi.progress"
         private const val NOTIF_ID = 101
         private const val LIVE_ID = 102
+        /** 组件安装期间占前台服务用（关窗口/切后台继续下）。 */
+        const val ACTION_COMPONENT = "dev.pidesktop.action.COMPONENT"
         private const val HISTORY_MAX = 256 * 1024
 
         /** Set by MainActivity; background replies still need a notification. */
@@ -1837,6 +1984,15 @@ class PiService : Service(), RuntimeInstaller.Progress {
 - 不确定的事实先查本地文件或工具，不凭记忆下结论。
 - 没跑过的验证不许说「已通过」；环境阻塞要如实说明哪一项没验证。
 - 交付时给三件事：结论、改了哪些文件（绝对路径）、怎么验证的。
+
+## 工作目录（每个对话独立）
+
+- 这个对话有自己的工作目录，在 workspace/ 下，名字形如 `task-时间戳`。
+- **开始干活前先调一次 `name_task_dir`**，把它改成贴合任务的名字：
+  短、具体、2–12 个字，中文即可 —— 例如「写脚本」「剪视频」「修登录页」。
+- 起好名之后，所有文件都放这个目录里（用相对路径就行）。
+  不要写进 `../` 或别的对话的目录：那是别人的任务，串台会让两边都乱。
+- 一个对话只起一次名。名字已经有意义了就别再调，避免来回改。
 
 ## 任务流程
 

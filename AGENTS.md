@@ -6,10 +6,10 @@
 
 | 路径 | 职责 | 安全红线（修改时必须重点审计） |
 | --- | --- | --- |
-| `permission-extension.js` | Pi `tool_call` 权限确认扩展的唯一源码，运行时以 `usr/share/pi/pi-permission.js` 挂载 | 禁止弱化默认确认行为；必须保留超时拒绝语义；改动后同步更新 `usr.zip` 里的副本 |
+| `permission-extension.js` | Pi `tool_call` 权限确认扩展的唯一源码，运行时以 `usr/share/pi/pi-permission.js` 挂载 | 禁止弱化默认确认行为；必须保留超时拒绝语义；改动后同步更新 `usr.tar.xz` 里的副本 |
 | `pi-app/src/main/java/dev/pidesktop/PiService.java` | 前台服务、Pi RPC / PTY 进程拉起、环境变量注入 | 工具确认扩展应无条件挂载，不能随第三方 `extensions` 开关消失；后台任务不得静默关闭全部工具确认 |
 | `pi-app/src/main/java/dev/pidesktop/MainActivity.java` | WebView、`AndroidBridge`、文件/会话/密钥桥接 | 所有文件与会话路径操作（含 `renameSession`、`readFile`/`saveFile`）必须用 `getCanonicalPath()` 校验目录前缀；不得泄露密钥到日志 |
-| `pi-app/src/main/java/dev/pidesktop/RuntimeInstaller.kt` | 首次启动解压 `assets/usr.zip` | 解压每个 ZipEntry 前必须做路径边界校验以防 Zip Slip |
+| `pi-app/src/main/java/dev/pidesktop/RuntimeInstaller.kt` | 首次启动解压 `assets/usr.tar.xz` | 解压每个 ZipEntry 前必须做路径边界校验以防 Zip Slip |
 | `pi-app/src/main/jni/pty.c` | `forkpty` / `execve` / `SIGWINCH` 原生层 | `forkpty` 子进程中仅调用 async-signal-safe 函数；任何改动必须通过 `clang -fsyntax-only -Wall -Wextra`，并重新生成 `jniLibs/arm64-v8a/libpty.so` |
 | `pi-app/src/main/assets/app.js`, `index.html` | WebView 聊天与终端前端 | 渲染模型输出必须经过 `DOMPurify.sanitize(...)`；禁止引入 `eval` / 未转义 `innerHTML` 拼接不可信文本 |
 | `pi-app/src/main/assets/pi-subagent.js` | 主 Agent 的 `subagent` 工具：并行拉起最多 3 个 Pi RPC 子进程 | 子进程以 `PI_APPROVE_TOOLS=0` 运行，主 Agent 的那一次 `subagent` 确认即覆盖整批；不得让子进程继承 UI 确认或递归加载本扩展 |
@@ -57,17 +57,17 @@ gcc -fsyntax-only -Wall -Wextra \
 
 > **门禁范围声明**：云端 CI 现在会真的编译 Java/Kotlin（`android-build` job，JDK 21 +
 > Android SDK + `assembleRelease`），所以 Java 侧的语法与资源链接错误能在 CI 里发现。
-> 但仓库不含 `usr.zip`（131 MB，走 Release 分发），云端产物**不含运行时**，
+> 但仓库不含 `usr.tar.xz`（131 MB，走 Release 分发），云端产物**不含运行时**，
 > 只用于证明「源码能编译」；可发布的安装包仍须本地带运行时构建，并在 PR 里贴出 SHA-256。
 >
 > keystore 也不进仓库，所以 `signingConfigs` 是条件创建的：没有
 > `pi-app/keystore/debug.keystore` 时不注册签名配置、build type 也不引用它，
 > AGP 产出 `*-unsigned.apk`。云端产物一律未签名，不能直接安装。
 
-`usr.zip` 不随仓库分发。本地构建前从 Release APK 取出，或使用自己的运行时包：
+`usr.tar.xz` 不随仓库分发。本地构建前从 Release APK 取出，或使用自己的运行时包：
 
 ```bash
-unzip -p PiDesktop-*.apk assets/usr.zip > pi-app/src/main/assets/usr.zip
+unzip -p PiDesktop-*.apk assets/usr.tar.xz > pi-app/src/main/assets/usr.tar.xz
 ```
 
 ## 3. 工作流与 OpenSSF 供应链纪律
@@ -106,8 +106,8 @@ unzip -p PiDesktop-*.apk assets/usr.zip > pi-app/src/main/assets/usr.zip
 3. **门禁自己必须有测试**：每个 `tools/*.mjs` 治理脚本都配一份 `.test.mjs`，
    在临时目录里真的制造违规、真的跑脚本、确认它会红。`verify-governance.mjs` 会机械校验
    这五对文件存在且 `ci.yml` 真的调用了它们——门禁静默失效比没有门禁更危险。
-4. **源码与 Release 二进制严格一致**：发布任何 GitHub Release APK 前，必须先将对应版本源码（含 `versionCode` / `versionName` 与构建脚本）合入仓库，并在 Release 说明中附带每个 APK 的 **SHA-256 校验值**。当前基线：`versionCode 109 / versionName 0.1β`。
-5. **禁止向 Git 提交构建产物与敏感文件**：严禁提交 `.apk`、`.aab`、`.dex`、`.keystore`、`.jks`、`usr.zip` 或任何 API Key / Token。
+4. **源码与 Release 二进制严格一致**：发布任何 GitHub Release APK 前，必须先将对应版本源码（含 `versionCode` / `versionName` 与构建脚本）合入仓库，并在 Release 说明中附带每个 APK 的 **SHA-256 校验值**。当前基线：`versionCode 110 / versionName 0.2β`。
+5. **禁止向 Git 提交构建产物与敏感文件**：严禁提交 `.apk`、`.aab`、`.dex`、`.keystore`、`.jks`、`usr.tar.xz` 或任何 API Key / Token。
    仅有三个带源码的例外：`gradle/wrapper/gradle-wrapper.jar`（Gradle 官方 wrapper）、
    `pi-app/src/main/jniLibs/arm64-v8a/libpty.so`（由同目录 `jni/pty.c` 编译，8 KB）与
    `pi-app/src/main/jniLibs/arm64-v8a/libfmx_rules.so`（由 Fermix 源 `jni/fmx_rules.fmx` 生成 C +
@@ -198,7 +198,7 @@ node tools/verify-subagent-unit.mjs     # 8 个注册/参数/环境用例
 
 ## 7. 待办（修完即删）
 
-- [ ] 把运行时打包脚本（Termux 依赖收集、RPATH 重定位、`usr.zip` 生成）整理进 `tools/`；生成过程目前仍依赖设备侧工具链。
+- [ ] 把运行时打包脚本（Termux 依赖收集、RPATH 重定位、`usr.tar.xz` 生成）整理进 `tools/`；生成过程目前仍依赖设备侧工具链。
 - [ ] 为 `searchSessions` 增加异步/分页，避免大历史同步扫描时前端卡顿。
 - [x] ~~把扩展 npm 包与 MCP 的加载状态做成可诊断列表~~：1.3.0 起 `pi mcp list --json` 给出逐服务器状态/工具数/报错，应用内 MCP 面板展示并可看 `mcp.log`。
 - [ ] 评估把 `targetSdk` 28 迁移到可执行私有目录的新方案；在此之前不要改。

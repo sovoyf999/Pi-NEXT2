@@ -130,6 +130,11 @@ var ac=localStorage.getItem('pi.accent')||'';var am=/^#?([0-9a-f]{6})([0-9a-f]{2
     <div id="queuePanel" class="queue-panel hidden"></div>
     <div id="attachChips" class="hidden"></div>
     <div id="composer" class="lg-glass lg-glass--card">
+      <div id="quoteBar" class="quote-bar hidden">
+        <span class="quote-bar-mark" aria-hidden="true"></span>
+        <span class="quote-bar-main"><span class="quote-bar-label">引用 Pi 的回答</span><span class="quote-bar-text" id="quoteText"></span></span>
+        <button id="quoteClear" class="quote-bar-x" type="button" aria-label="取消引用">×</button>
+      </div>
       <div class="composer-row">
         <button id="attachBtn" class="composer-attach" title="附件"><svg class="icon"><use href="#i-plus"></use></svg></button>
         <button id="voiceBtn" class="composer-attach" title="语音输入"><svg class="icon"><use href="#i-mic"></use></svg></button>
@@ -163,16 +168,16 @@ var ac=localStorage.getItem('pi.accent')||'';var am=/^#?([0-9a-f]{6})([0-9a-f]{2
     <div class="dock-inner">
       <span class="dock-bg" aria-hidden="true"></span>
       <span id="dockBlob" class="dock-blob" aria-hidden="true"></span>
-      <button class="dock-item on" data-dock="chat" aria-label="对话">
+      <button class="dock-item on" data-dock="chat" data-index="0" aria-label="对话">
         <span class="dock-glyph"><span class="dock-ico"><svg class="icon"><use href="#i-dock-chat"></use></svg></span><span class="dock-label" data-i18n>对话</span></span>
       </button>
-      <button class="dock-item" data-dock="usage" aria-label="用量">
+      <button class="dock-item" data-dock="usage" data-index="1" aria-label="用量">
         <span class="dock-glyph"><span class="dock-ico"><svg class="icon"><use href="#i-dock-usage"></use></svg></span><span class="dock-label" data-i18n>用量</span></span>
       </button>
-      <button class="dock-item" data-dock="bookmarks" aria-label="收藏">
+      <button class="dock-item" data-dock="bookmarks" data-index="2" aria-label="收藏">
         <span class="dock-glyph"><span class="dock-ico"><svg class="icon"><use href="#i-dock-bookmark"></use></svg></span><span class="dock-label" data-i18n>收藏</span></span>
       </button>
-      <button class="dock-item" data-dock="settings" aria-label="设置">
+      <button class="dock-item" data-dock="settings" data-index="3" aria-label="设置">
         <span class="dock-glyph"><span class="dock-ico"><svg class="icon"><use href="#i-dock-settings"></use></svg></span><span class="dock-label" data-i18n>设置</span></span>
       </button>
     </div>
@@ -250,7 +255,7 @@ var ac=localStorage.getItem('pi.accent')||'';var am=/^#?([0-9a-f]{6})([0-9a-f]{2
         <button class="dw-tool" id="drawerGit"><svg class="icon"><use href="#i-projects"></use></svg><span>Git</span></button>
         <button class="dw-tool" id="drawerExt"><svg class="icon"><use href="#i-apps"></use></svg><span>扩展</span></button>
         <button class="dw-tool" id="drawerSys"><svg class="icon"><use href="#i-sliders"></use></svg><span>系统</span></button>
-        <button class="dw-tool" id="drawerComp"><svg class="icon"><use href="#i-cpu"></use></svg><span>组件</span></button>
+        <button class="dw-tool" id="drawerComp"><svg class="icon"><use href="#i-cpu"></use></svg><span>组件库</span></button>
         <button class="dw-tool" id="drawerSched"><svg class="icon"><use href="#i-clock"></use></svg><span>定时</span></button>
         <button class="dw-tool" id="drawerUsage"><svg class="icon"><use href="#i-chart"></use></svg><span>用量</span></button>
         <button class="dw-tool" id="drawerBookmarks"><svg class="icon"><use href="#i-bookmark"></use></svg><span>收藏</span></button>
@@ -404,7 +409,7 @@ var ac=localStorage.getItem('pi.accent')||'';var am=/^#?([0-9a-f]{6})([0-9a-f]{2
   <div id="compSheet" class="hidden" role="dialog" aria-label="组件">
     <div class="sheet-handle"></div>
     <div class="sheet-head">
-      <div class="sheet-title">组件</div>
+      <div class="sheet-title">组件库</div>
       <button id="compRefresh" class="icon-btn" title="刷新"><svg class="icon"><use href="#i-refresh"></use></svg></button>
       <button id="compClose" class="icon-btn"><svg class="icon"><use href="#i-x"></use></svg></button>
     </div>
@@ -433,15 +438,20 @@ var ac=localStorage.getItem('pi.accent')||'';var am=/^#?([0-9a-f]{6})([0-9a-f]{2
       <div class="sheet-title" data-i18n>扩展</div>
       <button id="extClose" class="icon-btn"><svg class="icon"><use href="#i-x"></use></svg></button>
     </div>
+    <div class="ext-tabs" role="tablist">
+      <button class="ext-tab on" data-exttab="skill" role="tab">技能</button>
+      <button class="ext-tab" data-exttab="plugin" role="tab">插件</button>
+      <button class="ext-tab" data-exttab="mcp" role="tab">MCP</button>
+    </div>
     <div id="piBrowserBar" class="pi-browser-entry">
       <input id="piBrowserInput" class="login-input" type="url" placeholder="https://…" autocapitalize="off" spellcheck="false" autocomplete="off">
       <button id="piBrowserOpen" class="set-btn primary" type="button">打开</button>
     </div>
     <div id="extBody" class="ext-body"></div>
     <div class="ext-acts">
-      <button id="extMcp" class="set-btn">MCP 服务器</button>
-      <button id="extSkills" class="set-btn">技能</button>
-      <button id="extInstall" class="set-btn primary">在终端安装</button>
+      <button id="extMarket" class="set-btn primary">市场</button>
+      <button id="extCustom" class="set-btn">自定义</button>
+      <button id="extInstall" class="set-btn">在终端安装</button>
     </div>
   </div>
 
@@ -885,12 +895,12 @@ var ac=localStorage.getItem('pi.accent')||'';var am=/^#?([0-9a-f]{6})([0-9a-f]{2
     <div class="perm-foot">凭据文件（API Key、SSH 私钥、.env）始终禁止读取；随时可以改回更安全的档位。</div>
   </div>
   <div id="permConfirmScrim" class="hidden sheet-scrim"></div>
-  <div id="permConfirm" class="app-sheet hidden" role="alertdialog" aria-label="确认全部放行">
+  <div id="permConfirm" class="app-sheet hidden" role="alertdialog" aria-label="确认权限档位">
     <div class="sheet-handle"></div>
-    <div class="sheet-head"><div class="sheet-title danger">全部放行？</div></div>
+    <div class="sheet-head"><div class="sheet-title danger" id="permConfirmTitle">全部放行？</div></div>
     <div class="perm-confirm-body">
-      <p>开启后，Pi 执行<strong>任何命令、修改或删除文件、联网请求</strong>都不会再弹确认，也不再给你反悔的机会。</p>
-      <p>只有在你完全信任当前模型和任务内容时才开启；建议任务结束后切回「逐项确认」。</p>
+      <p id="permConfirmMsg">开启后，Pi 执行<strong>任何命令、修改或删除文件、联网请求</strong>都不会再弹确认，也不再给你反悔的机会。</p>
+      <p id="permConfirmHint">只有在你完全信任当前模型和任务内容时才开启；建议任务结束后切回「逐项确认」。</p>
       <div class="perm-confirm-acts">
         <button id="permConfirmCancel" class="mi-pill">取消</button>
         <button id="permConfirmOk" class="mi-pill danger">我了解风险，确认放行</button>
@@ -922,7 +932,11 @@ var ac=localStorage.getItem('pi.accent')||'';var am=/^#?([0-9a-f]{6})([0-9a-f]{2
       <div class="mi-sec">上下文压缩</div>
       <div class="mi-card">
         <div class="mi-row"><span class="mi-ico">▭</span><span class="mi-row-main"><b>自动压缩上下文</b><small>快占满上下文窗口时，自动把旧消息总结掉腾地方</small></span><button class="mi-switch" id="setCompaction">开</button></div>
-        <div class="mi-row"><span class="mi-ico">↧</span><span class="mi-row-main"><b>预留 token</b><small>剩余上下文低于这个数就触发压缩（默认 16384）</small></span><span class="mi-acts"><input type="number" id="setReserveTokens" class="mi-num" inputmode="numeric" min="0" step="1024" placeholder="16384"><span class="mi-val">tok</span></span></div>
+        <div class="mi-row mi-row-slider"><span class="mi-ico">↧</span><span class="mi-row-main"><b>压缩触发点</b><small id="setReserveHint">上下文用到这个比例就开始压缩（默认 60%）</small></span><span class="mi-acts"><b class="mi-pct" id="setReservePct">60%</b></span></div>
+        <div class="mi-slider-wrap">
+          <input type="range" id="setReserveRange" class="mi-range" min="60" max="90" step="5" value="60" aria-label="压缩触发点">
+          <div class="mi-range-scale"><span>60%</span><span>75%</span><span>90%</span></div>
+        </div>
         <div class="mi-row"><span class="mi-ico">↤</span><span class="mi-row-main"><b>保留最近 token</b><small>最近这么多 token 原样保留，不参与总结（默认 20000）</small></span><span class="mi-acts"><input type="number" id="setKeepRecentTokens" class="mi-num" inputmode="numeric" min="0" step="1000" placeholder="20000"><span class="mi-val">tok</span></span></div>
       </div>
 
@@ -1011,13 +1025,11 @@ var ac=localStorage.getItem('pi.accent')||'';var am=/^#?([0-9a-f]{6})([0-9a-f]{2
   <header class="w-head">
     <button id="wBack" class="w-back hidden" aria-label="上一步">‹</button>
     <div class="w-brand"><span class="w-brand-mark"><svg class="icon pi-mark" aria-hidden="true"><use href="#i-pi-mark"></use></svg></span><span>Pi-NEXT</span></div>
-    <button id="wSkip" class="w-skip">跳过</button>
   </header>
-  <div class="w-progress" id="wProgress" role="progressbar" aria-valuemin="1" aria-valuemax="4" aria-valuenow="1"><i></i><i></i><i></i><i></i></div>
+  <div class="w-progress" id="wProgress" role="progressbar" aria-valuemin="1" aria-valuemax="5" aria-valuenow="1"><i></i><i></i><i></i><i></i><i></i></div>
   <div class="w-scroll" id="wScroll">
     <section class="w-step on" data-step="0">
       <div class="w-logo">
-        <canvas id="wCurve" width="260" height="260" aria-hidden="true"></canvas>
         <span class="w-logo-pi"><svg class="icon pi-mark" aria-hidden="true"><use href="#i-pi-mark"></use></svg></span>
       </div>
       <div class="w-kicker">STEP 1 · LOCAL FIRST</div>
@@ -1026,7 +1038,7 @@ var ac=localStorage.getItem('pi.accent')||'';var am=/^#?([0-9a-f]{6})([0-9a-f]{2
       <div class="w-card w-features">
         <div class="w-feature"><span class="w-ico"><svg class="icon"><use href="#i-terminal"></use></svg></span><span><b>本地执行</b><small>Node、Pi、bash 终端都在应用私有目录里跑</small></span></div>
         <div class="w-feature"><span class="w-ico"><svg class="icon"><use href="#i-cpu"></use></svg></span><span><b>模型自由</b><small>Anthropic、OpenAI、自定义兼容接口都能接</small></span></div>
-        <div class="w-feature"><span class="w-ico"><svg class="icon"><use href="#i-shield"></use></svg></span><span><b>留在后台</b><small>长任务锁屏也能继续，退出应用也不丢会话</small></span></div>
+        <div class="w-feature"><span class="w-ico"><svg class="icon"><use href="#i-bolt"></use></svg></span><span><b>留在后台</b><small>长任务锁屏也能继续，退出应用也不丢会话</small></span></div>
       </div>
     </section>
 
@@ -1068,7 +1080,19 @@ var ac=localStorage.getItem('pi.accent')||'';var am=/^#?([0-9a-f]{6})([0-9a-f]{2
     </section>
 
     <section class="w-step" data-step="3">
-      <div class="w-kicker">STEP 4 · 完成</div>
+      <div class="w-kicker">STEP 4 · 常用库</div>
+      <h1 class="w-title">装上常用库</h1>
+      <p class="w-body">命令行增强、终端编辑器、压缩归档、网络同步、文档数据与构建工具，都来自 Termux 清华镜像，按模块一键安装。</p>
+      <div class="w-card w-status-row" id="wLibCard">
+        <span class="w-dot" id="wLibDot"></span>
+        <b id="wLibTitle">常用库还没装</b>
+        <button id="wLibOpen" class="w-link">打开组件库</button>
+      </div>
+      <div class="w-note">必装基础库必须装完并校验通过才能进入主界面；命令行增强、终端编辑器、压缩归档、网络同步、文档数据与构建工具，可在「组件库」里按需安装，也可以换镜像源。</div>
+    </section>
+
+    <section class="w-step" data-step="4">
+      <div class="w-kicker">STEP 5 · 完成</div>
       <h1 class="w-title">准备就绪</h1>
       <p class="w-body">配置已经收好。发条消息，Pi 就在当前工作区里开始干活。</p>
       <div class="w-card w-summary" id="wSummary"></div>

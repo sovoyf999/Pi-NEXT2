@@ -20,8 +20,8 @@ android {
         targetSdk = 28
         // 0.1β 是改名 Pi-NEXT 后的新版本序列（见 ssot/manifest.json 的
         // app.versionSeries）。versionCode 仍然单调递增，保证能覆盖安装旧版。
-        versionCode = 109
-        versionName = "0.1β"
+        versionCode = 110
+        versionName = "0.2β"
     }
 
     // The keystore is never committed. Generate one locally:
@@ -65,7 +65,8 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     androidResources {
-        noCompress += listOf("zip")
+        // 运行时包已经是 xz/deflate 压过的，APK 再压一遍既慢又压不动多少
+        noCompress += listOf("zip", "xz")
     }
     packaging {
         jniLibs.useLegacyPackaging = true
@@ -91,6 +92,7 @@ kotlin {
 
 dependencies {
     implementation(libs.shizukuApi)
+    implementation(libs.xz)
     implementation(libs.shizukuProvider)
     implementation(libs.backdrop)
     implementation(libs.shapes)

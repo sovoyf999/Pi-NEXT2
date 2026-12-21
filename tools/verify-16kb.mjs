@@ -125,20 +125,49 @@ function checkElf(name, buf) {
   }
 }
 
-// 2. usr.zip
+// 2. 运行时包（usr.tar.xz，旧版是 usr.zip）
 {
+  const xzPath = path.join(root, "pi-app/src/main/assets/usr.tar.xz");
   const zipPath = path.join(root, "pi-app/src/main/assets/usr.zip");
-  assert.ok(fs.existsSync(zipPath), "缺少 assets/usr.zip");
-  const zip = fs.readFileSync(zipPath);
-  const entries = readCentralDirectory(zip);
   let n = 0;
-  for (const e of entries) {
-    if (!/\.(so|so\.\d+)$/.test(e.name)) continue;
-    const data = readEntry(zip, e);
-    if (!data) continue;
-    if (checkElf(`usr.zip:${e.name}`, data)) n++;
+  if (fs.existsSync(xzPath)) {
+    // 一次解到临时目录（本机约 5 秒），再按文件扫。
+    // 不要对每个成员单独跑 `tar -xOf`：那等于把 370 MB 重复解 N 遍。
+    const { execFileSync } = await import("node:child_process");
+    const os = await import("node:os");
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "pi16kb-"));
+    try {
+      execFileSync("tar", ["-xJf", xzPath, "-C", tmp], { stdio: "ignore", maxBuffer: 64 * 1024 * 1024 });
+      const walk = (dir) => {
+        for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+          const fp = path.join(dir, ent.name);
+          if (ent.isDirectory()) walk(fp);
+          else if (/\.(so|so\.\d+)$/.test(ent.name)) {
+            const fd = fs.openSync(fp, "r");
+            const head = Buffer.alloc(65536);
+            const got = fs.readSync(fd, head, 0, 65536, 0);
+            fs.closeSync(fd);
+            if (got > 0 && checkElf(`usr.tar.xz:${path.relative(tmp, fp)}`, head.subarray(0, got))) n++;
+          }
+        }
+      };
+      walk(tmp);
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+    console.log(`usr.tar.xz: 检查了 ${n} 个 .so`);
+  } else {
+    assert.ok(fs.existsSync(zipPath), "缺少 assets/usr.tar.xz / usr.zip");
+    const zip = fs.readFileSync(zipPath);
+    const entries = readCentralDirectory(zip);
+    for (const e of entries) {
+      if (!/\.(so|so\.\d+)$/.test(e.name)) continue;
+      const data = readEntry(zip, e);
+      if (!data) continue;
+      if (checkElf(`usr.zip:${e.name}`, data)) n++;
+    }
+    console.log(`usr.zip: 检查了 ${n} 个 .so`);
   }
-  console.log(`usr.zip: 检查了 ${n} 个 .so`);
   passed++;
 }
 

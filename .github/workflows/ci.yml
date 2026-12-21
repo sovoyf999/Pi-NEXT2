@@ -88,6 +88,7 @@ jobs:
           node --check pi-app/src/main/assets/pi-webfetch.js
           node --check pi-app/src/main/assets/pi-shizuku.js
           node --check pi-app/src/main/assets/pi-websearch.js
+          node --check pi-app/src/main/assets/pi-taskdir.js
           node --check pi-app/src/main/assets/i18n-data.js
           node --check pi-app/src/main/assets/git-core.js
           node --check pi-app/src/main/assets/git-panel.js
@@ -182,6 +183,10 @@ jobs:
       - name: Thinking split gate
         # 每段思考一张独立折叠卡，按 思考→工具→思考 顺序；摘要只计本段。
         run: node tools/verify-think-split.mjs
+
+      - name: Termux packages gate
+        # 扩展包清单 URL/sha256/依赖闭合，以及等长前缀别名不变式（27 字节）。
+        run: node tools/verify-termux-packages.mjs
 
       - name: Live Updates progress gate
         # 页面事件 → bridge → 通知四环，断在哪一环都只是「切出去看不到」。
@@ -284,6 +289,7 @@ jobs:
           node tools/verify-live-updates.test.mjs
           node tools/verify-preview-dock.test.mjs
           node tools/verify-think-split.test.mjs
+          node tools/verify-termux-packages.test.mjs
           node tools/verify-version-update.test.mjs
 
       - name: JNI C syntax check
@@ -326,7 +332,7 @@ jobs:
   # 之前 CI 只做 node --check 与 gcc -fsyntax-only，Java 侧一个语法错误都发现不了，
   # 发布产物完全依赖设备本地编译后手工上传 —— 可复现性无从谈起。
   #
-  # usr.zip 不在仓库里（131 MB，走 Release 分发），但编译不需要它：
+  # 运行时包不在仓库里（78 MB，走 Release 分发），但编译不需要它：
   # 它只在 RuntimeInstaller 运行时才被解压。所以这里照常 assembleRelease，
   # 只是打出来的 APK 不含运行时，仅用于证明「源码能编译、资源能链接」。
   android-build:
@@ -360,8 +366,8 @@ jobs:
       - name: Assemble release (runtime pack absent, compile-only artifact)
         run: |
           set -eu
-          if [ ! -f pi-app/src/main/assets/usr.zip ]; then
-            echo "::notice::仓库不含 usr.zip（走 Release 分发），本次产物只用于验证编译与资源链接。"
+          if [ ! -f pi-app/src/main/assets/usr.tar.xz ] && [ ! -f pi-app/src/main/assets/usr.zip ]; then
+            echo "::notice::仓库不含运行时包（走 Release 分发），本次产物只用于验证编译与资源链接。"
           fi
           # 插件/依赖要从 Google、Maven Central、Gradle Plugin Portal 现拉，一次 DNS
           # 抖动或单个 5xx 就会让整轮变红（实测过一次：Kotlin 2.4.20 明明已发布，
@@ -405,7 +411,7 @@ jobs:
           case "$apk" in
             *-unsigned.apk) echo "::notice::云端无 keystore，产物未签名。" ;;
           esac
-          echo "::notice::云端产物不含 usr.zip，不是可发布的安装包；发布请用带运行时的本地构建。"
+          echo "::notice::云端产物不含运行时包，不是可发布的安装包；发布请用带运行时的本地构建。"
 
       - name: Upload build report
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

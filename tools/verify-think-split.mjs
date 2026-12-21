@@ -130,6 +130,31 @@ if (!chrome) {
         var sp = c.querySelector('.think-spin');
         return sp ? sp.style.display : 'missing';
       });
+      // 第二轮：工具组还没被正文封口时，又出现一张新思考卡。
+      // 旧实现 toolGroupFor 会把整组 appendChild 到宿主末尾，
+      // 于是新思考卡反而跑到工具组前面 —— 顺序变成 思考,思考,工具。
+      // 这是用户截图「8 张思考卡连成一排」的直接来源。
+      ev({ type: 'message_start', message: { role: 'assistant', content: [] } });
+      ev({ type: 'message_update', usage: {}, assistantMessageEvent: { type: 'thinking_start', contentIndex: 0 } });
+      ev({ type: 'message_update', usage: {}, assistantMessageEvent: { type: 'thinking_delta', contentIndex: 0, delta: '第三段' } });
+      ev({ type: 'message_update', usage: {}, assistantMessageEvent: { type: 'thinking_end', contentIndex: 0, content: '第三段' } });
+      ev({ type: 'message_update', usage: {}, assistantMessageEvent: { type: 'toolcall_start', contentIndex: 1, id: 't2', toolName: 'bash' } });
+      ev({ type: 'tool_execution_start', toolCallId: 't2', toolName: 'bash', args: { command: 'pwd' } });
+      ev({ type: 'tool_execution_end', toolCallId: 't2', toolName: 'bash', args: { command: 'pwd' }, result: 'ok', isError: false });
+      // 关键：这里不写正文（不封口），直接再来一段思考 + 一个同类工具
+      ev({ type: 'message_update', usage: {}, assistantMessageEvent: { type: 'thinking_start', contentIndex: 2 } });
+      ev({ type: 'message_update', usage: {}, assistantMessageEvent: { type: 'thinking_delta', contentIndex: 2, delta: '第四段' } });
+      ev({ type: 'message_update', usage: {}, assistantMessageEvent: { type: 'thinking_end', contentIndex: 2, content: '第四段' } });
+      ev({ type: 'message_update', usage: {}, assistantMessageEvent: { type: 'toolcall_start', contentIndex: 3, id: 't3', toolName: 'bash' } });
+      ev({ type: 'tool_execution_start', toolCallId: 't3', toolName: 'bash', args: { command: 'ls' } });
+      ev({ type: 'tool_execution_end', toolCallId: 't3', toolName: 'bash', args: { command: 'ls' }, result: 'ok', isError: false });
+      var order2 = [];
+      if (body) Array.prototype.forEach.call(body.children, function (c) {
+        if (c.classList.contains('thinking')) order2.push('think');
+        else if (c.classList.contains('tool-group')) order2.push('tool');
+        else if (c.classList.contains('text')) order2.push('text');
+      });
+      out.interleaved = order2;
       var d = document.createElement('div');
       d.id = 'PROBE_DONE';
       d.textContent = JSON.stringify(out);
@@ -173,6 +198,11 @@ if (!chrome) {
       chk("summary_per_card", (data.summaries || []).every((s) => /思考过程/.test(s)) &&
         !(data.summaries || []).some((s) => /18|144/.test(s)), data.summaries);
       chk("spinners_stopped", (data.spins || []).every((d) => d === 'none'), data.spins);
+      // 多段交替：工具组必须停在各自那段后面，不能全被挪到末尾。
+      // 用户截图里 8 张思考卡连成一排 + 9 步挤在底下，就是旧实现
+      // toolGroupFor 每来一次就 appendChild 到宿主末尾造成的。
+      chk("interleaved_order", JSON.stringify(data.interleaved) ===
+        JSON.stringify(['think', 'tool', 'think', 'text', 'think', 'tool', 'think']), data.interleaved);
     }
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
