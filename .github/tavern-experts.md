@@ -1,7 +1,7 @@
 # Tavern Domain Experts (D1..DN) — sovoyf999/Pi-NEXT2
 
 > Loaded ONLY by the `tavern-review` Dispatch Router for this repository.
-> Schema: tavern-experts/v1 · Updated: 2026-12-19 · Status: ACTIVE
+> Schema: tavern-experts/v1 · Updated: 2026-12-22 · Status: ACTIVE
 >
 > 使用规则：00 调度路由按「激活」匹配本次改动路径/主题，命中的 D 专家与「共激活」的核心角色一起进入激活清单；D 专家必须在 Stage 0 实跑「前置探针」后才能进入 Stage 3 盲审（1 专家 = 1 独立子代理）；核心池（00–12）始终通用，D 层不重复核心池的通用职责，只负责本仓库独有的风险面。
 
@@ -43,7 +43,7 @@
 
 - **激活**：`pi-app/src/main/assets/**`（`app.js`、`app.css`、`index.html`、`ui-style.css`、`i18n-data.js`、`pi-*.js` 等）、`pi-app/src/main/java/dev/pidesktop/WebBridge.java`、`pi-app/src/main/java/dev/pidesktop/NativeDock.kt`、`pi-app/src/main/java/dev/pidesktop/ComposerGlass.kt`、`tools/verify-webview-ui.mjs`、`tools/verify-css-vars.mjs`、`tools/verify-ui-style.mjs`、`tools/verify-lint.mjs`、`tools/verify-keyboard-pos.mjs`、`tools/verify-protocol.mjs`
 - **共激活**：09（UX/视觉与交互韧性）、05（生态集成）、11（架构）
-- **独占边界**：WebView ↔ Bridge 契约（186 个 `@JavascriptInterface` 方法一一对应）、`DOMPurify` / `innerHTML` 的不可信文本安全、CSS 变量与 Miuix/Material 双风格 × 浅/深色、键盘/底栏/安全区布局、i18n 词典键完整性、TS 协议层与 `pi-protocol.js` 的打包新鲜度
+- **独占边界**：WebView ↔ Bridge 契约（202 个 `@JavascriptInterface` 方法一一对应）、`DOMPurify` / `innerHTML` 的不可信文本安全、CSS 变量与 Miuix/Material 双风格 × 浅/深色、键盘/底栏/安全区布局、i18n 词典键完整性、TS 协议层与 `pi-protocol.js` 的打包新鲜度
 - **前置探针（Stage 0）**：
   - `node tools/verify-webview-ui.mjs`；`node tools/verify-css-vars.mjs`；`node tools/verify-ui-style.mjs`；`node tools/verify-lint.mjs`；`node tools/verify-protocol.mjs`；`node tools/verify-keyboard-pos.mjs`（各自 exit 0，真实输出）
   - `git diff --stat -- pi-app/src/main/assets pi-app/src/main/java/dev/pidesktop/WebBridge.java`
@@ -59,7 +59,7 @@
 
 - **激活**：`tools/**`、`scripts/**`、`.github/**`、`AGENTS.md`、`SECURITY.md`、`ssot/**`、`docs/governance/**`、`tests/**`、`eslint.config.mjs`、`package.json`、`package-lock.json`
 - **共激活**：07（元治理批评家）、08（工程熵增与依赖）、12（组织控制面）
-- **独占边界**：`verify-*.mjs` 与同名 `.test.mjs` 自测对、`check-anti-tamper.mjs` + `frozen-manifest.json`（gate/core 标签）、`verify-governance.mjs`（README 统计 / 186 bridge / 依赖与版本单一源 / 契约测试命名）、`governance-labels.mjs` 与 `sync-agent-labels.py` 标签控制器、`pr_governance.py` 与 `verify-pr-governance.mjs`、`ssot/manifest.json`
+- **独占边界**：`verify-*.mjs` 与同名 `.test.mjs` 自测对、`check-anti-tamper.mjs` + `frozen-manifest.json`（gate/core 标签）、`verify-governance.mjs`（README 统计 / 202 bridge / 依赖与版本单一源 / 契约测试命名）、`governance-labels.mjs` 与 `sync-agent-labels.py` 标签控制器、`pr_governance.py` 与 `verify-pr-governance.mjs`、`ssot/manifest.json`
 - **前置探针（Stage 0）**：
   - `node tools/verify-governance.mjs`；`node tools/check-anti-tamper.mjs`（在 PR 上下文设 `GITHUB_BASE_SHA`；本地至少确认哈希比对）
   - `node tools/verify-governance-unit.mjs`；`node tools/verify-governance.test.mjs`；`node tools/check-anti-tamper.test.mjs`；`python3 -m unittest discover -s tests -v`
