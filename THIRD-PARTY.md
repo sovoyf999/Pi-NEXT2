@@ -12,6 +12,7 @@ to those components, not to the original Pi-NEXT code.
 | miuix (compose-miuix-ui) | Apache-2.0 | Settings design tokens ported to CSS: row title 17sp/medium, summary 14sp at 60% ink, 16dp inside padding, card corner 16dp with 12dp outer margin, switch 49×28dp with 20dp thumb (4dp start, 21dp travel), large title 32sp, section label 14sp bold at 28dp/8dp padding, light/dark color scheme values (`top.yukonga.miuix.kmp.theme.Colors`, `TextStyles`, `Switch`, `Card`, `Component`, `TopAppBar`, `SmallTitle`) |
 | KernelSU-Style-UI-Kit | GPL-3.0 | MIUI/HyperOS settings structure reference (grouped white cards, large centered title, colored category icons). AGPL-3.0 is a GPL-3.0-compatible copyleft, so GPL-derived design work can be incorporated |
 | Material 3 (m3.material.io) | spec (CC-BY-4.0 docs) | M3 shape/typography/motion tokens for the Material style: 28dp dialogs, 16dp cards, 12dp grouped-list inner corners, 56dp list rows, 52×32dp switch with 24dp thumb, emphasized easing cubic-bezier(.2,0,0,1) |
+| antigem (sovoyf999/antigem) | GPL-3.0-or-later · Copyright (C) 2026 Santosh Kurmi | Workflow/capability design reference at `d17e8fb`: issue-driven PR decomposition, deterministic gate/test pairing, bilingual collapsible PR metadata, and signed-in URL-safety review heuristics. No code from `antigem` was copied; Pi-NEXT remains AGPL-3.0-or-later (GPLv3 §13 / AGPLv3 §13 compatible). Upstream: https://github.com/sovoyf999/antigem |
 
 ## Runtime (included in the release APK, not committed to this repository)
 
