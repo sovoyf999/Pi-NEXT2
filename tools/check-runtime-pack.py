@@ -6,7 +6,7 @@ outside this repository (Termux packages, RPATH-relocated for the app's private
 prefix) and is too large to keep in Git, so this script is the guard rail that
 runs before uploading a release:
 
-    python3 tools/check-runtime-pack.py PiDesktop-1.1.5.apk
+    python3 tools/check-runtime-pack.py Tau-1.1.5.apk
 
 It accepts either an APK (the zip is read from `assets/usr.zip`) or a bare
 `usr.zip`, and verifies that the executables the agent relies on are present,

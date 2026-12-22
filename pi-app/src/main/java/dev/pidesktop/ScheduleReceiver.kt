@@ -73,8 +73,8 @@ class ScheduleReceiver : BroadcastReceiver() {
     }
 
     companion object {
-        const val ACTION_RUN = "dev.pidesktop.RUN_SCHEDULED"
-        private const val ACTION_ALARM = "dev.pidesktop.SCHEDULE_ALARM"
+        const val ACTION_RUN = "dev.tau.RUN_SCHEDULED"
+        private const val ACTION_ALARM = "dev.tau.SCHEDULE_ALARM"
         private const val TAG = "PiSchedule"
 
         /** 去重键：id@yyyy-M-d HH:mm（与 sched-core.js runKey 一致）。 */

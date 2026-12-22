@@ -1122,7 +1122,7 @@ class MainActivity : ComponentActivity(), PiService.Listener {
     }
 
     fun d(s: String) {
-        Log.i("PiDesktop", s)
+        Log.i("Tau", s)
         val line = java.text.SimpleDateFormat("MM-dd HH:mm:ss", Locale.US).format(java.util.Date()) + " " + s + "\n"
         LOG_EXEC.execute {
             try {

@@ -1,5 +1,5 @@
 /**
- * Pi-NEXT — long-term memory.
+ * Tau — long-term memory.
  *
  * MEMORY.md is a plain user-editable file under ~/.pi/agent. It is injected
  * once per turn as reference data. It never overrides the current user message,

@@ -67,7 +67,7 @@ def pr_event(action: str, body: str = "", title: str = "feat: test", branch: str
     return {
         "action": action,
         "number": 50,
-        "repository": {"full_name": "sovoyf999/Pi-NEXT2"},
+        "repository": {"full_name": "sovoyf999/Tau"},
         "sender": {"login": "alice"},
         "pull_request": {
             "number": 50,
@@ -302,13 +302,13 @@ class ParserTests(unittest.TestCase):
         body = (
             "Refs #1\n"
             "Closes #2, and #3\n"
-            "Fixes https://github.com/sovoyf999/Pi-NEXT2/issues/4\n"
+            "Fixes https://github.com/sovoyf999/Tau/issues/4\n"
             "Part of https://github.com/other/repo/issues/99\n"
             "Relates to #5\n"
-            "https://github.com/sovoyf999/Pi-NEXT2/issues/6\n"
+            "https://github.com/sovoyf999/Tau/issues/6\n"
         )
         self.assertEqual(
-            sal.parse_issue_refs(body, "sovoyf999/Pi-NEXT2"),
+            sal.parse_issue_refs(body, "sovoyf999/Tau"),
             [1, 2, 3, 4, 5, 6],
         )
 

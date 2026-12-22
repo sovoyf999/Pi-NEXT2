@@ -230,13 +230,17 @@ function probeSource(names) {
                 var sb = document.getElementById('stopBtn');
                 var hadStop = !!(sb && !sb.classList.contains('hidden'));
                 ev({ type: 'response', id: null, command: 'get_state', success: true, data: { isStreaming: false } });
+                // 状态文字必须立刻取：boot 的 gateCheck 每 500ms 会把状态改成
+                // 「展开运行时」（假 bridge 的 runtimeReady 恒为 false）。放进延迟
+                // 回调里读会跟这个定时器抢跑，偶尔读到被覆盖的值造成假失败。
+                var stNow = document.getElementById('statusText');
+                var recNow = {
+                  hadStop: hadStop,
+                  stopHiddenAfter: !!(sb && sb.classList.contains('hidden')),
+                  status: stNow ? String(stNow.textContent || '') : '',
+                };
                 setTimeout(function () {
-                  var st = document.getElementById('statusText');
-                  out.reconcile = {
-                    hadStop: hadStop,
-                    stopHiddenAfter: !!(sb && sb.classList.contains('hidden')),
-                    status: st ? String(st.textContent || '') : '',
-                  };
+                  out.reconcile = recNow;
                   // 组件库安装队列：连点两次「全部安装」不能把同一个包排两遍；
                   // 进度文案不能重复；全部装完后不能残留进度条。
                   var reg = {};

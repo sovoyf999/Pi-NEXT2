@@ -372,7 +372,7 @@ internal class ComponentInstaller(private val context: Context) {
             readTimeout = READ_TIMEOUT
             instanceFollowRedirects = true
             requestMethod = "GET"
-            setRequestProperty("User-Agent", "PiDesktop-component-installer")
+            setRequestProperty("User-Agent", "Tau-component-installer")
         }
         try {
             val code = conn.responseCode

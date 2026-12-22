@@ -32,9 +32,9 @@ import java.util.concurrent.ConcurrentHashMap
  * 长度不一样，不能直接替换。
  *
  * 解法是在 `/data/data/<pkg>/` 下放一个「等长软链名」：把 `<pkg>` 的长度补到
- * 与 `com.termux` 一样的 10 字节（dev.pidesktop 是 13 字节，改用
- * `/data/data/dev.pidesktop/xx` 共 27 字节，正好与 `/data/data/com.termux/files`
- * 同长），软链 `xx -> files`，然后把二进制里的 27 字节前缀原地替换成这个别名。
+ * 与 `com.termux` 一样的 10 字节（applicationId 是 `dev.tau`，改用
+ * `/data/data/dev.tau/xxxxxxxx` 共 27 字节，正好与 `/data/data/com.termux/files`
+ * 同长），软链 `xxxxxxxx -> files`，然后把二进制里的 27 字节前缀原地替换成这个别名。
  * 长度不变 => ELF 布局、偏移全都不用动；解析后又落回真实的 filesDir。
  */
 internal class TermuxPackages(private val context: Context) {
@@ -299,7 +299,7 @@ internal class TermuxPackages(private val context: Context) {
                             connectTimeout = 8000
                             readTimeout = 15000
                             instanceFollowRedirects = true
-                            setRequestProperty("User-Agent", "Pi-NEXT/termux-pkg")
+                            setRequestProperty("User-Agent", "Tau/termux-pkg")
                         }
                         val code = conn.responseCode
                         if (code !in 200..299) throw IllegalStateException("HTTP $code")
@@ -924,7 +924,7 @@ internal class TermuxPackages(private val context: Context) {
             connectTimeout = CONNECT_TIMEOUT
             readTimeout = READ_TIMEOUT
             instanceFollowRedirects = true
-            setRequestProperty("User-Agent", "Pi-NEXT/termux-pkg")
+            setRequestProperty("User-Agent", "Tau/termux-pkg")
         }
         try {
             val code = conn.responseCode

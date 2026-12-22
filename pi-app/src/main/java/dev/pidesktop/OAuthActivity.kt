@@ -171,7 +171,7 @@ class OAuthActivity : Activity() {
         if (url == null) return false
         return try {
             val uri = Uri.parse(url)
-            if (uri.scheme?.equals("dev.pidesktop", ignoreCase = true) == true) return true
+            if (uri.scheme?.equals("dev.tau", ignoreCase = true) == true) return true
             val host = uri.host?.lowercase(Locale.ROOT) ?: return false
             // Only loopback hosts may hand the code back through the WebView.
             host == "127.0.0.1" || host == "localhost" || host == "::1"

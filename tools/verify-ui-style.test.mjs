@@ -109,15 +109,15 @@ try {
     ok(/必须是最后一个/.test(r.out), "应当报出加载顺序问题");
   }
 
-  // 5. 首帧没读 pi.uiStyle —— 刷新会先闪一下默认风格。
+  // 5. 首帧没读 tau.uiStyle —— 刷新会先闪一下默认风格。
   {
     const d = makeRepo(); dirs.push(d);
     edit(d, "pi-app/src/main/assets/index.html",
-      "var us=localStorage.getItem('pi.uiStyle')==='material'?'material':'miuix';",
+      "var us=localStorage.getItem('tau.uiStyle')==='material'?'material':'miuix';",
       "var us='miuix';");
     const r = run(d);
-    ok(r.code !== 0, "首帧不读 pi.uiStyle 时门禁必须变红");
-    ok(/pi\.uiStyle/.test(r.out), "应当报出首帧没有读 pi.uiStyle");
+    ok(r.code !== 0, "首帧不读 tau.uiStyle 时门禁必须变红");
+    ok(/tau\.uiStyle/.test(r.out), "应当报出首帧没有读 tau.uiStyle");
   }
 
   // 6. 没持久化 —— 重启就丢。

@@ -1,6 +1,6 @@
-# AGENTS.md — Pi-NEXT 工程护栏与 AI 协作契约
+# AGENTS.md — Tau 工程护栏与 AI 协作契约
 
-本文件面向在 `sovoyf999/Pi-NEXT2` 仓库中工作的 **AI 编码代理与人类贡献者**，按 **Harness Engineering（硬门槛）+ OpenSSF 最佳实践（软指标）** 定义不可绕过的工程红线。
+本文件面向在 `sovoyf999/Tau` 仓库中工作的 **AI 编码代理与人类贡献者**，按 **Harness Engineering（硬门槛）+ OpenSSF 最佳实践（软指标）** 定义不可绕过的工程红线。
 
 ## 1. 仓库架构与高危信任边界
 
@@ -67,7 +67,7 @@ gcc -fsyntax-only -Wall -Wextra \
 `usr.tar.xz` 不随仓库分发。本地构建前从 Release APK 取出，或使用自己的运行时包：
 
 ```bash
-unzip -p PiDesktop-*.apk assets/usr.tar.xz > pi-app/src/main/assets/usr.tar.xz
+unzip -p Tau-*.apk assets/usr.tar.xz > pi-app/src/main/assets/usr.tar.xz
 ```
 
 ## 3. 工作流与 OpenSSF 供应链纪律
@@ -106,7 +106,7 @@ unzip -p PiDesktop-*.apk assets/usr.tar.xz > pi-app/src/main/assets/usr.tar.xz
 3. **门禁自己必须有测试**：每个 `tools/*.mjs` 治理脚本都配一份 `.test.mjs`，
    在临时目录里真的制造违规、真的跑脚本、确认它会红。`verify-governance.mjs` 会机械校验
    这五对文件存在且 `ci.yml` 真的调用了它们——门禁静默失效比没有门禁更危险。
-4. **源码与 Release 二进制严格一致**：发布任何 GitHub Release APK 前，必须先将对应版本源码（含 `versionCode` / `versionName` 与构建脚本）合入仓库，并在 Release 说明中附带每个 APK 的 **SHA-256 校验值**。当前基线：`versionCode 112 / versionName 0.2.2β`。
+4. **源码与 Release 二进制严格一致**：发布任何 GitHub Release APK 前，必须先将对应版本源码（含 `versionCode` / `versionName` 与构建脚本）合入仓库，并在 Release 说明中附带每个 APK 的 **SHA-256 校验值**。当前基线：`versionCode 113 / versionName 0.3β`。
 5. **禁止向 Git 提交构建产物与敏感文件**：严禁提交 `.apk`、`.aab`、`.dex`、`.keystore`、`.jks`、`usr.tar.xz` 或任何 API Key / Token。
    仅有三个带源码的例外：`gradle/wrapper/gradle-wrapper.jar`（Gradle 官方 wrapper）、
    `pi-app/src/main/jniLibs/arm64-v8a/libpty.so`（由同目录 `jni/pty.c` 编译，8 KB）与
@@ -148,7 +148,7 @@ GitHub Actions 控制器 `scripts/sync_agent_labels.py`（工作流 `.github/wor
 
 **PR 交付纪律**：Agent 只能在独立分支 `agent/*`、`feat/*`、`fix/*`、`ci/*` 工作，严禁直推 `main` 或擅自合并 `main`；PR 标题使用英文 Conventional Commits，正文按 `.github/PULL_REQUEST_TEMPLATE.md` 写 `## 简体中文` 摘要、`## Summary`、`## Related Issues`、`## Verification` 勾选清单。任务统一用 GitHub Issue 管理，**禁止在仓库根目录创建 `TODO.md`**。
 
-初始化标签：`node tools/governance-labels.mjs`（dry-run）/`node tools/governance-labels.mjs --apply --repo sovoyf999/Pi-NEXT2`，或 `python3 scripts/setup_agent_labels.py [--repo OWNER/REPO] [--apply]`。完整说明见 `docs/governance/LABELS.md`。Issue 模板默认带 `agent:ready`；涉及架构边界时必须改挂 `human:architecture`。PR 合入 `main` 后，`sync-issue-checklist.yml` 根据正文里的 `Check: #<Issue号> <关键词>` / `Done: #<Issue号> <关键词>` / `Checklist: #<Issue号> <关键词>` 勾选对应 Issue 未完成的 `- [ ]` 项。
+初始化标签：`node tools/governance-labels.mjs`（dry-run）/`node tools/governance-labels.mjs --apply --repo sovoyf999/Tau`，或 `python3 scripts/setup_agent_labels.py [--repo OWNER/REPO] [--apply]`。完整说明见 `docs/governance/LABELS.md`。Issue 模板默认带 `agent:ready`；涉及架构边界时必须改挂 `human:architecture`。PR 合入 `main` 后，`sync-issue-checklist.yml` 根据正文里的 `Check: #<Issue号> <关键词>` / `Done: #<Issue号> <关键词>` / `Checklist: #<Issue号> <关键词>` 勾选对应 Issue 未完成的 `- [ ]` 项。
 
 ### 4.2 Local 默认 + 可选 GitHub 模式
 

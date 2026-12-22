@@ -1,9 +1,9 @@
 <details>
 <summary>简体中文</summary>
 
-# 参与贡献 — Pi-NEXT
+# 参与贡献 — Tau
 
-感谢你对 Pi-NEXT 的关注。本仓库采用 **Harness Engineering（确定性门禁）+ OpenSSF 最佳实践** 协作模型，所有人类贡献者与 AI 编码代理遵守同一套规则。
+感谢你对 Tau 的关注。本仓库采用 **Harness Engineering（确定性门禁）+ OpenSSF 最佳实践** 协作模型，所有人类贡献者与 AI 编码代理遵守同一套规则。
 
 ### 提交前必做
 1. 阅读 [`AGENTS.md`](AGENTS.md) 中的高危信任边界与红线。
@@ -17,14 +17,14 @@
 
 </details>
 
-# Contributing to Pi-NEXT
+# Contributing to Tau
 
-Thank you for contributing to Pi-NEXT. This repository follows a **Harness Engineering (deterministic gates) + OpenSSF best-practices** workflow shared by human contributors and AI coding agents alike.
+Thank you for contributing to Tau. This repository follows a **Harness Engineering (deterministic gates) + OpenSSF best-practices** workflow shared by human contributors and AI coding agents alike.
 
 ## Before You Start
 
 1. Read [`AGENTS.md`](AGENTS.md) for architecture boundaries, security redlines, and AI agent collaboration rules.
-2. Check open [Issues](https://github.com/sovoyf999/Pi-NEXT2/issues) and [Discussions](https://github.com/sovoyf999/Pi-NEXT2/discussions) to avoid duplicate work.
+2. Check open [Issues](https://github.com/sovoyf999/Tau/issues) and [Discussions](https://github.com/sovoyf999/Tau/discussions) to avoid duplicate work.
 3. For architecture or trust-boundary changes (for example `targetSdk`, JNI/ABI, or runtime packaging), open an ADR under `docs/adr/` first.
 
 ## Local Verification Gates

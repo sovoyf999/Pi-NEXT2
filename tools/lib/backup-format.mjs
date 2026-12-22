@@ -1,4 +1,4 @@
-// Pi-NEXT 加密备份容器（PIBK1）的唯一事实源。
+// Tau 加密备份容器（PIBK1）的唯一事实源。
 //
 // Java 侧 BackupVault.java 与本文件逐字段一致；tools/verify-backup-unit.mjs
 // 用本参考实现加密、用固定参数交叉校验，保证两边不会悄悄漂移。

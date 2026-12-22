@@ -14,5 +14,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "PiDesktop"
+rootProject.name = "Tau"
 include(":pi-app")

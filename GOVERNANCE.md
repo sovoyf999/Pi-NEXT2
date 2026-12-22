@@ -1,9 +1,9 @@
 <details>
 <summary>简体中文</summary>
 
-# 仓库治理规范 — Pi-NEXT
+# 仓库治理规范 — Tau
 
-本文件说明 `sovoyf999/Pi-NEXT2` 的维护者决策模型、双轨质量门禁与变更放行规则。
+本文件说明 `sovoyf999/Tau` 的维护者决策模型、双轨质量门禁与变更放行规则。
 
 ### 核心原则
 - **确定性优先（Harness First）**：能用机器脚本与 CI 判定的规则（语法、单测、防篡改、供应链 SHA 锁定）全部固化为门禁，不依赖肉眼记忆。
@@ -15,7 +15,7 @@
 
 # Governance
 
-This document defines the decision model, review boundaries, and release controls for `sovoyf999/Pi-NEXT2`.
+This document defines the decision model, review boundaries, and release controls for `sovoyf999/Tau`.
 
 ## Roles & Decision Making
 

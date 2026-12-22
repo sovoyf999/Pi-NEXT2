@@ -104,7 +104,7 @@ function runIn(dir) {
 // 6. applicationId 长到放不下补位 → 红（等长别名不成立）
 {
   const r = runIn(makeRepo({
-    "pi-app/build.gradle.kts": (s) => s.replace(/applicationId\s*=\s*"[^"]+"/, 'applicationId = "dev.pidesktop.app"'),
+    "pi-app/build.gradle.kts": (s) => s.replace(/applicationId\s*=\s*"[^"]+"/, 'applicationId = "dev.tau.application"'),
   }));
   chk("long_application_id_rejected", r.code !== 0 && /alias_pad_room/.test(r.out), r.out.slice(-200));
 }

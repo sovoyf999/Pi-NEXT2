@@ -1,4 +1,4 @@
-# Tavern Domain Experts (D1..DN) — sovoyf999/Pi-NEXT2
+# Tavern Domain Experts (D1..DN) — sovoyf999/Tau
 
 > Loaded ONLY by the `tavern-review` Dispatch Router for this repository.
 > Schema: tavern-experts/v1 · Updated: 2026-12-22 · Status: ACTIVE

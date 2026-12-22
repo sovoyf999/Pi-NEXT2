@@ -172,7 +172,7 @@ jobs:
         run: node tools/verify-16kb.mjs
 
       - name: Version update decision gate
-        # 改名 Pi-NEXT 时版本序列从 1.7.2 重启到 0.1β，仓库里还留着 v1.x 旧 tag。
+        # 改名 Tau（曾用名 Pi-NEXT）时版本序列从 1.7.2 重启到 0.1β，仓库里还留着 v1.x 旧 tag。
         # 纯比数字会把旧版判成「有新版」，用户点下去被降回改名前的包。
         run: node tools/verify-version-update.mjs
 

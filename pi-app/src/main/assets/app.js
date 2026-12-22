@@ -11,7 +11,7 @@
   try {
     window.addEventListener('error', function (e) {
       try {
-        localStorage.setItem('pi.lastError', JSON.stringify({
+        localStorage.setItem('tau.lastError', JSON.stringify({
           m: e.message || '', s: e.filename || '', l: e.lineno || 0,
           c: e.colno || 0, stack: String((e.error && e.error.stack) || '').slice(0, 800)
         }));
@@ -19,7 +19,7 @@
     });
     window.addEventListener('unhandledrejection', function (e) {
       try {
-        localStorage.setItem('pi.lastError', JSON.stringify({
+        localStorage.setItem('tau.lastError', JSON.stringify({
           m: 'unhandledrejection: ' + ((e.reason && e.reason.message) || e.reason || ''),
           stack: String((e.reason && e.reason.stack) || '').slice(0, 800)
         }));
@@ -107,7 +107,7 @@
   // active slot is visible; background slots keep streaming into their own
   // DOM container, and switching swaps the view state + which container shows.
   var SLOT_MAX = 5;
-  var SLOT_COUNT_KEY = 'pi.slots.count';
+  var SLOT_COUNT_KEY = 'tau.slots.count';
   var slots = [];
   var activeSlot = 0;
   var renderSlot = 0;
@@ -401,7 +401,7 @@
    * 约定/偏好追加到 MEMORY.md。默认关闭，用户在设置里打开才跑，
    * 且同一份记忆 24 小时内只整理一次。
    */
-  var MEMORY_KEY = 'pi.memoryAuto';
+  var MEMORY_KEY = 'tau.memoryAuto';
   function memoryAutoOn() {
     try { return localStorage.getItem(MEMORY_KEY) === '1'; } catch (e) { return false; }
   }
@@ -411,9 +411,9 @@
   function maybeRefreshMemory() {
     if (!memoryAutoOn()) return;
     var last = 0;
-    try { last = Number(localStorage.getItem('pi.memoryAt') || '0'); } catch (e) {}
+    try { last = Number(localStorage.getItem('tau.memoryAt') || '0'); } catch (e) {}
     if (Date.now() - last < 24 * 3600 * 1000) return;
-    try { localStorage.setItem('pi.memoryAt', String(Date.now())); } catch (e) {}
+    try { localStorage.setItem('tau.memoryAt', String(Date.now())); } catch (e) {}
     var cur = '';
     try { cur = String(bridge.readPiConfig && bridge.readPiConfig('MEMORY.md') || '').slice(0, 4000); } catch (e) {}
     var prompt = '把这次对话里值得长期记住的约定、偏好、项目背景，追加到 MEMORY.md。'
@@ -1059,7 +1059,7 @@
     }
     var n = 0;
     try {
-      var rec = JSON.parse(localStorage.getItem('pi.today.v2') || '{}');
+      var rec = JSON.parse(localStorage.getItem('tau.today.v2') || '{}');
       n = rec && rec.day === localDayKey() ? (Number(rec.n) || 0) : 0;
     } catch (e) { n = 0; }
     var usage = $('homeUsage');
@@ -1338,9 +1338,9 @@
   /**
    * 把内部绝对路径缩成能一眼看懂的短路径，避免在窄屏上被省略号吃掉关键信息。
    *
-   *   /data/user/0/dev.pidesktop/files/home/workspace/task-1221-130607
+   *   /data/user/0/dev.tau/files/home/workspace/task-1221-130607
    *     → workspace/task-1221-130607
-   *   /data/user/0/dev.pidesktop/files/home/workspace
+   *   /data/user/0/dev.tau/files/home/workspace
    *     → workspace
    *
    * 只缩前缀，保留最后两级（任务名是关键信息，不能截）。
@@ -1360,7 +1360,7 @@
   window.piShortPath = shortPath;
 
   // ---------------- artifacts (files this task produced) ----------------
-  function artifactKey() { return 'pi.artifacts.' + (S.sessionFile || 'current'); }
+  function artifactKey() { return 'tau.artifacts.' + (S.sessionFile || 'current'); }
   function artifactAbsPath(p) {
     p = String(p || '').trim();
     if (!p) return '';
@@ -1986,7 +1986,7 @@
   }
 
   function interruptKey() {
-    return 'pi.interrupt.dismissed.' + String(S.sessionFile || 'current');
+    return 'tau.interrupt.dismissed.' + String(S.sessionFile || 'current');
   }
   function addInterruptCard(info) {
     info = info || {};
@@ -4542,8 +4542,8 @@
             if (!pref) {
               var def = '', defP = '';
               try {
-                def = localStorage.getItem('pi.defaultModel') || '';
-                defP = localStorage.getItem('pi.defaultProvider') || '';
+                def = localStorage.getItem('tau.defaultModel') || '';
+                defP = localStorage.getItem('tau.defaultProvider') || '';
               } catch (e) { }
               if (def) {
                 var hit = S.models.filter(function (m) {
@@ -4554,7 +4554,7 @@
             }
             if (!pref) {
               var last = '', lastP = '';
-              try { last = localStorage.getItem('pi.lastModel') || ''; lastP = localStorage.getItem('pi.lastProvider') || ''; } catch (e) { }
+              try { last = localStorage.getItem('tau.lastModel') || ''; lastP = localStorage.getItem('tau.lastProvider') || ''; } catch (e) { }
               if (last) pref = S.models.filter(function (m) {
                 return m.id === last && (!lastP || (m.provider || '') === lastP);
               })[0] || null;
@@ -4639,8 +4639,8 @@
     S.model = m;
     try {
       if (m && m.id) {
-        localStorage.setItem('pi.lastModel', m.id);
-        localStorage.setItem('pi.lastProvider', m.provider || '');
+        localStorage.setItem('tau.lastModel', m.id);
+        localStorage.setItem('tau.lastProvider', m.provider || '');
       }
     } catch (e) { }
     if (!isVisibleSlot()) return;
@@ -4664,7 +4664,7 @@
     total = Math.max(0, Number(total) || 0);
     var day = localDayKey();
     var rec = null;
-    try { rec = JSON.parse(localStorage.getItem('pi.today.v2') || '{}'); } catch (e) { rec = null; }
+    try { rec = JSON.parse(localStorage.getItem('tau.today.v2') || '{}'); } catch (e) { rec = null; }
     if (!rec || rec.day !== day) {
       // v2 counts provider cumulative usage; seeding from the old context-size
       // counter would double-count the same tokens once the session reports.
@@ -4685,7 +4685,7 @@
     var now = Date.now();
     if (!todaySaveAt || now - todaySaveAt > 5000) {
       todaySaveAt = now;
-      try { localStorage.setItem('pi.today.v2', JSON.stringify(rec)); } catch (e) {}
+      try { localStorage.setItem('tau.today.v2', JSON.stringify(rec)); } catch (e) {}
     }
     return rec.n;
   }
@@ -4752,7 +4752,7 @@
     if (S.term || typeof Terminal === 'undefined') return;
     var term = new Terminal({
       fontFamily: "'Pi Mono', 'Droid Sans Mono', 'Noto Sans Mono CJK SC', monospace",
-      fontSize: (function () { try { return parseInt(localStorage.getItem('pi.fontSize') || '13', 10); } catch (e) { return 13; } })(),
+      fontSize: (function () { try { return parseInt(localStorage.getItem('tau.fontSize') || '13', 10); } catch (e) { return 13; } })(),
       lineHeight: 1.0,
       letterSpacing: 0,
       cursorBlink: true,
@@ -4868,8 +4868,8 @@
   function isDefaultModel(m) {
     if (!m || !m.id) return false;
     try {
-      if (m.id !== (localStorage.getItem('pi.defaultModel') || '')) return false;
-      var p = localStorage.getItem('pi.defaultProvider') || '';
+      if (m.id !== (localStorage.getItem('tau.defaultModel') || '')) return false;
+      var p = localStorage.getItem('tau.defaultProvider') || '';
       return !p || p === (m.provider || '');
     } catch (e) { return false; }
   }
@@ -4881,8 +4881,8 @@
     if (!m) return;
     var apply = !(opts && opts.apply === false);
     try {
-      localStorage.setItem('pi.defaultModel', m.id || '');
-      localStorage.setItem('pi.defaultProvider', m.provider || '');
+      localStorage.setItem('tau.defaultModel', m.id || '');
+      localStorage.setItem('tau.defaultProvider', m.provider || '');
     } catch (e) {}
     // 同时写进原生偏好：PiService 启动 RPC 时用 --provider / --model 传下去，
     // 只写 localStorage 的话，重启应用后默认模型又会丢。
@@ -4908,8 +4908,8 @@
   /** 取消默认：清掉两处记录，下次启动交给 Pi 自己的默认。 */
   function clearDefaultModel(what) {
     try {
-      localStorage.removeItem('pi.defaultModel');
-      localStorage.removeItem('pi.defaultProvider');
+      localStorage.removeItem('tau.defaultModel');
+      localStorage.removeItem('tau.defaultProvider');
     } catch (e) {}
     try { if (bridge && bridge.setDefaultModel) bridge.setDefaultModel('', ''); } catch (e) {}
     toast('已取消默认' + (what || '模型'));
@@ -4938,8 +4938,8 @@
     // 表层已可快速切换；这里再写一次 localStorage，原生重启恢复模型时也走
     // 同一个值，不会因为 RPC 会话尚未保存就回退到旧模型。
     try {
-      localStorage.setItem('pi.lastModel', m.id);
-      localStorage.setItem('pi.lastProvider', m.provider || '');
+      localStorage.setItem('tau.lastModel', m.id);
+      localStorage.setItem('tau.lastProvider', m.provider || '');
     } catch (e) {}
     sendCmd('set_model', { provider: m.provider, modelId: m.id }, function (r) {
       if (r && r.success) {
@@ -5592,20 +5592,20 @@
   function forgetPinned(path) {
     try {
       var arr = pinnedSessions().filter(function (p) { return p !== path; });
-      localStorage.setItem('pi.pinnedSessions', JSON.stringify(arr));
+      localStorage.setItem('tau.pinnedSessions', JSON.stringify(arr));
     } catch (e) {}
   }
 
   function pinnedSessions() {
     var arr = [];
-    try { arr = JSON.parse(localStorage.getItem('pi.pinnedSessions') || '[]'); } catch (e) { arr = []; }
+    try { arr = JSON.parse(localStorage.getItem('tau.pinnedSessions') || '[]'); } catch (e) { arr = []; }
     return Array.isArray(arr) ? arr : [];
   }
   function togglePinned(path) {
     var arr = pinnedSessions();
     var i = arr.indexOf(path);
     if (i >= 0) arr.splice(i, 1); else arr.push(path);
-    try { localStorage.setItem('pi.pinnedSessions', JSON.stringify(arr)); } catch (e) {}
+    try { localStorage.setItem('tau.pinnedSessions', JSON.stringify(arr)); } catch (e) {}
     return i < 0;
   }
   function openSessionMenu(it) {
@@ -5920,7 +5920,7 @@
   }
 
   // ---------------- sessions ----------------
-  var THEME_KEY = 'pi.theme';
+  var THEME_KEY = 'tau.theme';
   function permLevelMeta(id) {
     try { if (window.piPermissionMeta) return window.piPermissionMeta(id); } catch (e) {}
     var table = {
@@ -6078,7 +6078,7 @@
       else if (mq.addListener) mq.addListener(handler);
     } catch (e) {}
   }
-  var ACCENT_KEY = 'pi.accent';
+  var ACCENT_KEY = 'tau.accent';
   function currentAccent() {
     try { return localStorage.getItem(ACCENT_KEY) || '#0071e3'; } catch (e) { return '#0071e3'; }
   }
@@ -6382,8 +6382,8 @@
     lgTimer = setTimeout(lgRefreshAll, 140);
   }
 
-  var GLASS_KEY = 'pi.glass';
-  var GLASS_PCT_KEY = 'pi.glassPct';
+  var GLASS_KEY = 'tau.glass';
+  var GLASS_PCT_KEY = 'tau.glassPct';
   function currentGlass() {
     var v = null;
     try { v = localStorage.getItem(GLASS_KEY); } catch (e) {}
@@ -6416,12 +6416,12 @@
     document.body.style.setProperty('--g-sat', String(glassSat(preset)));
     try { localStorage.setItem(GLASS_KEY, preset); localStorage.setItem(GLASS_PCT_KEY, String(pct)); } catch (e) {}
   }
-  var BLUR_KEY = 'pi.blur';
-  var FLOAT_DOCK_KEY = 'pi.floatDock';
-  var LIQUID_KEY = 'pi.liquid';
-  var PREDICTIVE_KEY = 'pi.predictiveBack';
-  var EDGE_SWIPE_KEY = 'pi.edgeSwipe';
-  var UI_SCALE_KEY = 'pi.uiScale';
+  var BLUR_KEY = 'tau.blur';
+  var FLOAT_DOCK_KEY = 'tau.floatDock';
+  var LIQUID_KEY = 'tau.liquid';
+  var PREDICTIVE_KEY = 'tau.predictiveBack';
+  var EDGE_SWIPE_KEY = 'tau.edgeSwipe';
+  var UI_SCALE_KEY = 'tau.uiScale';
   function prefBool(key, def) {
     try { var v = localStorage.getItem(key); return v == null ? def : v === '1'; } catch (e) { return def; }
   }
@@ -6669,7 +6669,7 @@
     return id === 'miuixSettingsRoot' || id === 'settingsSheet' || id === 'filesPage' || id === 'welcome';
   }
 
-  var SEND_MODE_KEY = 'pi.sendMode';
+  var SEND_MODE_KEY = 'tau.sendMode';
   function currentSendMode() {
     var v = null;
     try { v = localStorage.getItem(SEND_MODE_KEY); } catch (e) {}
@@ -6679,13 +6679,13 @@
     mode = mode === 'followUp' ? 'followUp' : 'steer';
     try { localStorage.setItem(SEND_MODE_KEY, mode); } catch (e) {}
   }
-  var COMPACT_KEY = 'pi.compact';
+  var COMPACT_KEY = 'tau.compact';
   function applyCompact(on) {
     document.body.classList.toggle('compact', !!on);
     try { localStorage.setItem(COMPACT_KEY, on ? '1' : '0'); } catch (e) {}
     setSwitch($('compactMode'), !!on);
   }
-  var ENTER_NEWLINE_KEY = 'pi.enterNewline';
+  var ENTER_NEWLINE_KEY = 'tau.enterNewline';
   function enterSends() {
     try { return localStorage.getItem(ENTER_NEWLINE_KEY) !== '1'; } catch (e) { return true; }
   }
@@ -6731,7 +6731,7 @@
     });
   }
 
-  var CHAT_FONT_KEY = 'pi.chatFont';
+  var CHAT_FONT_KEY = 'tau.chatFont';
   function currentChatFont() {
     var n = 15;
     try { n = parseInt(localStorage.getItem(CHAT_FONT_KEY) || '15', 10); } catch (e) { n = 15; }
@@ -6753,7 +6753,7 @@
     if (s.cost != null) lines.push('花费：$' + Number(s.cost || 0).toFixed(4));
     addNotice(lines.length ? lines.join('\n') : '暂时还没有统计数据，先发一条消息。');
   }
-  var SCHED_KEY = 'pi.schedules';
+  var SCHED_KEY = 'tau.schedules';
   function getSchedules() {
     try { return JSON.parse(localStorage.getItem(SCHED_KEY) || '[]') || []; } catch (e) { return []; }
   }
@@ -6858,7 +6858,7 @@
   // AlarmManager owns the actual scheduling; the UI only refreshes on resume
   // (a permanent interval kept the WebView awake for no benefit).
 
-  var SEARCH_RECENT_KEY = 'pi.searchRecent';
+  var SEARCH_RECENT_KEY = 'tau.searchRecent';
   var searchTimer = null;
   var searchSessionsCache = [];
   var searchFilesCache = [];
@@ -8814,7 +8814,7 @@ var slashCache = { at: 0, prompts: [], skills: [] };
   // ---- 队列持久化：崩溃/重启不丢排队消息，也不重复补投 ----
   // 每槽位一份 localStorage；发送前标 inFlight，重启后 inFlight → maybe，
   // 由用户决定重发还是丢弃（可能上一进程已经发出去了）。
-  function queueStoreKey(slot) { return 'pi.queue.' + slot; }
+  function queueStoreKey(slot) { return 'tau.queue.' + slot; }
   function persistQueue(slot) {
     try {
       var sc = window.PiSchedCore;
@@ -9641,8 +9641,8 @@ var slashCache = { at: 0, prompts: [], skills: [] };
     // 而桥接写入失败，都不该把已有记录抹掉。
     try {
       if (s.default_provider || s.default_model) {
-        localStorage.setItem('pi.defaultProvider', s.default_provider || '');
-        localStorage.setItem('pi.defaultModel', s.default_model || '');
+        localStorage.setItem('tau.defaultProvider', s.default_provider || '');
+        localStorage.setItem('tau.defaultModel', s.default_model || '');
       }
     } catch (e) {}
   }
@@ -9672,11 +9672,11 @@ var slashCache = { at: 0, prompts: [], skills: [] };
     sync();
   }
   function budgetCap() {
-    try { return Number(localStorage.getItem('pi.budget') || 0) || 0; } catch (e) { return 0; }
+    try { return Number(localStorage.getItem('tau.budget') || 0) || 0; } catch (e) { return 0; }
   }
   function todayTokens() {
     try {
-      var r = JSON.parse(localStorage.getItem('pi.today.v2') || '{}');
+      var r = JSON.parse(localStorage.getItem('tau.today.v2') || '{}');
       if (!r || r.day !== localDayKey()) return 0;
       return Number(r.n) || 0;
     } catch (e) { return 0; }
@@ -9693,9 +9693,9 @@ var slashCache = { at: 0, prompts: [], skills: [] };
     if (n >= cap * 0.8) {
       var day = new Date().toDateString();
       var warned = '';
-      try { warned = localStorage.getItem('pi.budget.warned') || ''; } catch (e) {}
+      try { warned = localStorage.getItem('tau.budget.warned') || ''; } catch (e) {}
       if (warned !== day) {
-        try { localStorage.setItem('pi.budget.warned', day); } catch (e) {}
+        try { localStorage.setItem('tau.budget.warned', day); } catch (e) {}
         addNotice('今日用量已到 ' + Math.round(n / cap * 100) + '%，接近上限 ' + fmtTokensCN(cap) + '。');
       }
     }
@@ -9731,7 +9731,7 @@ var slashCache = { at: 0, prompts: [], skills: [] };
     if (!w && S.model && S.model.contextWindow) w = Number(S.model.contextWindow) || 0;
     return w || 200000;
   }
-  var RESERVE_PCT_KEY = 'pi.compactPct';
+  var RESERVE_PCT_KEY = 'tau.compactPct';
   function reservePctNow() {
     // 百分比本身要直接存下来。以前只存换算出的 reserveTokens，读回时用
     // 「当前模型的 contextWindow」反算——窗口一变（或还没连上按 200k 估）
@@ -9745,7 +9745,7 @@ var slashCache = { at: 0, prompts: [], skills: [] };
     } catch (e) {}
     // 兼容旧版：只有 reserveTokens 时按当前窗口反算一次
     var st = null;
-    try { st = JSON.parse(localStorage.getItem('pi.agentSettings') || 'null'); } catch (e) {}
+    try { st = JSON.parse(localStorage.getItem('tau.agentSettings') || 'null'); } catch (e) {}
     var cur = st && st.reserveTokens;
     if (cur == null) return 60;
     var w = ctxWindowNow();
@@ -9825,7 +9825,7 @@ var slashCache = { at: 0, prompts: [], skills: [] };
           b.className = 'mi-pill' + (curCap === pair[0] ? ' on' : '');
           b.textContent = String(pair[1]);
           b.addEventListener('click', function () {
-            try { localStorage.setItem('pi.budget', String(pair[0])); } catch (e) {}
+            try { localStorage.setItem('tau.budget', String(pair[0])); } catch (e) {}
             refreshOldSettings();
             toast(pair[0] ? ('每日上限 ' + pair[1] + ' tokens') : '已关闭每日上限');
           });
@@ -9920,7 +9920,7 @@ var slashCache = { at: 0, prompts: [], skills: [] };
     'ko-KR': 'ko', 'fr-FR': 'fr', 'ru-RU': 'ru', 'es-ES': 'es', 'ar-SA': 'ar' };
   function uiLang() {
     var v = '';
-    try { v = localStorage.getItem('pi.uiLang') || ''; } catch (e) {}
+    try { v = localStorage.getItem('tau.uiLang') || ''; } catch (e) {}
     return UI_LANG_CODES[v] ? v : 'zh-CN';
   }
   function uiLangCode() { return UI_LANG_CODES[uiLang()] || 'zh-CN'; }
@@ -10189,7 +10189,7 @@ var slashCache = { at: 0, prompts: [], skills: [] };
     sheet._piNavReady = true;
     var titleEl = sheet.querySelector('.mi-title');
     var subEl = sheet.querySelector('.mi-sub');
-    var origSub = subEl ? subEl.textContent : 'Pi-NEXT';
+    var origSub = subEl ? subEl.textContent : 'Tau';
     var foot = scroll.querySelector('.mi-foot');
     var nodes = Array.prototype.slice.call(scroll.children).filter(function (n) {
       return n !== foot && n.id !== 'settingsHome' && n.id !== 'settingsPages';
@@ -10367,7 +10367,7 @@ var slashCache = { at: 0, prompts: [], skills: [] };
           var sb = document.createElement('small'); sb.textContent = lg.sub;
           lb.appendChild(nm); lb.appendChild(sb);
           lb.addEventListener('click', function () {
-            try { localStorage.setItem('pi.uiLang', lg.tag); } catch (e) {}
+            try { localStorage.setItem('tau.uiLang', lg.tag); } catch (e) {}
             applyUiLang();
             toast(trTpl('界面语言已切换为 {lang}', { lang: lg.name }));
           });
@@ -10476,7 +10476,7 @@ var slashCache = { at: 0, prompts: [], skills: [] };
   }
 
   // ---------------- notifications / outline / extension status ----------------
-  var NOTICE_KEY = 'pi.notices';
+  var NOTICE_KEY = 'tau.notices';
   function loadNotices() {
     var arr = [];
     try { arr = JSON.parse(localStorage.getItem(NOTICE_KEY) || '[]'); } catch (e) { arr = []; }
@@ -10509,13 +10509,13 @@ var slashCache = { at: 0, prompts: [], skills: [] };
     var b = $('noticeBadge');
     if (!b) return;
     var seen = 0;
-    try { seen = Number(localStorage.getItem('pi.notices.seen') || 0); } catch (e) { seen = 0; }
+    try { seen = Number(localStorage.getItem('tau.notices.seen') || 0); } catch (e) { seen = 0; }
     var n = loadNotices().filter(function (x) { return x.t > seen; }).length;
     b.textContent = n > 9 ? '9+' : (n ? String(n) : '');
     b.classList.toggle('hidden', !n);
   }
   function noticeFilter() {
-    try { return localStorage.getItem('pi.notices.filter') || 'all'; } catch (e) { return 'all'; }
+    try { return localStorage.getItem('tau.notices.filter') || 'all'; } catch (e) { return 'all'; }
   }
   function noticeMatches(n, f) {
     if (f === 'error') return n.kind === 'error';
@@ -10551,7 +10551,7 @@ var slashCache = { at: 0, prompts: [], skills: [] };
         box.appendChild(row);
       });
     }
-    try { localStorage.setItem('pi.notices.seen', String(Date.now())); } catch (e) {}
+    try { localStorage.setItem('tau.notices.seen', String(Date.now())); } catch (e) {}
     updateNoticeBadge();
     showSheetLayer($('noticeSheet'), $('noticeScrim'));
   }
@@ -10564,7 +10564,7 @@ var slashCache = { at: 0, prompts: [], skills: [] };
     b.textContent = n > 9 ? '9+' : (n ? String(n) : '');
     b.classList.toggle('hidden', !n);
   }
-  var TASK_COLLAPSE_KEY = 'pi.tasks.collapsed.v1';
+  var TASK_COLLAPSE_KEY = 'tau.tasks.collapsed.v1';
   var taskTickTimer = null;
   var taskStripSig = '';
 
@@ -10918,8 +10918,8 @@ var slashCache = { at: 0, prompts: [], skills: [] };
   // ---------------- 更新 ----------------
   // 版本号全部来自 bridge.appInfo()（versionName/versionCode 与内置 usr 里的
   // Pi 运行时 package.json），页面里不写死任何版本，Pi 升级后这里自动跟着变。
-  var UPDATE_AUTO_KEY = 'pi.update.autoCheck';
-  var UPDATE_RELEASES = 'https://github.com/sovoyf999/Pi-NEXT2/releases';
+  var UPDATE_AUTO_KEY = 'tau.update.autoCheck';
+  var UPDATE_RELEASES = 'https://github.com/sovoyf999/Tau/releases';
   var updState = { info: null, result: null, checking: false, downloading: false, autoTimer: 0, checkTimer: 0, downloadTimer: 0 };
   // Pi 运行时独立更新：和 APK 完全分开，走运行时自带的 npm。
   var piUpdState = { installed: '', previous: '', canRollback: false, latest: '', busy: false, checked: false };
@@ -11553,7 +11553,7 @@ var slashCache = { at: 0, prompts: [], skills: [] };
   }
 
   var draftTimer = null;
-  function draftKey() { return 'pi.draft.' + (S.sessionFile || (activeSlot ? 'new' + activeSlot : 'new')); }
+  function draftKey() { return 'tau.draft.' + (S.sessionFile || (activeSlot ? 'new' + activeSlot : 'new')); }
   function saveDraft() {
     try { localStorage.setItem(draftKey(), input.value || ''); } catch (e) {}
   }
@@ -12412,9 +12412,9 @@ var slashCache = { at: 0, prompts: [], skills: [] };
     if (pvHasKey(id)) return pvKeyName(id);
     return id;
   }
-  /** 当前记下的默认接口 id（与 pi.defaultModel 配套）。 */
+  /** 当前记下的默认接口 id（与 tau.defaultModel 配套）。 */
   function pvDefaultProviderId() {
-    try { return localStorage.getItem('pi.defaultProvider') || ''; } catch (e) { return ''; }
+    try { return localStorage.getItem('tau.defaultProvider') || ''; } catch (e) { return ''; }
   }
   /** 某个接口名下的模型：优先用 Pi 报上来的真模型，其次用自定义接口里填的清单。 */
   function pvModelsOf(id) {
@@ -12453,7 +12453,7 @@ var slashCache = { at: 0, prompts: [], skills: [] };
   function pvRenderDefaultLine() {
     var dp = pvDefaultProviderId();
     var dm = '';
-    try { dm = localStorage.getItem('pi.defaultModel') || ''; } catch (e) {}
+    try { dm = localStorage.getItem('tau.defaultModel') || ''; } catch (e) {}
     if ($('pvDefault')) $('pvDefault').textContent = dp ? (pvUsingLabel(dp) + (dm ? ' · ' + dm : '')) : '跟随 Pi';
     var b = $('pvDefaultBadge');
     if (b) b.classList.toggle('hidden', !(dp && pvState.sel === 'custom:' + dp));
@@ -14127,7 +14127,7 @@ var slashCache = { at: 0, prompts: [], skills: [] };
     if (noticeFilterBar) noticeFilterBar.addEventListener('click', function (ev) {
       var b = ev.target && ev.target.closest ? ev.target.closest('[data-nf]') : null;
       if (!b) return;
-      try { localStorage.setItem('pi.notices.filter', b.getAttribute('data-nf')); } catch (e) {}
+      try { localStorage.setItem('tau.notices.filter', b.getAttribute('data-nf')); } catch (e) {}
       openNotices();
     });
     $('drawerTasks').addEventListener('click', openTasks);
@@ -14238,7 +14238,7 @@ var slashCache = { at: 0, prompts: [], skills: [] };
     $('editAgents').addEventListener('click', function () { closeSettings(); openConfigEditor('AGENTS.md', '全局 AGENTS.md', 'Pi 的用户级长期说明，放在 ~/.pi/agent/AGENTS.md。', 'settings'); });
     var editMemoryBtn = $('editMemory');
     if (editMemoryBtn) editMemoryBtn.addEventListener('click', function () { closeSettings(); openConfigEditor('MEMORY.md', '长期记忆', '放在 ~/.pi/agent/MEMORY.md。每轮作为参考数据注入；留空即关闭。', 'settings'); });
-    $('openGithub').addEventListener('click', function () { try { bridge.openUrl('https://github.com/sovoyf999/Pi-NEXT2'); } catch (e) {} });
+    $('openGithub').addEventListener('click', function () { try { bridge.openUrl('https://github.com/sovoyf999/Tau'); } catch (e) {} });
     Array.prototype.forEach.call(document.querySelectorAll('[data-accent]'), function (b) {
       b.addEventListener('click', function () { applyAccent(b.getAttribute('data-accent')); toast('强调色已切换'); });
     });
@@ -14426,7 +14426,7 @@ var slashCache = { at: 0, prompts: [], skills: [] };
 
   function setTermFont(n) {
     n = Math.max(9, Math.min(22, n));
-    try { localStorage.setItem('pi.fontSize', String(n)); } catch (e) {}
+    try { localStorage.setItem('tau.fontSize', String(n)); } catch (e) {}
     if (S.term) { S.term.options.fontSize = n; fitTerm(); }
   }
 
@@ -14819,7 +14819,7 @@ var slashCache = { at: 0, prompts: [], skills: [] };
         // 翻一半正是「切成外文还剩中文」的来源之一。切语言时重刷。
         window.piRefreshVersionLabels = function () {
           var dv = $('drawerVersion'); if (dv) dv.textContent = trText('本地运行 · v' + ver);
-          var sv = $('settingsVersion'); if (sv) sv.textContent = 'Pi-NEXT ' + ver;
+          var sv = $('settingsVersion'); if (sv) sv.textContent = 'Tau ' + ver;
           var av = $('aboutVersion'); if (av) av.textContent = ver + ' · ' + trText('本地执行 · 不上传文件');
         };
         window.piRefreshVersionLabels();

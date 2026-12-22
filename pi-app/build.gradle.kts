@@ -15,13 +15,13 @@ android {
     compileSdkMinor = 2
 
     defaultConfig {
-        applicationId = "dev.pidesktop"
+        applicationId = "dev.tau"
         minSdk = 26
         targetSdk = 28
-        // 0.1β 是改名 Pi-NEXT 后的新版本序列（见 ssot/manifest.json 的
+        // 0.1β 是改名 Pi-NEXT、0.3β 是改名 Tau 后的版本序列（见 ssot/manifest.json 的
         // app.versionSeries）。versionCode 仍然单调递增，保证能覆盖安装旧版。
-        versionCode = 112
-        versionName = "0.2.2β"
+        versionCode = 113
+        versionName = "0.3β"
     }
 
     // The keystore is never committed. Generate one locally:

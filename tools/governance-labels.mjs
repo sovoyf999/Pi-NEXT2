@@ -27,7 +27,7 @@ export const LABELS = [
   { name: "impact:breaking", color: "e11d21", description: "破坏性 API/ABI/schema 或行为变更" },
 ];
 
-export function renderShell(repo = "sovoyf999/Pi-NEXT2") {
+export function renderShell(repo = "sovoyf999/Tau") {
   return [
     "#!/bin/sh",
     "set -eu",
@@ -56,7 +56,7 @@ export function applyLabels(repo, runner) {
 function cli(argv) {
   const apply = argv.includes("--apply");
   const i = argv.indexOf("--repo");
-  const repo = i >= 0 && argv[i + 1] ? argv[i + 1] : "sovoyf999/Pi-NEXT2";
+  const repo = i >= 0 && argv[i + 1] ? argv[i + 1] : "sovoyf999/Tau";
   if (apply) {
     const results = applyLabels(repo);
     const bad = results.filter((r) => !r.ok);

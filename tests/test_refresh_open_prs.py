@@ -14,7 +14,7 @@ from scripts import refresh_open_prs as rop
 
 
 class FakeRefreshAPI:
-    repo = "sovoyf999/Pi-NEXT2"
+    repo = "sovoyf999/Tau"
 
     def __init__(self, details: dict[int, dict] | None = None):
         self.updated: list[tuple[int, str]] = []

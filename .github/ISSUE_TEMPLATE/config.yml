@@ -1,5 +1,5 @@
 blank_issues_enabled: false
 contact_links:
   - name: 安全漏洞
-    url: https://github.com/sovoyf999/Pi-NEXT2/blob/main/SECURITY.md
+    url: https://github.com/sovoyf999/Tau/blob/main/SECURITY.md
     about: 请按 SECURITY.md 的渠道私下报告，不要开公开 issue

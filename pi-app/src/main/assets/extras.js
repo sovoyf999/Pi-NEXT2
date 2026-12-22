@@ -211,7 +211,7 @@
 
   // ---- context compaction threshold ----
 
-  var CTX_KEY = 'pi.ctxCompact';   // localStorage: 50-100, percent of the context window
+  var CTX_KEY = 'tau.ctxCompact';   // localStorage: 50-100, percent of the context window
   var CTX_DEFAULT = 90;
   var CTX_MIN = 50;
   var CTX_MAX = 100;
@@ -357,7 +357,7 @@
     var card = document.createElement('div');
     card.setAttribute('role', 'dialog');
     card.setAttribute('aria-modal', 'true');
-    card.setAttribute('aria-label', '关于 Pi-NEXT');
+    card.setAttribute('aria-label', '关于 Tau');
     card.style.cssText = [
       'box-sizing:border-box', 'width:min(340px,100%)',
       'padding:22px 20px 16px', 'border-radius:22px',
@@ -387,7 +387,7 @@
     var idBox = document.createElement('div');
     idBox.style.cssText = 'min-width:0';
     var title = document.createElement('div');
-    title.textContent = 'Pi-NEXT';
+    title.textContent = 'Tau';
     title.style.cssText = 'font-size:18px;font-weight:650;letter-spacing:-.2px;line-height:1.25';
     var ver = document.createElement('div');
     var v = versionName();
@@ -402,7 +402,7 @@
 
     var body = document.createElement('div');
     body.style.cssText = 'font-size:12.5px;line-height:1.7;color:var(--fg2)';
-    body.textContent = '许可说明：这是调试签名的侧载版本，仅供本机个人使用。Pi-NEXT 原创代码以 AGPL-3.0-or-later 发布（v1.6.0 及更早为 MIT；LICENSE 第 13 条覆盖通过网络使用本程序的用户）。Pi 运行时归其作者所有；内置 xterm.js、marked（MIT）、DOMPurify（Apache-2.0 / MPL-2.0）与 OFL 字体按各自许可证分发。';
+    body.textContent = '许可说明：这是调试签名的侧载版本，仅供本机个人使用。Tau 原创代码以 AGPL-3.0-or-later 发布（v1.6.0 及更早为 MIT；LICENSE 第 13 条覆盖通过网络使用本程序的用户）。Pi 运行时归其作者所有；内置 xterm.js、marked（MIT）、DOMPurify（Apache-2.0 / MPL-2.0）与 OFL 字体按各自许可证分发。';
 
     var close = document.createElement('button');
     close.type = 'button';
@@ -491,7 +491,7 @@
         ? JSON.parse(window.AndroidBridge.getPiSettings() || '{}') : {};
       if (s && s.parallel_slots) n = parseInt(s.parallel_slots, 10) || 1;
     } catch (e) {}
-    try { var ls = localStorage.getItem('pi.parallelSlots'); if (ls) n = parseInt(ls, 10) || n; } catch (e) {}
+    try { var ls = localStorage.getItem('tau.parallelSlots'); if (ls) n = parseInt(ls, 10) || n; } catch (e) {}
     return Math.max(1, Math.min(5, n));
   }
 
@@ -502,7 +502,7 @@
 
   function setSlots(n) {
     n = Math.max(1, Math.min(5, n | 0));
-    try { localStorage.setItem('pi.parallelSlots', String(n)); } catch (e) {}
+    try { localStorage.setItem('tau.parallelSlots', String(n)); } catch (e) {}
     try {
       if (window.piSettingsBridge && window.piSettingsBridge.setParallelSlots) window.piSettingsBridge.setParallelSlots(n);
       else if (window.AndroidBridge && window.AndroidBridge.setPiPref) window.AndroidBridge.setPiPref('parallel_slots', String(n));
@@ -557,7 +557,7 @@
       b.setAttribute('data-m', k);
       b.textContent = k === 'on' ? '开启' : '关闭';
       b.addEventListener('click', function () {
-        try { localStorage.setItem('pi.multiAgent', k === 'on' ? '1' : '0'); } catch (e) {}
+        try { localStorage.setItem('tau.multiAgent', k === 'on' ? '1' : '0'); } catch (e) {}
         paintMulti(mc, k === 'on');
         try { if (window.piSettingsBridge && window.piSettingsBridge.toast) window.piSettingsBridge.toast('子代理模式：' + (k === 'on' ? '开' : '关')); } catch (e) {}
       });
@@ -565,7 +565,7 @@
     });
     row.appendChild(mh);
     row.appendChild(mc);
-    paintMulti(mc, (function(){ try { return localStorage.getItem('pi.multiAgent') !== '0'; } catch (e) { return true; } })());
+    paintMulti(mc, (function(){ try { return localStorage.getItem('tau.multiAgent') !== '0'; } catch (e) { return true; } })());
     card.appendChild(row);
     paint(row, n);
   }

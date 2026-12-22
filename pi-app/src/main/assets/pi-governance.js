@@ -1,5 +1,5 @@
 /**
- * Pi-NEXT — local-first governance workflow extension.
+ * Tau — local-first governance workflow extension.
  *
  * Default `PI_GOVERNANCE_MODE=local`: no GitHub, no `gh`, no network.
  * `.pi/board.md` is the task source of truth, `.pi/gate.json` declares the
