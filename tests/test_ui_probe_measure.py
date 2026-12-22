@@ -59,7 +59,7 @@ class ParseTests(unittest.TestCase):
         orig = m.run_adb
         m.run_adb = fake
         try:
-            out = m.collect("serial-1", "dev.pidesktop")
+            out = m.collect("serial-1", "dev.tau")
         finally:
             m.run_adb = orig
         self.assertEqual(out["frames"]["frames"], 1)

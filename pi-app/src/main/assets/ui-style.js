@@ -3,7 +3,7 @@
    并且要等 Vue 设置页挂载好才能往里注入那一行。
 
    两套风格的实际样式全在 ui-style.css，这里只负责：
-     1. 读写 localStorage 的 pi.uiStyle
+     1. 读写 localStorage 的 tau.uiStyle
      2. 切 body 上的 .ui-miuix / .ui-material
      3. 在设置页注入「界面风格」那一行
      4. 把风格告诉原生侧（底栏图标与状态栏要跟着变）
@@ -11,7 +11,7 @@
 (function () {
   'use strict';
 
-  var KEY = 'pi.uiStyle';
+  var KEY = 'tau.uiStyle';
   var STYLES = [
     {
       id: 'miuix',

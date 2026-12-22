@@ -1,5 +1,5 @@
 /**
- * Pi-NEXT — webfetch tool (OpenCode/Claude-Code-style URL fetcher).
+ * Tau — webfetch tool (OpenCode/Claude-Code-style URL fetcher).
  *
  * Only http/https URLs are accepted; credentials embedded in URLs are rejected.
  * Responses are bounded by time and size, HTML is reduced to readable text
@@ -70,7 +70,7 @@ export async function fetchWebPage(rawUrl, opts) {
       redirect: "follow",
       signal: controller.signal,
       headers: {
-        "User-Agent": "PiDesktop-WebFetch/1.0",
+        "User-Agent": "Tau-WebFetch/1.0",
         "Accept": "text/html,text/plain,application/json,*/*;q=0.8",
       },
     });

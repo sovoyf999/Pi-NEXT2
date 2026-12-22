@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Measure Pi-NEXT UI smoothness and memory on a real Android device.
+"""Measure Tau UI smoothness and memory on a real Android device.
 
 Development-only probe. It is NOT bundled into the APK and is NOT a correctness gate.
 It uses `adb shell dumpsys gfxinfo <package> framestats` and `dumpsys meminfo <package>`,
@@ -71,7 +71,7 @@ def collect(serial: str | None, package: str) -> dict:
 
 def parse_args(argv: Iterable[str] | None = None) -> argparse.Namespace:
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--package", default="dev.pidesktop")
+    p.add_argument("--package", default="dev.tau")
     p.add_argument("--serial", default=None, help="adb device serial (optional)")
     p.add_argument("--out", default=None, help="write JSON report to this file")
     return p.parse_args(list(argv) if argv is not None else None)

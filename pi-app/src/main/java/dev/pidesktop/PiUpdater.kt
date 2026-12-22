@@ -31,7 +31,7 @@ internal class PiUpdater private constructor() {
     }
 
     companion object {
-        private const val TAG = "PiDesktop"
+        private const val TAG = "Tau"
         private const val PKG = "@earendil-works/pi-coding-agent"
         private const val DIST_TAGS =
             "https://registry.npmjs.org/-/package/@earendil-works%2fpi-coding-agent/dist-tags"
@@ -94,7 +94,7 @@ internal class PiUpdater private constructor() {
                 conn.connectTimeout = 8000
                 conn.readTimeout = 10000
                 conn.setRequestProperty("Accept", "application/json")
-                conn.setRequestProperty("User-Agent", "PiDesktop-Android")
+                conn.setRequestProperty("User-Agent", "Tau-Android")
                 val code = conn.responseCode
                 if (code < 200 || code >= 300) return err("npm 返回 HTTP $code")
                 val text = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }

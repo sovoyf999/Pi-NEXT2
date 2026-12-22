@@ -64,7 +64,7 @@ if (!chrome) {
   });
   fake.appInfo = function () { return JSON.stringify({ versionName: '0.1β', versionCode: 109, piVersion: '1.9.1', piVersionState: 'ok' }); };
   fake.getParallelSlots = function () { return 1; };
-  fake.workspacePath = function () { return '/data/user/0/dev.pidesktop/files/home/workspace'; };
+  fake.workspacePath = function () { return '/data/user/0/dev.tau/files/home/workspace'; };
   window.AndroidBridge = fake;
 
   function b64(s) {

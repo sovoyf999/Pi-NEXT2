@@ -1941,13 +1941,13 @@ class PiService : Service(), RuntimeInstaller.Progress {
     }
 
     companion object {
-        private const val TAG = "PiDesktop"
+        private const val TAG = "Tau"
         private const val CHANNEL = "pi.session"
         private const val LIVE_CHANNEL = "pi.progress"
         private const val NOTIF_ID = 101
         private const val LIVE_ID = 102
         /** 组件安装期间占前台服务用（关窗口/切后台继续下）。 */
-        const val ACTION_COMPONENT = "dev.pidesktop.action.COMPONENT"
+        const val ACTION_COMPONENT = "dev.tau.action.COMPONENT"
         private const val HISTORY_MAX = 256 * 1024
 
         /** Set by MainActivity; background replies still need a notification. */
@@ -1973,7 +1973,7 @@ class PiService : Service(), RuntimeInstaller.Progress {
 
         /** 定时任务是否还有一轮在跑（含排队未发）。ScheduleReceiver 到点时据此跳过，不叠加。 */
         @JvmStatic
-        fun defaultAgentsMd(): String = """# Pi-NEXT 工作准则
+        fun defaultAgentsMd(): String = """# Tau 工作准则
 
 你是这台安卓设备上的本地工程代理，在用户的真实工作区里改真实文件。
 用户的诉求通常是「把事做完」而不是「解释一下」：能动手就直接动手，不要只给建议。

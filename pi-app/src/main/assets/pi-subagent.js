@@ -1,5 +1,5 @@
 /**
- * Pi-NEXT — orchestrator / sub-agent tool.
+ * Tau — orchestrator / sub-agent tool.
  *
  * The main Pi session acts as the 主理人 (orchestrator): it can split a job
  * into up to three independent prompts and this tool runs each one in its own

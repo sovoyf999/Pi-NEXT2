@@ -206,7 +206,7 @@ class GitHubAPI:
             "Accept": "application/vnd.github+json",
             "Authorization": f"Bearer {self.token}",
             "X-GitHub-Api-Version": "2022-11-28",
-            "User-Agent": "pi-next2-agent-lanes",
+            "User-Agent": "tau-agent-lanes",
         }
         if data is not None:
             headers["Content-Type"] = "application/json"

@@ -1,17 +1,17 @@
-# Pi-NEXT
+# Tau
 
-<img src="pi-app/src/main/res/drawable/icon.png" width="96" align="right" alt="Pi-NEXT 图标">
+<img src="pi-app/src/main/res/drawable/icon.png" width="96" align="right" alt="Tau 图标">
 
 **把一台安卓设备变成可以随身携带的本地 AI 工作站。**
 
-Pi-NEXT 在手机上直接运行官方 [Pi](https://pi.dev) 编码 agent。运行时、文件、会话、密钥全部在
+Tau 在手机上直接运行官方 [Pi](https://pi.dev) 编码 agent。运行时、文件、会话、密钥全部在
 设备本地：agent 在应用私有工作区里读写文件、执行命令、跑构建、处理媒体，模型只负责思考，
 工具调用都在手机上真实执行。不依赖远程开发机，不上传你的文件。
 
 [English](README.en.md) · [更新日志](CHANGELOG.md) · [安全边界](SECURITY.md) · [第三方组件](THIRD-PARTY.md)
 
-[![Release](https://img.shields.io/github/v/release/sovoyf999/Pi-NEXT2?label=release)](https://github.com/sovoyf999/Pi-NEXT2/releases/latest)
-[![License](https://img.shields.io/github/license/sovoyf999/Pi-NEXT2)](LICENSE)
+[![Release](https://img.shields.io/github/v/release/sovoyf999/Tau?label=release)](https://github.com/sovoyf999/Tau/releases/latest)
+[![License](https://img.shields.io/github/license/sovoyf999/Tau)](LICENSE)
 ![Android 8+](https://img.shields.io/badge/Android-8%2B%20arm64-3ddc84)
 ![Pi](https://img.shields.io/badge/Pi-1.9.x-111111)
 
@@ -40,7 +40,7 @@ Pi-NEXT 在手机上直接运行官方 [Pi](https://pi.dev) 编码 agent。运�
 ## 它解决什么问题
 
 手机上的 agent 通常只是远程服务的遥控器：文件在云端、命令在别人的机器上、断网就停摆。
-Pi-NEXT 反过来——运行时、文件、会话、密钥全部在设备本地，模型只负责思考，工具调用都在手机上
+Tau 反过来——运行时、文件、会话、密钥全部在设备本地，模型只负责思考，工具调用都在手机上
 真实执行。
 
 适合这些场景：
@@ -54,7 +54,7 @@ Pi-NEXT 反过来——运行时、文件、会话、密钥全部在设备本地
 
 ## 快速开始
 
-1. 从 [Releases](https://github.com/sovoyf999/Pi-NEXT2/releases/latest) 下载 APK 并安装
+1. 从 [Releases](https://github.com/sovoyf999/Tau/releases/latest) 下载 APK 并安装
    （arm64-v8a，Android 8 以上）。
 2. 首次启动会展开本地运行时（约 335 MB 解压后），界面上有进度提示，等它完成。
    首次启动会有一个五步向导：本地优先 → 模型接口 → 权限 → 常用库（必装基础库装完才能进入主界面）→ 完成。
@@ -64,7 +64,7 @@ Pi-NEXT 反过来——运行时、文件、会话、密钥全部在设备本地
 
 | 项 | 值 |
 | --- | --- |
-| 包名 | `dev.pidesktop` |
+| 包名 | `dev.tau` |
 | 签名 | 调试签名侧载包（不在 Google Play） |
 | ABI | 仅 `arm64-v8a` |
 | `minSdk` / `targetSdk` / `compileSdk` | 26 / 28 / 37 |
@@ -292,7 +292,7 @@ Python/pip、ffmpeg 等，解压后约 335 MB）——它通过 Releases 分发�
 APK 里取出：
 
 ```sh
-unzip -p PiDesktop-*.apk assets/usr.tar.xz > pi-app/src/main/assets/usr.tar.xz
+unzip -p Tau-*.apk assets/usr.tar.xz > pi-app/src/main/assets/usr.tar.xz
 python3 tools/check-runtime-pack.py pi-app/src/main/assets/usr.tar.xz
 ```
 

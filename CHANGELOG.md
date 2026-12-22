@@ -1,6 +1,6 @@
 # 更新日志
 
-本文件记录 Pi-NEXT 的发布变更，只保留当前版本序列（`versionSeries = "pi-next"`）。
+本文件记录 Tau 的发布变更，只保留当前版本序列（`versionSeries = "tau"`）。
 改名前的历史条目已随仓库重置移除。
 
 ## 版本与发布约定
@@ -8,7 +8,20 @@
 - `versionCode` 单调递增，`versionName` 为 `0.1β` 这类带标签的形式。
 - 两者只在 `pi-app/build.gradle.kts` 里定义一次，是唯一来源；`SECURITY.md` 与 `AGENTS.md`
   的版本基线必须与之逐字一致，由 `tools/verify-governance.mjs` 强制校验。
-- 安装包 `dev.pidesktop`，arm64-v8a，`minSdk 26` / `targetSdk 28` / `compileSdk 37.2`，调试签名侧载。
+- 安装包 `dev.tau`，arm64-v8a，`minSdk 26` / `targetSdk 28` / `compileSdk 37.2`，调试签名侧载。
+
+---
+
+## 0.3β — versionCode 113
+
+主题：**项目正式更名为 Tau（τ = 2π）**，应用标识与仓库名一次性切换到 Tau。`versionCode` 112 → 113。
+
+- **应用标识**：`applicationId` 由 `dev.pidesktop` 改为 `dev.tau`（`namespace` 暂保留 `dev.pidesktop`，源码目录分步迁移）；`ssot/manifest.json` 新增 `namespace` 字段，`verify-governance.mjs` 按 `app.namespace` 校验。
+- **用户可见名称**：应用名、启动页、设置页、关于卡片、欢迎向导、miuix 设置页与 8 语字典统一为 `Tau`；`README`、`NOTICE`、`THIRD-PARTY`、`CONTRIBUTING`、`GOVERNANCE`、`SUPPORT`、`SECURITY`、`AGENTS` 与 `CHANGELOG` 同步更名，GitHub 仓库地址改为 `sovoyf999/Tau`。
+- **视觉标识**：启动图标、自适应图标前景（`ic_launcher_foreground.xml` 与各密度 `ic_launcher.png`）、通知小图标 `icon.png` 与应用内 `#i-pi-mark` 品牌符号全部换成 τ 标识（珊瑚色顶横 + 蓝色竖干与右弯脚）；窗口标题同步为 `Tau`。
+- **本地存储键**：WebView `localStorage` 前缀由 `pi.*` 切换为 `tau.*`（新包名全新数据目录，无需迁移）；`index.html` 首帧主题/风格/强调色读取、`ui-style.js`、`extras.js` 与 `app.ts` 全量同步，门禁断言一并更新。
+- **工程标识**：`FileProvider` authority `dev.tau.files`、Shizuku provider `dev.tau.shizuku`、OAuth 回调 scheme `dev.tau`、定时任务 action `dev.tau.*`、组件广播 action `dev.tau.action.COMPONENT`、User-Agent 与日志 tag、备份 MANIFEST 头、Termux 等长前缀别名（`/data/data/dev.tau/xxxxxxxx`）同步切换；`permission-extension.js` 与 `pi-permission.js` 保持字节一致。
+- **门禁**：`verify-governance.mjs` 支持独立 `namespace` 与 `applicationId`；`verify-preview-dock` / `verify-think-split` / `verify-ui-style` / `verify-termux-packages` 及 Python 单测中的包名、仓库名、存储键断言同步更新，并为 `ssot.app.namespace` 漂移补了负例自测；`verify-webview-ui.mjs` 探针改为在 `get_state` 返回后同步读取状态文字，避免被启动闸门每 500ms 写入的「展开运行时」抢跑造成偶发假失败；`frozen-manifest.json` 刷新。
 
 ---
 
@@ -1596,7 +1609,7 @@ Java 侧 `MediaServer.mimeOf()` 与 `ScheduleReceiver.rescheduleAll()` 的调用
 
 ## 1.1.3 及更早
 
-见 [Releases](https://github.com/sovoyf999/Pi-NEXT2/releases)。
+见 [Releases](https://github.com/sovoyf999/Tau/releases)。
 
 ---
 

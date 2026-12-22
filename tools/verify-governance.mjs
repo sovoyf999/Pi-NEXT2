@@ -147,7 +147,9 @@ if (vc && vn) {
     const grab = (re) => { const m = gradleApp.match(re); return m ? m[1] : ""; };
     const gNamespace = grab(/namespace\s*=\s*"([^"]+)"/);
     const gAppId = grab(/applicationId\s*=\s*"([^"]+)"/);
-    must(gNamespace === app.applicationId, `ssot/gradle: namespace 与 ssot.app.applicationId 不一致（${gNamespace} vs ${app.applicationId}）`);
+    const expectedNs = app.namespace || app.applicationId;
+    must(typeof expectedNs === "string" && expectedNs.length > 0, "ssot: app.namespace 必须是非空字符串");
+    must(gNamespace === expectedNs, `ssot/gradle: namespace 与 ssot.app.namespace 不一致（${gNamespace} vs ${expectedNs}）`);
     must(gAppId === app.applicationId, `ssot/gradle: applicationId 与 ssot.app.applicationId 不一致（${gAppId} vs ${app.applicationId}）`);
     const gMin = grab(/minSdk\s*=\s*(\d+)/);
     const gTarget = grab(/targetSdk\s*=\s*(\d+)/);

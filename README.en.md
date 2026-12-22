@@ -1,18 +1,18 @@
-# Pi-NEXT
+# Tau
 
-<img src="pi-app/src/main/res/drawable/icon.png" width="96" align="right" alt="Pi-NEXT icon">
+<img src="pi-app/src/main/res/drawable/icon.png" width="96" align="right" alt="Tau icon">
 
 **Turn an Android device into a portable local AI workstation.**
 
-Pi-NEXT runs the official [Pi](https://pi.dev) coding agent directly on the phone. The runtime,
+Tau runs the official [Pi](https://pi.dev) coding agent directly on the phone. The runtime,
 files, sessions and keys all live on the device: the agent reads and writes files, runs commands,
 builds projects and processes media inside an app-private workspace, while the model only supplies
 the thinking. Nothing is executed on a remote IDE server and your files are never uploaded.
 
 [简体中文](README.md) · [Changelog](CHANGELOG.md) · [Security](SECURITY.md) · [Third-party](THIRD-PARTY.md)
 
-[![Release](https://img.shields.io/github/v/release/sovoyf999/Pi-NEXT2?label=release)](https://github.com/sovoyf999/Pi-NEXT2/releases/latest)
-[![License](https://img.shields.io/github/license/sovoyf999/Pi-NEXT2)](LICENSE)
+[![Release](https://img.shields.io/github/v/release/sovoyf999/Tau?label=release)](https://github.com/sovoyf999/Tau/releases/latest)
+[![License](https://img.shields.io/github/license/sovoyf999/Tau)](LICENSE)
 ![Android 8+](https://img.shields.io/badge/Android-8%2B%20arm64-3ddc84)
 ![Pi](https://img.shields.io/badge/Pi-1.9.x-111111)
 
@@ -41,7 +41,7 @@ the thinking. Nothing is executed on a remote IDE server and your files are neve
 ## The problem it solves
 
 An agent on a phone is usually a remote control for a cloud service: the files are in the cloud, the
-commands run on someone else's machine, and everything stops when the network does. Pi-NEXT
+commands run on someone else's machine, and everything stops when the network does. Tau
 inverts that — runtime, files, sessions and keys are local; the model only thinks, and every tool
 call executes on the phone.
 
@@ -56,7 +56,7 @@ Good fits:
 
 ## Quick start
 
-1. Download the APK from [Releases](https://github.com/sovoyf999/Pi-NEXT2/releases/latest) and
+1. Download the APK from [Releases](https://github.com/sovoyf999/Tau/releases/latest) and
    install it (arm64-v8a, Android 8+).
 2. The first launch extracts the bundled runtime (~335 MB unpacked) with an on-screen progress
    indicator. A five-step wizard covers local-first, model endpoint, permissions, common libraries (the required base libraries must finish installing before the main UI opens) and done.
@@ -68,7 +68,7 @@ Good fits:
 
 | Item | Value |
 | --- | --- |
-| Package | `dev.pidesktop` |
+| Package | `dev.tau` |
 | Signing | Debug-signed sideload build (not on Google Play) |
 | ABI | `arm64-v8a` only |
 | `minSdk` / `targetSdk` / `compileSdk` | 26 / 28 / 37 |
@@ -330,7 +330,7 @@ bash, git, Python/pip, ffmpeg; ≈ 335 MB unpacked) — it ships through Release
 any release APK:
 
 ```sh
-unzip -p PiDesktop-*.apk assets/usr.tar.xz > pi-app/src/main/assets/usr.tar.xz
+unzip -p Tau-*.apk assets/usr.tar.xz > pi-app/src/main/assets/usr.tar.xz
 python3 tools/check-runtime-pack.py pi-app/src/main/assets/usr.tar.xz
 ```
 

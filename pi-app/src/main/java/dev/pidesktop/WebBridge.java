@@ -1501,7 +1501,7 @@ final class WebBridge {
             if (f == null || !f.isFile()) return fileError("文件不存在");
             if (f.length() > 2L * 1024 * 1024 * 1024) return fileError("文件超过 2 GB");
             android.net.Uri uri = androidx.core.content.FileProvider.getUriForFile(
-                    host, "dev.pidesktop.files", f);
+                    host, "dev.tau.files", f);
             String n = f.getName().toLowerCase(java.util.Locale.US);
             String mime = n.endsWith(".png") ? "image/png" : n.endsWith(".jpg") || n.endsWith(".jpeg") ? "image/jpeg"
                     : n.endsWith(".gif") ? "image/gif" : n.endsWith(".webp") ? "image/webp"
@@ -1527,7 +1527,7 @@ final class WebBridge {
             if (f == null || !f.isFile()) return fileError("APK 不存在");
             if (!f.getName().toLowerCase(java.util.Locale.US).endsWith(".apk")) return fileError("不是 APK 文件");
             android.net.Uri uri = androidx.core.content.FileProvider.getUriForFile(
-                    host, "dev.pidesktop.files", f);
+                    host, "dev.tau.files", f);
             Intent i = new Intent(Intent.ACTION_VIEW);
             i.setDataAndType(uri, "application/vnd.android.package-archive");
             i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
@@ -2216,7 +2216,7 @@ final class WebBridge {
             if (android.os.Build.VERSION.SDK_INT >= 26) host.startForegroundService(svc);
             else host.startService(svc);
         } catch (Throwable t) {
-            Log.e("PiDesktop", "runScheduleNow failed", t);
+            Log.e("Tau", "runScheduleNow failed", t);
         }
     }
 
@@ -2245,7 +2245,7 @@ final class WebBridge {
             try { if (legacy.isFile()) legacy.delete(); } catch (Throwable ignored) { }
             ScheduleReceiver.rescheduleAll(host);
         } catch (Throwable t) {
-            Log.e("PiDesktop", "setSchedules failed", t);
+            Log.e("Tau", "setSchedules failed", t);
         }
     }
 
@@ -2679,7 +2679,7 @@ final class WebBridge {
                 }
                 java.util.zip.ZipEntry m = new java.util.zip.ZipEntry("MANIFEST.txt");
                 zos.putNextEntry(m);
-                zos.write(("Pi-NEXT backup\ncreated=" + stamp + "\nformat=pibk1\nincludeKeys=" + (keys ? "1" : "0")
+                zos.write(("Tau backup\ncreated=" + stamp + "\nformat=pibk1\nincludeKeys=" + (keys ? "1" : "0")
                         + "\nnote=" + (keys ? "contains API keys, encrypted" : "API keys and auth.json are excluded") + "\n")
                         .getBytes("UTF-8"));
                 zos.closeEntry();
@@ -4497,7 +4497,7 @@ final class WebBridge {
             conn.setInstanceFollowRedirects(false);
             if (bearer) conn.setRequestProperty("Authorization", "Bearer " + key);
             conn.setRequestProperty("Accept", "application/json");
-            conn.setRequestProperty("User-Agent", "PiDesktop-Android");
+            conn.setRequestProperty("User-Agent", "Tau-Android");
             int code = conn.getResponseCode();
             java.io.InputStream is = code >= 400 ? conn.getErrorStream() : conn.getInputStream();
             StringBuilder sb = new StringBuilder();
@@ -4854,13 +4854,13 @@ final class WebBridge {
     public String checkUpdate() {
         java.net.HttpURLConnection conn = null;
         try {
-            String api = "https://api.github.com/repos/sovoyf999/Pi-NEXT2/releases/latest";
+            String api = "https://api.github.com/repos/sovoyf999/Tau/releases/latest";
             conn = (java.net.HttpURLConnection) new java.net.URL(api).openConnection();
             conn.setRequestMethod("GET");
             conn.setConnectTimeout(8000);
             conn.setReadTimeout(10000);
             conn.setRequestProperty("Accept", "application/vnd.github+json");
-            conn.setRequestProperty("User-Agent", "PiDesktop-Android");
+            conn.setRequestProperty("User-Agent", "Tau-Android");
             int code = conn.getResponseCode();
             if (code < 200 || code >= 300) {
                 return "{\"ok\":false,\"status\":" + code + ",\"detail\":\"GitHub 返回 HTTP " + code + "\"}";
@@ -5002,7 +5002,7 @@ final class WebBridge {
                 c.setConnectTimeout(10000);
                 c.setReadTimeout(20000);
                 c.setInstanceFollowRedirects(false);
-                c.setRequestProperty("User-Agent", "PiDesktop-Android");
+                c.setRequestProperty("User-Agent", "Tau-Android");
                 int code = c.getResponseCode();
                 if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308) {
                     String loc = c.getHeaderField("Location");
@@ -5197,7 +5197,7 @@ final class WebBridge {
         try {
             host.requestStoragePermissions();
         } catch (Throwable t) {
-            Log.w("PiDesktop", "requestStorageAccess: " + t);
+            Log.w("Tau", "requestStorageAccess: " + t);
         }
     }
 
@@ -5883,7 +5883,7 @@ final class WebBridge {
                 }
             });
         } catch (Throwable t) {
-            Log.w("PiDesktop", "copyText failed", t);
+            Log.w("Tau", "copyText failed", t);
         }
     }
 
@@ -5982,7 +5982,7 @@ final class WebBridge {
                 }
             });
         } catch (Throwable t) {
-            Log.w("PiDesktop", "copyLog failed", t);
+            Log.w("Tau", "copyLog failed", t);
         }
     }
 }

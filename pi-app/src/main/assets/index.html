@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file: 'unsafe-inline'; style-src 'self' file: 'unsafe-inline'; img-src 'self' file: data: blob: http://127.0.0.1:*; font-src 'self' file: data:; media-src 'self' file: data: blob: http://127.0.0.1:*; connect-src 'self' file: http://127.0.0.1:* http://localhost:* ws://127.0.0.1:* ws://localhost:*; frame-src 'self' file: data: blob:; child-src 'self' file: data: blob:; base-uri 'none'; form-action 'none'">
 <meta name="color-scheme" content="light dark">
-<title>Pi</title>
+<title>Tau</title>
 <link rel="stylesheet" href="xterm.css">
 <link rel="stylesheet" href="app.css">
 <link rel="stylesheet" href="liquid-glass.css">
@@ -15,15 +15,15 @@
 <link rel="stylesheet" href="ui-style.css">
 </head>
 <body class="light native-shell">
-<script>(function(){try{var t=localStorage.getItem('pi.theme')||'system';var dark=t==='dark'||(t==='system'&&window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches);document.body.classList.toggle('dark',dark);document.body.classList.toggle('light',!dark);document.documentElement.classList.toggle('m-theme-dark',dark);document.documentElement.style.backgroundColor=dark?'#111214':'#f2f3f5';
+<script>(function(){try{var t=localStorage.getItem('tau.theme')||'system';var dark=t==='dark'||(t==='system'&&window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches);document.body.classList.toggle('dark',dark);document.body.classList.toggle('light',!dark);document.documentElement.classList.toggle('m-theme-dark',dark);document.documentElement.style.backgroundColor=dark?'#111214':'#f2f3f5';
 // 界面风格也要在首帧前定下来，否则会先闪一下默认风格。
-var us=localStorage.getItem('pi.uiStyle')==='material'?'material':'miuix';document.body.classList.add('ui-'+us);document.body.setAttribute('data-ui-style',us);
+var us=localStorage.getItem('tau.uiStyle')==='material'?'material':'miuix';document.body.classList.add('ui-'+us);document.body.setAttribute('data-ui-style',us);
 // 强调色：保存过的颜色要在首帧前画上，否则会先按 CSS 默认色画一帧，再被 app.js 改掉。
 // 没保存过时不写内联 —— CSS 默认值已与 app.js 的默认色（#0071e3）一致；写了内联会盖住层叠，CSS 变量门禁就测不到真值。
-var ac=localStorage.getItem('pi.accent')||'';var am=/^#?([0-9a-f]{6})([0-9a-f]{2})?$/i.exec(ac);if(am){ac='#'+am[1]+(am[2]||'');var n=parseInt(am[1],16),r=(n>>16)&255,g=(n>>8)&255,b=n&255;function ch(v){v/=255;return v<=.03928?v/12.92:Math.pow((v+.055)/1.055,2.4)}var lum=.2126*ch(r)+.7152*ch(g)+.0722*ch(b);document.body.style.setProperty('--accent',ac);document.body.style.setProperty('--on-accent',lum>.179?'#101215':'#ffffff');document.body.style.setProperty('--accent-text',ac);}}catch(e){}})();</script>
+var ac=localStorage.getItem('tau.accent')||'';var am=/^#?([0-9a-f]{6})([0-9a-f]{2})?$/i.exec(ac);if(am){ac='#'+am[1]+(am[2]||'');var n=parseInt(am[1],16),r=(n>>16)&255,g=(n>>8)&255,b=n&255;function ch(v){v/=255;return v<=.03928?v/12.92:Math.pow((v+.055)/1.055,2.4)}var lum=.2126*ch(r)+.7152*ch(g)+.0722*ch(b);document.body.style.setProperty('--accent',ac);document.body.style.setProperty('--on-accent',lum>.179?'#101215':'#ffffff');document.body.style.setProperty('--accent-text',ac);}}catch(e){}})();</script>
 
 <svg id="icon-sprite" width="0" height="0" aria-hidden="true" style="position:absolute;overflow:hidden">
-  <symbol id="i-pi-mark" viewBox="0 0 800 800"><path fill="#F09082" d="M165.29 165.29H517.36V400H400V282.65H165.29Z"/><path fill="#4D9ABF" d="M165.29 282.65H282.65V400H400V517.36H282.65V634.72H165.29Z"/><path fill="#F1BE58" d="M517.36 400H634.72V634.72H517.36Z"/></symbol>
+  <symbol id="i-pi-mark" viewBox="0 0 800 800"><path style="fill:none;stroke:#F09082;stroke-width:115;stroke-linecap:round" d="M222 232.5H578"/><path style="fill:none;stroke:#4D9ABF;stroke-width:112;stroke-linecap:round;stroke-linejoin:round" d="M400 290V520C400 590 440 620 505 620H560"/></symbol>
   <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
   <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.4-3.4"/></symbol>
   <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7.5A2.5 2.5 0 0 1 5.5 5H10l2 2h6.5A2.5 2.5 0 0 1 21 9.5v7A2.5 2.5 0 0 1 18.5 19h-13A2.5 2.5 0 0 1 3 16.5z"/></symbol>
@@ -87,7 +87,7 @@ var ac=localStorage.getItem('pi.accent')||'';var am=/^#?([0-9a-f]{6})([0-9a-f]{2
     <button id="menuBtn" class="icon-btn" aria-label="菜单"><svg class="icon"><use href="#i-menu"></use></svg></button>
     <span class="tb-mark" aria-hidden="true"><svg class="icon pi-mark"><use href="#i-pi-mark"></use></svg></span>
     <div class="titles">
-      <div id="title">Pi</div>
+      <div id="title">Tau</div>
       <div id="subtitle">workspace</div>
     </div>
     <div class="top-actions">
@@ -107,7 +107,7 @@ var ac=localStorage.getItem('pi.accent')||'';var am=/^#?([0-9a-f]{6})([0-9a-f]{2
     <div id="empty" class="empty">
       <div class="big-logo"><svg class="icon pi-mark" aria-hidden="true"><use href="#i-pi-mark"></use></svg></div>
       <div class="empty-title">有什么要做的？</div>
-      <div class="empty-sub">Pi 会在本地工作区里读写文件、跑命令。</div>
+      <div class="empty-sub">Tau 会在本地工作区里读写文件、跑命令。</div>
       <div class="home-grid">
         <button class="home-card" id="homeResume"><span class="home-k">继续上次</span><b>—</b><small>—</small></button>
         <button class="home-card" id="homeUsage"><span class="home-k">今日用量</span><b>—</b><small>tokens</small></button>
@@ -237,7 +237,7 @@ var ac=localStorage.getItem('pi.accent')||'';var am=/^#?([0-9a-f]{6})([0-9a-f]{2
   <aside id="drawer" class="hidden" aria-label="会话与工具">
     <div class="dw-top">
       <span class="dw-logo"><svg class="icon pi-mark" aria-hidden="true"><use href="#i-pi-mark"></use></svg></span>
-      <div class="dw-id"><b>Pi</b><small id="drawerVersion">本地运行</small></div>
+      <div class="dw-id"><b>Tau</b><small id="drawerVersion">本地运行</small></div>
       <button class="dw-close" id="drawerClose" aria-label="收起"><svg class="icon"><use href="#i-x"></use></svg></button>
     </div>
     <button class="dw-new" id="drawerNew"><span class="dw-plus"><svg class="icon"><use href="#i-plus"></use></svg></span><span>新建对话</span></button>
@@ -626,7 +626,7 @@ var ac=localStorage.getItem('pi.accent')||'';var am=/^#?([0-9a-f]{6})([0-9a-f]{2
       <div class="mi-row mcp-inline-row"><span class="mi-row-main"><b>只在手动调用时使用</b><small>disable-model-invocation：模型不会自己挑它，只能 /skill:名字</small></span><button class="mi-switch" id="skillHidden">关</button></div>
       <label class="field-label">正文（Markdown，写具体步骤和命令）</label>
       <textarea id="skillBodyText" class="login-input mcp-skill-body" rows="10" placeholder="# PDF 工具&#10;&#10;拆页：`qpdf --split-pages ...`" spellcheck="false"></textarea>
-      <div class="mcp-note">保存后 Pi 会自动重载，斜杠菜单里就能看到 /skill:目录名。</div>
+      <div class="mcp-note">保存后 Tau 会自动重载，斜杠菜单里就能看到 /skill:目录名。</div>
       <div id="skillEditError" class="auth-status"></div>
     </div>
   </div>
@@ -724,7 +724,7 @@ var ac=localStorage.getItem('pi.accent')||'';var am=/^#?([0-9a-f]{6})([0-9a-f]{2
       <div class="mi-card">
         <div class="mi-row">
           <span class="mi-ico"><svg class="icon"><use href="#i-pi-mark"></use></svg></span>
-          <span class="mi-row-main"><b>Pi-NEXT</b><small id="updAppVer">—</small></span>
+          <span class="mi-row-main"><b>Tau</b><small id="updAppVer">—</small></span>
           <span class="upd-state" id="updAppState"></span>
         </div>
         <div class="mi-row">
@@ -912,7 +912,7 @@ var ac=localStorage.getItem('pi.accent')||'';var am=/^#?([0-9a-f]{6})([0-9a-f]{2
   <div id="settingsSheet" class="settings-page hidden">
     <header class="mi-top">
       <button id="settingsClose" class="mi-back" aria-label="返回">←</button>
-      <div class="mi-top-text"><div class="mi-title" data-i18n>设置</div><div class="mi-sub" id="settingsVersion">Pi-NEXT</div></div>
+      <div class="mi-top-text"><div class="mi-title" data-i18n>设置</div><div class="mi-sub" id="settingsVersion">Tau</div></div>
     </header>
     <div class="mi-scroll">
       <div class="mi-sec">模型与思考</div>
@@ -1014,17 +1014,17 @@ var ac=localStorage.getItem('pi.accent')||'';var am=/^#?([0-9a-f]{6})([0-9a-f]{2
           <span class="mi-chev">›</span>
         </button>
         <button class="mi-row" id="openHelpRow"><span class="mi-ico"><svg class="icon"><use href="#i-book"></use></svg></span><span class="mi-row-main"><b>帮助与手势</b><small>快捷操作、手势、数据位置</small></span><span class="mi-chev">›</span></button>
-        <button class="mi-row" id="openGithub"><span class="mi-ico">⌂</span><span class="mi-row-main"><b>GitHub 项目</b><small>sovoyf999/Pi-NEXT2</small></span><span class="mi-chev">›</span></button>
-        <div class="mi-row"><span class="mi-ico">ⓘ</span><span class="mi-row-main"><b>Pi-NEXT</b><small id="aboutVersion">本地执行 · 不上传文件</small></span></div>
+        <button class="mi-row" id="openGithub"><span class="mi-ico">⌂</span><span class="mi-row-main"><b>GitHub 项目</b><small>sovoyf999/Tau</small></span><span class="mi-chev">›</span></button>
+        <div class="mi-row"><span class="mi-ico">ⓘ</span><span class="mi-row-main"><b>Tau</b><small id="aboutVersion">本地执行 · 不上传文件</small></span></div>
       </div>
       <div class="mi-foot" id="settingsFoot">本地运行时 · 调试签名的侧载版本</div>
     </div>
   </div>
-  <div id="welcome" class="hidden" role="dialog" aria-modal="true" aria-label="Pi-NEXT 设置向导">
+  <div id="welcome" class="hidden" role="dialog" aria-modal="true" aria-label="Tau 设置向导">
   <div class="w-ambient" aria-hidden="true"><i class="w-blob b1"></i><i class="w-blob b2"></i><i class="w-blob b3"></i></div>
   <header class="w-head">
     <button id="wBack" class="w-back hidden" aria-label="上一步">‹</button>
-    <div class="w-brand"><span class="w-brand-mark"><svg class="icon pi-mark" aria-hidden="true"><use href="#i-pi-mark"></use></svg></span><span>Pi-NEXT</span></div>
+    <div class="w-brand"><span class="w-brand-mark"><svg class="icon pi-mark" aria-hidden="true"><use href="#i-pi-mark"></use></svg></span><span>Tau</span></div>
   </header>
   <div class="w-progress" id="wProgress" role="progressbar" aria-valuemin="1" aria-valuemax="5" aria-valuenow="1"><i></i><i></i><i></i><i></i><i></i></div>
   <div class="w-scroll" id="wScroll">

@@ -2,13 +2,14 @@
   "schema": 1,
   "note": "跨文件复用常量的单一事实来源，由 tools/verify-governance.mjs 机械校验。改这里要同步改消费方。",
   "app": {
-    "applicationId": "dev.pidesktop",
-    "versionCode": 112,
-    "versionName": "0.2.2β",
+    "applicationId": "dev.tau",
+    "namespace": "dev.pidesktop",
+    "versionCode": 113,
+    "versionName": "0.3β",
     "minSdk": 26,
     "targetSdk": 28,
-    "versionSeries": "pi-next",
-    "displayName": "Pi-NEXT"
+    "versionSeries": "tau",
+    "displayName": "Tau"
   },
   "piRuntime": {
     "package": "@earendil-works/pi-coding-agent",

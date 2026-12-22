@@ -46,7 +46,7 @@ class RefreshAPI:
             "Accept": "application/vnd.github+json",
             "Authorization": f"Bearer {self.token}",
             "X-GitHub-Api-Version": "2022-11-28",
-            "User-Agent": "pi-next2-pr-refresh",
+            "User-Agent": "tau-pr-refresh",
         }
         if data is not None:
             headers["Content-Type"] = "application/json"

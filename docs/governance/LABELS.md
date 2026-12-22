@@ -23,7 +23,7 @@
 
 ```bash
 node tools/governance-labels.mjs                    # 打印 gh label create/edit 脚本，dry-run
-node tools/governance-labels.mjs --apply --repo sovoyf999/Pi-NEXT2
+node tools/governance-labels.mjs --apply --repo sovoyf999/Tau
 ```
 
 `--apply` 是唯一会调用 `gh` 的路径；脚本不读令牌、不上传数据。CI 的 `verify-governance-unit.mjs` 只用纯 Node 测标签集合与脚本生成。

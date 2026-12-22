@@ -1,5 +1,5 @@
 /**
- * Pi-NEXT — web_search tool (DuckDuckGo HTML + Bing HTML fallback).
+ * Tau — web_search tool (DuckDuckGo HTML + Bing HTML fallback).
  *
  * No API key required. The tool only talks to fixed public search endpoints,
  * bounds the query length/time/result count, strips tags, and treats result

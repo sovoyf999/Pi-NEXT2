@@ -1,5 +1,5 @@
 /**
- * Pi-NEXT tool confirmation.
+ * Tau tool confirmation.
  *
  * 模式（环境变量，优先级从高到低）：
  *   PI_APPROVE_DENY=1   → 拒绝所有工具调用（权限等级「全部拒绝」/ 后台定时任务）
@@ -328,7 +328,7 @@ export default function (pi) {
       { timeout: 120000 }
     );
     if (!ok) {
-      return { block: true, reason: "用户在 Pi-NEXT 里拒绝了这次工具调用" };
+      return { block: true, reason: "用户在 Tau 里拒绝了这次工具调用" };
     }
   });
 }

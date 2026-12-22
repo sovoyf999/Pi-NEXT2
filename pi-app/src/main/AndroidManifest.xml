@@ -36,7 +36,7 @@
             android:value="true" />
         <provider
             android:name="rikka.shizuku.ShizukuProvider"
-            android:authorities="dev.pidesktop.shizuku"
+            android:authorities="dev.tau.shizuku"
             android:enabled="true"
             android:exported="true"
             android:multiprocess="false"
@@ -68,7 +68,7 @@
 
         <provider
             android:name="androidx.core.content.FileProvider"
-            android:authorities="dev.pidesktop.files"
+            android:authorities="dev.tau.files"
             android:exported="false"
             android:grantUriPermissions="true">
             <meta-data

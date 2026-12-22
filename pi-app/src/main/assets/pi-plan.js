@@ -1,5 +1,5 @@
 /**
- * Pi-NEXT — 计划模式（enter_plan_mode / exit_plan_mode）。
+ * Tau — 计划模式（enter_plan_mode / exit_plan_mode）。
  *
  * 照 Claude Code 的 plan mode 搬过来。核心不是「多一个按钮」，而是**在动手前
  * 把工具集换成只读的**：模型只能看、不能改，于是它必须先给出方案让人确认。

@@ -57,8 +57,8 @@ for (const token of ["--ui-radius-card", "--ui-surface", "--ui-border", "--ui-du
 }
 
 // 首帧前就要定下风格，否则会先闪一下默认风格。
-need(/pi\.uiStyle/.test(html),
-  "index.html 的启动脚本没有读 pi.uiStyle —— 刷新会先闪一下默认风格");
+need(/tau\.uiStyle/.test(html),
+  "index.html 的启动脚本没有读 tau.uiStyle —— 刷新会先闪一下默认风格");
 
 // 切换必须写回 localStorage 并通知原生侧。
 need(/localStorage\.setItem\(KEY/.test(js), "ui-style.js 没有持久化选择（localStorage.setItem）");
@@ -147,7 +147,7 @@ function probeSource(names) {
   window.__snap = function(style, theme){
     // 先写 localStorage 再切 class：app.js 有监听器会按 localStorage 重设主题，
     // 反过来做的话深色快照会被它改回浅色。
-    try { localStorage.setItem('pi.theme', theme); } catch (e) {}
+    try { localStorage.setItem('tau.theme', theme); } catch (e) {}
     document.body.classList.remove('ui-miuix','ui-material','light','dark');
     document.body.classList.add('ui-' + style, theme);
     var bs = getComputedStyle(document.body);

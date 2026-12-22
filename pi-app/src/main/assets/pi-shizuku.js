@@ -1,5 +1,5 @@
 /**
- * Pi-NEXT — privileged_exec tool (Shizuku-backed shell).
+ * Tau — privileged_exec tool (Shizuku-backed shell).
  *
  * Pi's normal bash/read/write tools run as the app's sandboxed UID. When
  * Shizuku is authorized, the native side exposes a loopback endpoint
@@ -42,7 +42,7 @@ export function formatResult(r) {
 export async function runPrivileged(command, opts) {
   const options = opts || {};
   const cfg = bridgeConfig(options.env);
-  if (!cfg) throw new Error("特权通道未启动：请确认 Pi-NEXT 已启动且 Shizuku 已授权");
+  if (!cfg) throw new Error("特权通道未启动：请确认 Tau 已启动且 Shizuku 已授权");
   const timeoutMs = Math.max(1000, Math.min(120000, Number(options.timeoutMs) || 30000));
   const body = {
     command: String(command || ""),

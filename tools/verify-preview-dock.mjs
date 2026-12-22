@@ -68,7 +68,7 @@ if (!chrome) {
       return null;
     };
   });
-  fake.workspacePath = function () { return '/data/user/0/dev.pidesktop/files/home/workspace'; };
+  fake.workspacePath = function () { return '/data/user/0/dev.tau/files/home/workspace'; };
   fake.resolveFile = function (p) { return p; };
   fake.fileExists = function () { return true; };
   fake.imageThumb = function () { return JSON.stringify({ ok: true, mime: 'image/png', data: 'iVBORw0KGgo=' }); };
@@ -96,8 +96,8 @@ if (!chrome) {
     // window.piOpenPreview 不存在；但 app.js 暴露了 openPreview 吗？没有。
     // 所以走「产出文件」sheet：renderArtifacts 需要 localStorage 里有产物。
     try {
-      localStorage.setItem('pi.artifacts./data/user/0/dev.pidesktop/files/home/workspace/x.png',
-        JSON.stringify(['/data/user/0/dev.pidesktop/files/home/workspace/x.png']));
+      localStorage.setItem('tau.artifacts./data/user/0/dev.tau/files/home/workspace/x.png',
+        JSON.stringify(['/data/user/0/dev.tau/files/home/workspace/x.png']));
     } catch (e) {}
     // 更直接：聊天图片按钮的 click 闭包在 addChatImage 里。我们触发一次
     // tool_execution_end（write 工具）让 recordArtifact → addChatImage 真跑。
@@ -109,8 +109,8 @@ if (!chrome) {
     function ev(o) { try { window.piSlotRpc(0, b64(JSON.stringify(o))); } catch (e) { out.evErr = String(e); } }
     ev({ type: 'agent_start' });
     ev({ type: 'message_start', message: { role: 'assistant', content: [] } });
-    ev({ type: 'tool_execution_start', toolCallId: 't1', toolName: 'write', args: { path: '/data/user/0/dev.pidesktop/files/home/workspace/x.png', content: 'x' } });
-    ev({ type: 'tool_execution_end', toolCallId: 't1', toolName: 'write', args: { path: '/data/user/0/dev.pidesktop/files/home/workspace/x.png', content: 'x' }, result: 'ok', isError: false });
+    ev({ type: 'tool_execution_start', toolCallId: 't1', toolName: 'write', args: { path: '/data/user/0/dev.tau/files/home/workspace/x.png', content: 'x' } });
+    ev({ type: 'tool_execution_end', toolCallId: 't1', toolName: 'write', args: { path: '/data/user/0/dev.tau/files/home/workspace/x.png', content: 'x' }, result: 'ok', isError: false });
     setTimeout(function () {
       var btn = document.querySelector('.chat-artifact-img');
       out.hasImgBtn = !!btn;

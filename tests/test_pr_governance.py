@@ -37,7 +37,7 @@ Closes #123
 - [ ] manual check done
 """
 
-REPO = "sovoyf999/Pi-NEXT2"
+REPO = "sovoyf999/Tau"
 
 
 class PrGovernanceTests(unittest.TestCase):
@@ -132,7 +132,7 @@ class PrGovernanceTests(unittest.TestCase):
         self.assertTrue(any("Related Issues" in e for e in errors), errors)
         body = VALID_BODY.replace(
             "Closes #123",
-            "Closes https://github.com/sovoyf999/Pi-NEXT2/issues/9",
+            "Closes https://github.com/sovoyf999/Tau/issues/9",
         ).replace("## Tracking", "## Related Issues")
         self.assertEqual(pg.validate_pr({"title": "fix: repair something", "body": body}, REPO), [])
 

@@ -35,7 +35,7 @@ internal class RuntimeInstaller private constructor() {
     }
 
     companion object {
-        private const val TAG = "PiDesktop"
+        private const val TAG = "Tau"
         private const val STAMP = "16-javaxz"
 
         private const val MAX_ENTRIES = 60000
@@ -202,7 +202,7 @@ internal class RuntimeInstaller private constructor() {
             val home = File(context.filesDir, "home")
             File(home, "workspace").mkdirs()
             File(context.filesDir, "tmp").mkdirs()
-            // One-time cleanup of files left by the pre-PiDesktop app. They are
+            // One-time cleanup of files left by the pre-PiDesktop (now Tau) app. They are
             // unused by this codebase; one of them is a stale gateway token.
             for (legacy in arrayOf(
                 "ccapp-providers.json", "ccapp-session-seals.json",

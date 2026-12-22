@@ -1,4 +1,4 @@
-# Pi-NEXT 本地任务看板（local 唯一事实源）
+# Tau 本地任务看板（local 唯一事实源）
 
 标签语义见 `docs/governance/LABELS.md`。Agent 只能认领 `[agent:ready]`、`[lane:1..3]`，且不能同时认领 `[human:architecture]`。勾选子任务请由 `tools/governance-engine.mjs` 执行，别手改门禁。
 

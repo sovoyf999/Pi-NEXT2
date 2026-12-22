@@ -7,7 +7,7 @@
 | Latest release (`main`) | Yes |
 | Older builds | No |
 
-> 当前源码基线为 `versionCode 112 / versionName 0.2.2β`。只使用 Release 说明中带有 SHA-256、且与对应 tag 源码一致的 APK。
+> 当前源码基线为 `versionCode 113 / versionName 0.3β`。只使用 Release 说明中带有 SHA-256、且与对应 tag 源码一致的 APK。
 
 ## Reporting a Vulnerability / 报告安全漏洞
 
@@ -20,7 +20,7 @@ Please do **not** open a public GitHub issue for undisclosed security vulnerabil
 
 ## Security Model & Boundaries / 安全模型与边界
 
-Pi-NEXT 在 Android 应用私有沙盒目录内运行本地 Node / Pi 编码代理，核心信任边界包括：
+Tau 在 Android 应用私有沙盒目录内运行本地 Node / Pi 编码代理，核心信任边界包括：
 
 1. **工具执行门禁（`permission-extension.js` + `PiService`）**：在调用 `bash` / `edit` / `write` 等具副作用工具前拦截并弹起确认卡片；安全拦截扩展不应被普通扩展开关意外卸载，后台定时任务也不应静默放行高危命令。
 2. **WebView 与 `AndroidBridge`（`MainActivity.java` + `pi-app/src/main/assets/app.js`）**：Markdown 输出必须经 `DOMPurify` 清洗；所有涉及文件与会话路径的桥接方法必须通过 `getCanonicalPath()` 校验目录边界。

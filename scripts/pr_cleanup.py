@@ -42,7 +42,7 @@ class BranchDeleter:
             "Accept": "application/vnd.github+json",
             "Authorization": f"Bearer {self.token}",
             "X-GitHub-Api-Version": "2022-11-28",
-            "User-Agent": "pi-next2-pr-cleanup",
+            "User-Agent": "tau-pr-cleanup",
         }
         request = urllib.request.Request(self.api_url + path, headers=headers, method="DELETE")
         try:

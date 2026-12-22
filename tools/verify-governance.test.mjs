@@ -57,10 +57,10 @@ function makeRepo() {
     "permission-extension.js": "// perm\n",
     "pi-app/src/main/assets/pi-permission.js": "// perm\n",
     "pi-app/src/main/AndroidManifest.xml": "<manifest/>\n",
-    "pi-app/build.gradle.kts": `android {\n  namespace = "dev.pidesktop"\n  defaultConfig {\n    applicationId = "dev.pidesktop"\n    minSdk = 26\n    targetSdk = 28\n    versionCode = ${VC}\n    versionName = "${VN}"\n  }\n}\n`,
+    "pi-app/build.gradle.kts": `android {\n  namespace = "dev.pidesktop"\n  defaultConfig {\n    applicationId = "dev.tau"\n    minSdk = 26\n    targetSdk = 28\n    versionCode = ${VC}\n    versionName = "${VN}"\n  }\n}\n`,
     "ssot/manifest.json": JSON.stringify({
       schema: 1,
-      app: { applicationId: "dev.pidesktop", versionCode: VC, versionName: VN, minSdk: 26, targetSdk: 28 },
+      app: { applicationId: "dev.tau", namespace: "dev.pidesktop", versionCode: VC, versionName: VN, minSdk: 26, targetSdk: 28 },
       piRuntime: {
         package: "@earendil-works/pi-coding-agent",
         bundledVersion: "1.9.1",
@@ -338,6 +338,17 @@ d = repo();
 }
 r = run(d);
 chk("ssot_version_drift_fails", r.code !== 0 && /ssot\/gradle: versionCode/.test(r.out), r.out.slice(0, 300));
+
+// ---- 26b. ssot namespace 与 build.gradle.kts 漂移（applicationId 已切 dev.tau，namespace 仍是 dev.pidesktop） ----
+d = repo();
+{
+  const p = path.join(d, "ssot/manifest.json");
+  const m = JSON.parse(fs.readFileSync(p, "utf8"));
+  m.app.namespace = "dev.other";
+  fs.writeFileSync(p, JSON.stringify(m, null, 2));
+}
+r = run(d);
+chk("ssot_namespace_drift_fails", r.code !== 0 && /ssot\/gradle: namespace/.test(r.out), r.out.slice(0, 300));
 
 // ---- 27. ssot minSdk 与 build.gradle.kts 漂移 ----
 d = repo();
