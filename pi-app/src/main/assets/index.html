@@ -92,10 +92,10 @@ var ac=localStorage.getItem('tau.accent')||'';var am=/^#?([0-9a-f]{6})([0-9a-f]{
       <div id="subtitle">workspace</div>
     </div>
     <div class="top-actions">
-      <button id="searchBtn" class="icon-btn" title="搜索"><svg class="icon"><use href="#i-search"></use></svg></button>
-      <button id="filesBtn" class="icon-btn" title="文件"><svg class="icon"><use href="#i-folder"></use></svg></button>
-      <button id="termBtn" class="icon-btn" title="终端"><svg class="icon"><use href="#i-terminal"></use></svg></button>
-      <button id="modelBtn" class="chip">模型</button>
+      <button id="searchBtn" class="icon-btn topbar-more" title="搜索 / 更多"><svg class="icon"><use href="#i-menu"></use></svg></button>
+      <button id="filesBtn" class="icon-btn topbar-secondary hidden" title="文件"><svg class="icon"><use href="#i-folder"></use></svg></button>
+      <button id="termBtn" class="icon-btn topbar-secondary hidden" title="终端"><svg class="icon"><use href="#i-terminal"></use></svg></button>
+      <button id="modelBtn" class="chip topbar-secondary hidden">模型</button>
       <button id="newBtn" class="icon-btn accent-btn" title="新会话"><svg class="icon"><use href="#i-plus"></use></svg></button>
     </div>
   </header>

@@ -14,7 +14,7 @@
 
 
 body.light #topbar { background: var(--bg); }
-body.light .big-logo { background: linear-gradient(160deg,#fffdf8,#f1eadc); box-shadow: 0 0 50px rgba(194,95,63,.08); }
+
 body.light #drawer { box-shadow: 8px 0 40px rgba(60,50,35,.12); }
 body.light #composer { background: var(--bg2); }
 body.light .msg.user .bubble { border-color: var(--user-bg); }
