@@ -7,6 +7,7 @@
 <meta name="color-scheme" content="light dark">
 <title>Tau</title>
 <link rel="stylesheet" href="xterm.css">
+<link rel="stylesheet" href="tokens.css">
 <link rel="stylesheet" href="app.css">
 <link rel="stylesheet" href="liquid-glass.css">
 <link rel="stylesheet" href="miuix-settings.css">
@@ -15,11 +16,11 @@
 <link rel="stylesheet" href="ui-style.css">
 </head>
 <body class="light native-shell">
-<script>(function(){try{var t=localStorage.getItem('tau.theme')||'system';var dark=t==='dark'||(t==='system'&&window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches);document.body.classList.toggle('dark',dark);document.body.classList.toggle('light',!dark);document.documentElement.classList.toggle('m-theme-dark',dark);document.documentElement.style.backgroundColor=dark?'#111214':'#f2f3f5';
+<script>(function(){try{var t=localStorage.getItem('tau.theme')||'system';var dark=t==='dark'||(t==='system'&&window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches);document.body.classList.toggle('dark',dark);document.body.classList.toggle('light',!dark);document.documentElement.classList.toggle('m-theme-dark',dark);document.documentElement.style.backgroundColor=dark?'#141414':'#f7f7f7';
 // 界面风格也要在首帧前定下来，否则会先闪一下默认风格。
 var us=localStorage.getItem('tau.uiStyle')==='material'?'material':'miuix';document.body.classList.add('ui-'+us);document.body.setAttribute('data-ui-style',us);
 // 强调色：保存过的颜色要在首帧前画上，否则会先按 CSS 默认色画一帧，再被 app.js 改掉。
-// 没保存过时不写内联 —— CSS 默认值已与 app.js 的默认色（#0071e3）一致；写了内联会盖住层叠，CSS 变量门禁就测不到真值。
+// 没保存过时不写内联 —— CSS 默认值已与 app.js 的默认色（深 #277af7 / 浅 #3482ff）一致；写了内联会盖住层叠，CSS 变量门禁就测不到真值。
 var ac=localStorage.getItem('tau.accent')||'';var am=/^#?([0-9a-f]{6})([0-9a-f]{2})?$/i.exec(ac);if(am){ac='#'+am[1]+(am[2]||'');var n=parseInt(am[1],16),r=(n>>16)&255,g=(n>>8)&255,b=n&255;function ch(v){v/=255;return v<=.03928?v/12.92:Math.pow((v+.055)/1.055,2.4)}var lum=.2126*ch(r)+.7152*ch(g)+.0722*ch(b);document.body.style.setProperty('--accent',ac);document.body.style.setProperty('--on-accent',lum>.179?'#101215':'#ffffff');document.body.style.setProperty('--accent-text',ac);}}catch(e){}})();</script>
 
 <svg id="icon-sprite" width="0" height="0" aria-hidden="true" style="position:absolute;overflow:hidden">

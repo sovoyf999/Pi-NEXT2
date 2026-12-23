@@ -100,7 +100,7 @@
   var statusLine = $('statusLine');
   var curveCanvas = $('curveLoader');
   var curveCtx = (curveCanvas && curveCanvas.getContext) ? curveCanvas.getContext('2d') : null;
-  var curveRaf = 0, curveOn = false, curvePhase = 0, curveLast = 0, curveColor = '#0071e3';
+  var curveRaf = 0, curveOn = false, curvePhase = 0, curveLast = 0, curveColor = '#3482ff';
 
   // ---------------- parallel chat slots ----------------
   // Every slot is an independent Pi RPC process on the Java side. Only the
@@ -743,7 +743,7 @@
     if (!curveCanvas || !curveCtx) return;
     curveCanvas.classList.add('on');
     if (curveOn) return;
-    try { curveColor = getComputedStyle(document.body).getPropertyValue('--accent').trim() || '#0071e3'; } catch (e) {}
+    try { curveColor = getComputedStyle(document.body).getPropertyValue('--accent').trim() || '#3482ff'; } catch (e) {}
     if (curveReduced()) { curveDraw(1.2); return; }
     curveOn = true;
     curveLast = (window.performance && performance.now) ? performance.now() : Date.now();
@@ -6022,7 +6022,8 @@
     try { document.documentElement.classList.toggle('m-theme-dark', !light); } catch (e) {}
     // The Miuix settings bundle also toggles html classes; paint the canvas
     // with an inline colour so no watcher can leave it on the wrong theme.
-    try { document.documentElement.style.backgroundColor = light ? '#f2f3f5' : '#111214'; } catch (e) {}
+    try { document.documentElement.style.backgroundColor = light ? '#f7f7f7' : '#141414'; } catch (e) {}
+    try { applyAccent(currentAccent()); } catch (e) {}
     scheduleComposerRect();
     try {
       if (window.miuixSettings && window.miuixSettings.isOpen && window.miuixSettings.isOpen()) {
@@ -6073,8 +6074,9 @@
     } catch (e) {}
   }
   var ACCENT_KEY = 'tau.accent';
+  function defaultAccent() { return document.body.classList.contains('dark') ? '#277af7' : '#3482ff'; }
   function currentAccent() {
-    try { return localStorage.getItem(ACCENT_KEY) || '#0071e3'; } catch (e) { return '#0071e3'; }
+    try { return localStorage.getItem(ACCENT_KEY) || defaultAccent(); } catch (e) { return defaultAccent(); }
   }
   /**
    * 强调色做背景时，上面的文字该用白还是黑。
@@ -6123,7 +6125,7 @@
   function accentTextColor(color?,  dark?) {
     var base = String(color || '').replace(/^#/, '').slice(0, 6);
     if (!/^[0-9a-f]{6}$/i.test(base)) return dark ? '#8ab4ff' : '#1f5fbf';
-    var bg = dark ? '#111214' : '#f2f3f5';
+    var bg = dark ? '#141414' : '#f7f7f7';
     var target = dark ? 255 : 0;
     var r = parseInt(base.slice(0, 2), 16), g = parseInt(base.slice(2, 4), 16), b = parseInt(base.slice(4, 6), 16);
     var best = '#' + base;
@@ -6139,7 +6141,7 @@
     return best;
   }
   function applyAccent(color?) {
-    color = String(color || '').trim() || '#0071e3';
+    color = String(color || '').trim() || defaultAccent();
     // 支持 #RRGGBBAA：ink 只看前 6 位，--accent 保留完整 8 位
     var am = /^#?([0-9a-f]{6})([0-9a-f]{2})?$/i.exec(color);
     if (am) color = '#' + am[1] + (am[2] || '');
@@ -6147,8 +6149,11 @@
     var darkTheme = document.body.classList.contains('dark');
     var accentText = accentTextColor(color, darkTheme);
     document.body.style.setProperty('--accent', color);
+    document.body.style.setProperty('--accent-fill', color);
     document.body.style.setProperty('--on-accent', ink);
+    document.body.style.setProperty('--accent-on-fill', ink);
     document.body.style.setProperty('--accent-text', accentText);
+    document.body.style.setProperty('--accent-soft', 'color-mix(in srgb, ' + color + ' 14%, transparent)');
     try { document.documentElement.style.setProperty('--accent-text', accentText); } catch (e) {}
     try { document.documentElement.style.setProperty('--on-accent', ink); } catch (e) {}
     try {

@@ -38,40 +38,31 @@ for (const f of fs.readdirSync(path.join(repo, "pi-app/src/main/assets"))) {
   if (st.isDirectory()) fs.cpSync(from, to, { recursive: true });
   else fs.copyFileSync(from, to);
 }
-const cssPath = path.join(assets, "app.css");
-const original = fs.readFileSync(cssPath, "utf8");
-const baseline = fs.readFileSync(path.join(repo, "tools/css-vars-baseline.json"), "utf8");
+const tokensPath = path.join(assets, "tokens.css");
+const tokensOriginal = fs.readFileSync(tokensPath, "utf8");
 const baselinePath = path.join(fixture, "tools/css-vars-baseline.json");
-fs.writeFileSync(baselinePath, baseline);
+fs.writeFileSync(baselinePath, fs.readFileSync(path.join(repo, "tools/css-vars-baseline.json"), "utf8"));
 
 function runGate() { return run([path.join(fixture, "tools/verify-css-vars.mjs")]); }
 
 const r0 = runGate();
 check("基线一致时通过", r0.status === 0);
 
-// 深色主题的生效值在 app.css 的 body.dark 块里；按块定位，别误改到别处的同名声明。
-const mutatedDark = original.replace(/(body\.dark\s*\{[^}]*?)--accent:\s*#0071e3;/, "$1--accent: #123456;");
-fs.writeFileSync(cssPath, mutatedDark);
+// tokens.css 是唯一主题来源：深色强调色在 :root/body.dark 块里。
+const mutatedDark = tokensOriginal.replace("--accent: #277af7;", "--accent: #123456;");
+check("深色强调色锚点存在", mutatedDark !== tokensOriginal);
+fs.writeFileSync(tokensPath, mutatedDark);
 const r1 = runGate();
-check("body.dark 的 --accent 改值后失败",
-  mutatedDark !== original && r1.status !== 0 && /--accent/.test(r1.stderr || ""));
+check("tokens.css 深色 --accent 改值后失败",
+  r1.status !== 0 && /--accent/.test(r1.stderr || ""));
 
-// 只改 :root 初始值也必须红：主题会覆盖 body 上的值，但没覆盖的地方用根值。
-fs.writeFileSync(cssPath, original.replace("  --accent: #d97757;", "  --accent: #ff0000;"));
+// 浅色强调色同样独立一行，改坏必须红。
+fs.writeFileSync(tokensPath, tokensOriginal.replace("--accent: #3482ff;", "--accent: #654321;"));
 const r1b = runGate();
-check(":root 的 --accent 改值后失败", r1b.status !== 0 && /html --accent/.test(r1b.stderr || ""));
-fs.writeFileSync(cssPath, original);
+check("tokens.css 浅色 --accent 改值后失败", r1b.status !== 0 && /--accent/.test(r1b.stderr || ""));
 
-// 浅色主题的生效值在最后加载的 ui-style.css（首帧默认强调色）：改坏必须红。
-const stylePath = path.join(assets, "ui-style.css");
-const styleOriginal = fs.readFileSync(stylePath, "utf8");
-const mutatedLight = styleOriginal.replace("  --accent: #0071e3;", "  --accent: #123456;");
-fs.writeFileSync(stylePath, mutatedLight);
-const r1c = runGate();
-check("body.light 的 --accent 改值后失败",
-  mutatedLight !== styleOriginal && r1c.status !== 0 && /--accent/.test(r1c.stderr || ""));
-fs.writeFileSync(stylePath, styleOriginal);
-
+// 还原后必须恢复通过。
+fs.writeFileSync(tokensPath, tokensOriginal);
 const r2 = runGate();
 check("还原后恢复通过", r2.status === 0);
 

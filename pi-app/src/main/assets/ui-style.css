@@ -736,26 +736,6 @@ body.ui-material #dock .dock-item.on .dock-label { color: var(--accent) !importa
 /* ===== 简洁对话界面（chat-clean）合并到 ui-style.css，保证本文件最后加载 ===== */
 /* ================= 简洁对话界面（参考 cccodroid 聊天页） ================= */
 /* 白底、无装饰；只保留对话、上下文线、工具行和输入框。 */
-body.light {
-  --bg: #ffffff;
-  --bg2: #ffffff;
-  --bg3: #f5f5f3;
-  --bg4: #ebebe8;
-  --line: #ececea;
-  --fg: #1c1c1a;
-  --fg2: #5c5c57;
-  --fg3: #8e8e88;
-  /* 默认强调色与 app.js 的 currentAccent() 默认值（#0071e3）一致：
-     没保存过强调色时，首帧就按默认蓝画，不会再从暖橙闪成蓝。 */
-  --accent: #0071e3;
-  --accent-text: #0071e3;
-  --tool: #3e6fa8;
-  --code-bg: #f6f6f4;
-  --think-bg: transparent;
-  --tool-bg: #ffffff;
-  --tool-line: #e7e7e3;
-  --user-bg: #f2f2f0;
-}
 #ambient { display: none !important; }
 #app, #chatScroll, #chat, #composerWrap { background: var(--bg) !important; }
 
@@ -1401,7 +1381,7 @@ body.dark .hint {
    · 开关 51×29、圆点 21、起点 4、行程 22；关 #E6E6E6 / 深 #4A4A4A
    · 首页搜索框：高 46、圆角 23、浅 #ECECEE / 深 #242424 */
 body.ui-miuix #settingsSheet.settings-page { background: #f7f7f7 !important; }
-body.dark.ui-miuix #settingsSheet.settings-page { background: #000 !important; }
+body.dark.ui-miuix #settingsSheet.settings-page { background: var(--bg) !important; }
 
 body.ui-miuix #settingsSheet .mi-top {
   justify-content: flex-start !important;
@@ -1507,7 +1487,7 @@ body.ui-miuix #settingsSheet .mi-card {
   margin: 0 0 12px !important;
   overflow: hidden !important;
 }
-body.dark.ui-miuix #settingsSheet .mi-card { background: #242424 !important; }
+body.dark.ui-miuix #settingsSheet .mi-card { background: var(--bg2) !important; }
 body.ui-miuix #settingsSheet .mi-card > .mi-row:not(:last-child)::after {
   content: none !important;
   display: none !important;
@@ -2201,3 +2181,45 @@ body.ui-miuix #miuixSettingsRoot .m-card-wrapper { margin-bottom: 10px !importan
 body.ui-material #miuixSettingsRoot .m-card-wrapper { margin-bottom: 14px !important; }
 body.ui-miuix #miuixSettingsRoot .m-card { border-radius: 22px !important; }
 body.ui-material #miuixSettingsRoot .m-card { border-radius: 16px !important; }
+
+
+
+/* ── PR1 基底：主题色归 tokens.css；最终仲裁（最高特异性 + !important） ── */
+html body.dark #topbar,
+html body.dark #topbar.lg-glass,
+html body.dark #ctxBar,
+html body.dark.native-shell #topbar,
+html body.dark.native-shell #topbar.lg-glass,
+html body.dark.native-shell #ctxBar {
+  background: #141414 !important;
+}
+html body.light #topbar,
+html body.light #topbar.lg-glass,
+html body.light #ctxBar,
+html body.light.native-shell #topbar,
+html body.light.native-shell #topbar.lg-glass,
+html body.light.native-shell #ctxBar {
+  background: #f7f7f7 !important;
+}
+html body.light .mi-card,
+html body.dark .mi-card {
+  background: var(--bg2) !important;
+  border: .5px solid var(--line) !important;
+}
+html body.ui-miuix .mi-card {
+  border-radius: 22px !important;
+}
+html body.ui-material .mi-card {
+  border-radius: var(--r-card) !important;
+}
+html body.light .mi-ico,
+html body.dark .mi-ico {
+  background: transparent !important;
+  border: 0 !important;
+  color: var(--fg) !important;
+}
+html body.light #composer,
+html body.dark #composer {
+  background: var(--bg2) !important;
+  border-radius: 24px !important;
+}
