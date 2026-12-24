@@ -185,34 +185,61 @@ var ac=localStorage.getItem('tau.accent')||'';var am=/^#?([0-9a-f]{6})([0-9a-f]{
   </nav>
 
   <section id="filesPage" class="page hidden">
-    <header class="subbar">
-      <button id="filesBack" class="icon-btn" aria-label="返回">‹</button>
-      <div id="filesTitle" class="subbar-title">工作区</div>
-      <button id="filesNewFile" class="icon-btn" title="新建文件"><svg class="icon"><use href="#i-plus"></use></svg></button>
-      <button id="filesMkdir" class="icon-btn" title="新建文件夹"><svg class="icon"><use href="#i-folder"></use></svg></button>
-      <button id="filesRefresh" class="chip">刷新</button>
+    <header class="subbar page-head">
+      <button id="filesBack" class="icon-btn page-back" aria-label="返回">‹</button>
+      <div class="page-title-wrap">
+        <div id="filesTitle" class="subbar-title page-title">工作区</div>
+      </div>
+      <div class="page-actions">
+        <button id="filesRefresh" class="icon-btn" title="刷新" aria-label="刷新"><svg class="icon"><use href="#i-refresh"></use></svg></button>
+        <details class="page-more" id="filesMore">
+          <summary class="icon-btn" title="更多" aria-label="更多"><svg class="icon"><use href="#i-more"></use></svg></summary>
+          <div class="page-menu">
+            <button id="filesNewFile" class="page-menu-item">新建文件</button>
+            <button id="filesMkdir" class="page-menu-item">新建文件夹</button>
+          </div>
+        </details>
+      </div>
     </header>
     <div id="filesList"></div>
     <div id="filePreview" class="hidden">
-      <header class="subbar">
-        <button id="previewBack" class="icon-btn" aria-label="返回">‹</button>
-        <div id="previewTitle" class="subbar-title">文件</div>
-        <button id="previewEdit" class="chip">编辑</button>
-        <button id="previewShare" class="chip">分享</button>
-        <button id="previewCopy" class="chip">复制路径</button>
-        <button id="previewConvert" class="chip hidden">转换</button>
-        <button id="previewOcr" class="chip hidden">识别文字</button>
+      <header class="subbar page-head">
+        <button id="previewBack" class="icon-btn page-back" aria-label="返回">‹</button>
+        <div class="page-title-wrap">
+          <div id="previewTitle" class="subbar-title page-title">文件</div>
+        </div>
+        <div class="page-actions">
+          <button id="previewEdit" class="icon-btn" title="编辑" aria-label="编辑"><svg class="icon"><use href="#i-pencil"></use></svg></button>
+          <details class="page-more" id="previewMore">
+            <summary class="icon-btn" title="更多" aria-label="更多"><svg class="icon"><use href="#i-more"></use></svg></summary>
+            <div class="page-menu">
+              <button id="previewShare" class="page-menu-item">分享</button>
+              <button id="previewCopy" class="page-menu-item">复制路径</button>
+              <button id="previewConvert" class="page-menu-item hidden">转换</button>
+              <button id="previewOcr" class="page-menu-item hidden">识别文字</button>
+            </div>
+          </details>
+        </div>
       </header>
       <div id="previewBody"></div>
     </div>
   </section>
 
   <section id="termPage" class="page hidden">
-    <header class="subbar">
-      <button id="termBack" class="icon-btn" aria-label="返回">‹</button>
-      <div class="subbar-title" id="termTitle">终端 · Pi</div>
-      <button id="termMode" class="chip">Shell</button>
-      <button id="termRestart" class="chip">重启</button>
+    <header class="subbar page-head">
+      <button id="termBack" class="icon-btn page-back" aria-label="返回">‹</button>
+      <div class="page-title-wrap">
+        <div class="subbar-title page-title" id="termTitle">终端 · Pi</div>
+      </div>
+      <div class="page-actions">
+        <button id="termMode" class="chip">Shell</button>
+        <details class="page-more" id="termMore">
+          <summary class="icon-btn" title="更多" aria-label="更多"><svg class="icon"><use href="#i-more"></use></svg></summary>
+          <div class="page-menu">
+            <button id="termRestart" class="page-menu-item">重启</button>
+          </div>
+        </details>
+      </div>
     </header>
     <div id="term"></div>
     <div id="keys">
@@ -540,9 +567,16 @@ var ac=localStorage.getItem('tau.accent')||'';var am=/^#?([0-9a-f]{6})([0-9a-f]{
         <div id="usageTitle" class="page-title" data-i18n>用量</div>
         <div class="page-sub">tokens · 缓存 · 花费</div>
       </div>
-      <button id="usageExport" class="chip">导出</button>
-      <button id="usageRefresh" class="icon-btn" title="刷新" aria-label="刷新"><svg class="icon"><use href="#i-refresh"></use></svg></button>
-      <button id="usageClosePage" class="icon-btn" title="返回对话" aria-label="关闭"><svg class="icon"><use href="#i-x"></use></svg></button>
+      <div class="page-actions">
+        <button id="usageRefresh" class="icon-btn" title="刷新" aria-label="刷新"><svg class="icon"><use href="#i-refresh"></use></svg></button>
+        <details class="page-more" id="usageMore">
+          <summary class="icon-btn" title="更多" aria-label="更多"><svg class="icon"><use href="#i-more"></use></svg></summary>
+          <div class="page-menu">
+            <button id="usageExport" class="page-menu-item">导出</button>
+            <button id="usageClosePage" class="page-menu-item" title="返回对话">返回对话</button>
+          </div>
+        </details>
+      </div>
     </header>
     <div class="usage-scroll" id="usageScroll">
       <div id="quotaCards" class="quota-cards"></div>
@@ -912,7 +946,10 @@ var ac=localStorage.getItem('tau.accent')||'';var am=/^#?([0-9a-f]{6})([0-9a-f]{
   <div id="settingsScrim" class="hidden"></div>
   <div id="settingsSheet" class="settings-page hidden">
     <header class="mi-top">
-      <button id="settingsClose" class="mi-back" aria-label="返回">←</button>
+      <div class="mi-top-acts">
+        <button id="settingsClose" class="mi-back" aria-label="返回">←</button>
+        <button id="settingsSearchToggle" class="icon-btn mi-search-btn" title="搜索" aria-label="搜索"><svg class="icon"><use href="#i-search"></use></svg></button>
+      </div>
       <div class="mi-top-text"><div class="mi-title" data-i18n>设置</div><div class="mi-sub" id="settingsVersion">Tau</div></div>
     </header>
     <div class="mi-scroll">

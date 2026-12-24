@@ -238,14 +238,32 @@ try {
     ok(/在转圈|误画成/.test(r.out), "应当点名任务完成后分组仍在转圈");
   }
   // 15. 组件库弹窗圆角被吃掉 → 红
+  //     圆角现在由两层给：app.css 的 #compSheet 基础值，和 ui-style.css 末尾
+  //     PR3 的弹层统一层（特异性更高）。只改 app.css 会被后者盖住 —— 负例假绿，
+  //     而真机上「圆角没了」这个症状仍然会发生。所以两层一起拆掉。
   {
     const d = makeRepo(); dirs.push(d);
     edit(d, "pi-app/src/main/assets/app.css",
       "border-radius: var(--radius-sheet, 26px) var(--radius-sheet, 26px) 0 0 !important; background-clip: padding-box;",
       "border-radius: 0;");
+    edit(d, "pi-app/src/main/assets/ui-style.css",
+      "  border-radius: var(--r-sheet) var(--r-sheet) 0 0 !important;",
+      "  border-radius: 0 !important;");
     const r = run(d);
     ok(r.code !== 0, "组件库弹窗圆角丢失时门禁必须变红");
     ok(/组件库弹窗圆角/.test(r.out), "应当点名弹窗圆角");
+  }
+  // 15b. 弹层被重新提升成合成层（will-change: transform）→ 红。
+  //      WebView 的 overflow:auto 滚动层会丢掉 border-radius，四角变直角。
+  //      这条与 15 是两种不同的成因，必须各自能被抓到。
+  {
+    const d = makeRepo(); dirs.push(d);
+    edit(d, "pi-app/src/main/assets/ui-style.css",
+      "  will-change: auto !important;",
+      "  will-change: transform !important;");
+    const r = run(d);
+    ok(r.code !== 0, "弹层重新加 will-change: transform 时门禁必须变红");
+    ok(/will-change=transform/.test(r.out), "应当报出 will-change 的实测值");
   }
 
   // 16. 操作按钮被 flex 压成椭圆 → 红

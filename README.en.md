@@ -285,7 +285,7 @@ pi-app/src/main
 │                             (built by tools/build-jni.sh as armv9.2-a+nosve: dotprod/i8mm/bf16
 │                              yes, SVE no — the kernel here does not enable it, SVE would SIGILL)
 └─ assets/
-   ├─ index.html app.js app.css      chat UI (~14.9k lines JS / 6.6k lines CSS)
+   ├─ index.html app.js app.css      chat UI (~15.0k lines JS / 6.6k lines CSS)
    ├─ miuix-settings.js/.css         settings page
    ├─ extras.js glass-editor.js accent-wheel.js
    ├─ pi-permission.js               tool-confirmation extension (Pi side)

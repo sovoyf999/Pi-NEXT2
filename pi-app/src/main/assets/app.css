@@ -1287,8 +1287,10 @@ body.dark .think-chip { background: rgba(255,255,255,.07); border-color: rgba(25
    HyperOS neutral pass — remove the candy-gradient "AI" look.
    Glass stays, but the backdrop is a calm gray with one faint tint.
    ════════════════════════════════════════════════════════════════ */
-body.light { --bg: #f2f3f5; --bg2: #ffffff; --bg3: #f6f6f8; --bg4: #ececee; --fg: #17181a; --fg2: #5f6266; --fg3: #9a9da2; }
-body.dark  { --bg: #0e0f11; --bg2: #1b1c1f; --bg3: #242528; --bg4: #2f3034; --fg: #f1f2f4; --fg2: #b4b7bc; --fg3: #7b7e84; }
+/* 主题色阶唯一来源是 tokens.css。这里曾另写一套 HyperOS 中性色，
+   因为 app.css 在 tokens.css 之后加载，它把 tokens 的整套色阶盖掉了 ——
+   截图与 CSS 变量基线量到的都不是 design.md 规定的颜色。只保留下面的
+   ambient 装饰规则，色阶交回 tokens.css。 */
 #ambient::after { display: none; }
 body.light #ambient { background: #f2f3f5; }
 body.dark  #ambient { background: #0e0f11; }

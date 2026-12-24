@@ -9163,8 +9163,16 @@ var slashCache = { at: 0, prompts: [], skills: [] };
     } catch (e) {}
     renderWelcomeFooter();
   }
+  // 内页头部的「更多」是锚点菜单（<details>）：外部点击 / Back / 切页都要收起，
+  // 否则它会一直浮在新页面上。只关 open 状态，不动任何业务回调。
+  function closePageMenus() {
+    Array.prototype.forEach.call(document.querySelectorAll('details.page-more[open]'), function (d?) {
+      d.removeAttribute('open');
+    });
+  }
   function closeTransientOverlays() {
     function safe(fn?) { try { if (fn) fn(); } catch (e) {} }
+    safe(closePageMenus);
     safe(closeDrawer);
     safe(closeSheet);
     safe(closeSessions);
@@ -10217,9 +10225,10 @@ var slashCache = { at: 0, prompts: [], skills: [] };
     var home = document.createElement('div');
     home.id = 'settingsHome';
     home.className = 'settings-home';
-    // 首页搜索框（HyperOS 设置页顶部同款）：按文字筛选分类行
+    // 搜索按需展开：默认收起，点头部搜索按钮才出现输入框（Eta 设置页语义）。
+    // 索引范围与命中跳转逻辑不变，只是不再常驻一个输入框。
     var sbox = document.createElement('label');
-    sbox.className = 'settings-search';
+    sbox.className = 'settings-search search-collapsed';
     sbox.innerHTML = '<svg class="icon" aria-hidden="true"><use href="#i-search"></use></svg>' +
       '<input id="settingsSearchInput" placeholder="搜索设置项" autocomplete="off" spellcheck="false">';
     home.appendChild(sbox);
@@ -10299,6 +10308,29 @@ var slashCache = { at: 0, prompts: [], skills: [] };
       }
     }
     sinp.addEventListener('input', runSettingsSearch);
+    // 头部搜索按钮：展开输入框并聚焦；再点一次收起并清掉筛选。
+    function setSearchOpen(open?) {
+      sbox.classList.toggle('search-collapsed', !open);
+      sheet.classList.toggle('settings-searching', !!open);
+      if (open) {
+        try { sinp.focus(); } catch (e) {}
+      } else {
+        sinp.value = '';
+        runSettingsSearch();
+        try { sinp.blur(); } catch (e) {}
+      }
+    }
+    var sToggle = $('settingsSearchToggle');
+    if (sToggle) {
+      sToggle.addEventListener('click', function () {
+        setSearchOpen(sbox.classList.contains('search-collapsed'));
+      });
+    }
+    sheet._piSetSearchOpen = setSearchOpen;
+    // Esc / 清空后收起：搜索是临时状态，不该常驻占一行。
+    sinp.addEventListener('keydown', function (ev?) {
+      if (ev.key === 'Escape') { ev.preventDefault(); setSearchOpen(false); }
+    });
     // 分组卡片（像小米设置的多个白卡分组）：核心能力 / 外观语言 / 提示词与数据
     var CARD_GROUPS = [['appearance', 'language'], ['model', 'capabilities', 'permission', 'prompt'], ['usage', 'data']];
     var CAT_ICONS = { appearance: 'i-sun', model: 'i-cpu', capabilities: 'i-toggle', permission: 'i-shield',
@@ -10396,6 +10428,8 @@ var slashCache = { at: 0, prompts: [], skills: [] };
         }
       });
       home.classList.toggle('hidden', !!g);
+      // 进二级页时收起搜索：搜索只作用于首页分类与命中跳转。
+      if (g) setSearchOpen(false);
       // 标题与副标题走字典，切外文后进入二级页不会留下中文。
       if (titleEl) titleEl.textContent = g ? trText(g.title) : trText('设置');
       if (subEl) subEl.textContent = g ? trText(g.sub) : origSub;
@@ -14009,6 +14043,29 @@ var slashCache = { at: 0, prompts: [], skills: [] };
       });
     });
     $('filesRefresh').addEventListener('click', function () { loadFiles(S.filesPath); });
+    // 锚点「更多」菜单：点菜单项后收起；点面板外 / 按 Esc 也收起。
+    // 只操作 details 的 open 属性，菜单项自己的 click 回调照常先跑。
+    Array.prototype.forEach.call(document.querySelectorAll('details.page-more'), function (d?) {
+      d.addEventListener('click', function (ev?) {
+        var t = ev.target;
+        if (t && t.closest && t.closest('.page-menu-item')) closePageMenus();
+      });
+      // 同一时刻只开一个：开这个就收别的。
+      d.addEventListener('toggle', function () {
+        if (!d.hasAttribute('open')) return;
+        Array.prototype.forEach.call(document.querySelectorAll('details.page-more[open]'), function (o?) {
+          if (o !== d) o.removeAttribute('open');
+        });
+      });
+    });
+    document.addEventListener('click', function (ev?) {
+      var t = ev.target;
+      if (t && t.closest && t.closest('details.page-more')) return;
+      closePageMenus();
+    });
+    document.addEventListener('keydown', function (ev?) {
+      if (ev.key === 'Escape') closePageMenus();
+    });
     $('previewBack').addEventListener('click', closePreview);
     if ($('previewShare')) $('previewShare').addEventListener('click', function () {
       if (!S.previewPath) { toast('没有可分享的文件'); return; }
@@ -14698,6 +14755,14 @@ var slashCache = { at: 0, prompts: [], skills: [] };
 
   window.piBack = function () {
     function open(id?) { var el = $(id); return el && !el.classList.contains('hidden'); }
+    // 锚点「更多」菜单比页面本身更上层：先收菜单，再退页面。
+    if (document.querySelector('details.page-more[open]')) { closePageMenus(); return true; }
+    // 设置页搜索展开时，Back 先收搜索，不直接退出设置页。
+    if (open('settingsSheet')) {
+      var sboxOpen = document.querySelector('#settingsSheet .settings-search:not(.search-collapsed)');
+      var ss = $('settingsSheet');
+      if (sboxOpen && ss && ss._piSetSearchOpen) { ss._piSetSearchOpen(false); return true; }
+    }
     try { if (window.piCloseGlassEditor && window.piCloseGlassEditor()) return true; } catch (e) {}
     try { if (window.piCloseAccentWheel && window.piCloseAccentWheel()) return true; } catch (e) {}
     try { if (window.piCloseGit && window.piCloseGit()) return true; } catch (e) {}
