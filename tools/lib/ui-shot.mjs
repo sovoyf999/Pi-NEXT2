@@ -362,7 +362,7 @@ export const ACTIONS = {
   drawer: "document.getElementById('menuBtn').click();",
   usage: SEED_CHAT + "window.piNativeTab(1);setTimeout(function(){resp('get_session_stats', USAGE_DATA);try{window.piUsageHistoryResult(14,HISTORY_DATA);}catch(e){}},420);",
   files: SEED_CHAT + "document.getElementById('filesBtn').click();",
-  term: SEED_CHAT + "document.getElementById('termBtn').click();",
+  term: SEED_CHAT + "document.getElementById('termBtn').click();setTimeout(function(){try{window.piWriteMany([b64('\\x1b[38;2;214;214;216m$ tau ~ ./tools\\r\\n\\x1b[38;2;35;165;90m●\\x1b[38;2;214;214;216m Pi 已就绪 · 本地运行\\r\\n\\x1b[38;2;124;124;128m> \\x1b[0m')]);}catch(e){}},420);",
   settings: SEED_CHAT + "window.piNativeTab(3);",
   settingsSub: SEED_CHAT + "window.piNativeTab(3);setTimeout(function(){var s=document.getElementById('settingsSheet');if(s&&s._piShowSettingsPage)s._piShowSettingsPage('appearance');},260);",
   settingsSearch: SEED_CHAT + "window.piNativeTab(3);setTimeout(function(){var t=document.getElementById('settingsSearchToggle');if(t)t.click();var i=document.getElementById('settingsSearchInput');if(i){i.value='模型';i.dispatchEvent(new Event('input'));}},260);",
