@@ -1658,8 +1658,9 @@ body.ui-material #settingsSheet .mi-row:active { background: color-mix(in srgb, 
 /* ── 动画统一（emil-design-eng）：一套缓动、按压反馈、无 transition:all ── */
 /* 统一 token：进场 ease-out 强曲线，屏内移动 ease-in-out，禁用 ease-in 进场 */
 :root, body {
-  --ease-out: cubic-bezier(.23, 1, .32, 1);
-  --ease-in-out: cubic-bezier(.77, 0, .175, 1);
+  /* PR4：统一到 tokens.css 的两条曲线（design.md §4.6），不再另立一套 */
+  --ease-out: cubic-bezier(.22, 1, .36, 1);
+  --ease-in-out: cubic-bezier(.2, 0, 0, 1);
   --ease-drawer: cubic-bezier(.32, .72, 0, 1);
   --press-scale: .97;
   --press-dur: 140ms;
@@ -2893,3 +2894,130 @@ html body.ui-miuix.native-shell #settingsSheet .mi-row { min-height: 52px !impor
 html body.ui-material.native-shell #settingsSheet .mi-row { min-height: 56px !important; }
 /* 二级页图标：Miuix 纯文字行（小米二级页），Material 保留 24 线性图标 */
 html body.ui-miuix.native-shell #settingsSheet .settings-subpage .mi-ico { display: none !important; }
+
+/* ═══════════════════════════════════════════════════════════════════
+   PR4 动效与玻璃（antigem / Eta 语法，见 docs/design.md §4.6）
+   ───────────────────────────────────────────────────────────────────
+   1. 时长三档 120 / 180 / 260ms，曲线两条 ease-out / ease-in-out；
+      高频操作（切 tab、输入、按压回弹）不动画。
+   2. 玻璃只留给顶栏、composer、锚点菜单四类浮控件；消息列表、
+      设置页、抽屉、列表型 sheet 一律实色，绝不出现透明层叠。
+   3. 玻璃开/关同几何：关掉时实色容器 + 0.5dp 描边，圆角尺寸不变。
+   4. 只动 transform / opacity，不用 ease-in，不把弹层提升为合成层
+      （will-change 会让 Android WebView 的 overflow:auto 丢掉圆角）。
+   ═══════════════════════════════════════════════════════════════════ */
+
+/* ── 1. 收敛时长与曲线 ───────────────────────────────────────────── */
+html body.native-shell :is(button, .icon-btn, .chip, .set-btn, .page-menu-item,
+  .dw-tool, .dw-item, .file-row, .msg-act, .file-more) {
+  transition-duration: var(--dur-fast) !important;
+  transition-timing-function: var(--ease-out) !important;
+}
+html body.native-shell :is(.page-menu, details.page-more > summary) {
+  transition: transform var(--dur-menu) var(--ease-out),
+              opacity var(--dur-menu) var(--ease-out) !important;
+}
+html body.native-shell .page-more[open] > .page-menu {
+  animation: etaMenuIn var(--dur-menu) var(--ease-out) both;
+}
+@keyframes etaMenuIn {
+  from { transform: scale(.95) translateY(-4px); opacity: 0; }
+  to   { transform: none; opacity: 1; }
+}
+html body.native-shell :is(.app-sheet, #compSheet, #modelSheet, #permSheet,
+  #plusSheet, #searchSheet, #thinkSheet, #loginSheet, #forkSheet, #schedSheet,
+  #extSheet, #artifactSheet) {
+  animation-duration: var(--dur-sheet) !important;
+  animation-timing-function: var(--ease-out) !important;
+}
+html body.native-shell #drawer:not(.hidden) {
+  animation-duration: var(--dur-slow) !important;
+  animation-timing-function: var(--ease-out) !important;
+}
+/* 抽屉与设置页不因 backdrop-filter 被提升成合成层 */
+html body.native-shell :is(#drawer, #settingsSheet, #chat, #usagePage, #filesPage,
+  #termPage, .app-sheet, #compSheet, #modelSheet, #permSheet, #plusSheet,
+  #searchSheet, #thinkSheet, #artifactSheet, #thinkScrim, .sheet-scrim) {
+  will-change: auto !important;
+}
+/* 按压反馈：只动 transform，160ms 内回弹；高频按键不拖泥带水 */
+html body.native-shell :is(button:active, .icon-btn:active, .chip:active,
+  .set-btn:active, .page-menu-item:active, .msg-act:active) {
+  transform: scale(.97);
+}
+html body.native-shell :is(#topbar .icon-btn, #dock .dock-item, #input) {
+  transition: none !important;
+}
+/* 入场从 scale(.95) + opacity 起，不从 scale(0) 冒出来 */
+@keyframes etaFadeIn {
+  from { transform: scale(.95); opacity: 0; }
+  to   { transform: none; opacity: 1; }
+}
+html body.native-shell :is(.dlg-box, #dlgBox, .toast, #toast) {
+  animation: etaFadeIn var(--dur-base) var(--ease-out) both;
+}
+/* 进场统一 ease-out，全局禁用 ease-in（循环装饰动画保留 ease-in-out） */
+html body.native-shell * {
+  animation-timing-function: var(--ease-out);
+  transition-timing-function: var(--ease-out);
+}
+html body.native-shell .w-blob,
+html body.native-shell .dock-blob,
+html body.native-shell .comp-bar i.indet,
+html body.native-shell #updPiBarFill {
+  animation-timing-function: ease-in-out !important;
+}
+
+/* ── 2. 玻璃几何回退：开/关同尺寸，只切换采样材质 ────────────────────
+   旧规则在 ui-style.css 中段把 #topbar / #composer 的 backdrop-filter
+   写死成 none !important，导致 data-glass="soft" 切了等于没切。
+   这里在末尾按 data-glass 逐档恢复；关闭档保持实色 + 0.5 描边。 */
+html body.native-shell:not([data-glass="off"]):not(.no-blur) #topbar,
+html body.native-shell:not([data-glass="off"]):not(.no-blur) #composer,
+html body.native-shell:not([data-glass="off"]):not(.no-blur) .page-more[open] > .page-menu {
+  -webkit-backdrop-filter: blur(var(--g-blur, 28px)) saturate(var(--g-sat, 1.85)) !important;
+  backdrop-filter: blur(var(--g-blur, 28px)) saturate(var(--g-sat, 1.85)) !important;
+}
+/* 玻璃开：采样层配轻染色；顶栏用顶部 alpha 停靠的渐隐带，不硬切文字 */
+html body.native-shell:not([data-glass="off"]):not(.no-blur) #topbar {
+  background: var(--glass-band), color-mix(in srgb, var(--bg) 20%, transparent) !important;
+}
+html body.native-shell:not([data-glass="off"]):not(.no-blur) #composer {
+  background: color-mix(in srgb, var(--bg2) 82%, transparent) !important;
+}
+/* 玻璃关（或 no-blur）：同几何实色容器 + 0.5 描边，绝无透明层叠 */
+html body.native-shell[data-glass="off"] #topbar,
+html body.native-shell.no-blur #topbar {
+  background: var(--bg) !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+html body.native-shell[data-glass="off"] #composer,
+html body.native-shell.no-blur #composer {
+  background: var(--bg2) !important;
+  border: .5px solid var(--line) !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+/* 四类之外一律实色：抽屉 / 设置 / 用量 / 文件 / 终端 / 列表型弹层 */
+html body.native-shell :is(#drawer, #settingsSheet, #usagePage, #filesPage,
+  #termPage, #compSheet, #modelSheet, #permSheet, #plusSheet, #searchSheet,
+  #thinkSheet, #artifactSheet, .app-sheet) {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+/* 顶栏与 composer 的玻璃切换只动 opacity/backdrop，不触发重排 */
+html body.native-shell :is(#topbar, #composer) {
+  transition: backdrop-filter var(--dur-base) var(--ease-out),
+              -webkit-backdrop-filter var(--dur-base) var(--ease-out) !important;
+}
+/* 尊重系统减少动效偏好 */
+@media (prefers-reduced-motion: reduce) {
+  html body.native-shell *,
+  html body.native-shell *::before,
+  html body.native-shell *::after {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+  }
+}

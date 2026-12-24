@@ -151,3 +151,17 @@ code, pre { font-variant-ligatures: none; }
 }
 :lang(ar) { line-height: 1.7; }
 body.prose-serif .msg.bot .text { font-family: var(--serif); }
+
+/* PR4 动效统一：只留两条 ease-out 与三档时长，高频操作不动画。
+   曲线取自 design.md §4.6：进场/反馈 cubic-bezier(.22,1,.36,1)，
+   屏内移动 cubic-bezier(.2,0,0,1)；ease-in 一律不用。 */
+:root,
+body {
+  --ease-out: cubic-bezier(.22, 1, .36, 1);
+  --ease-in-out: cubic-bezier(.2, 0, 0, 1);
+  --dur-fast: 120ms;
+  --dur-base: 180ms;
+  --dur-slow: 260ms;
+  --dur-menu: 180ms;
+  --dur-sheet: 260ms;
+}

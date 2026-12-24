@@ -27,11 +27,11 @@
         "height": "auto"
       },
       "#topbar": {
-        "background-color": "rgb(247, 247, 247)",
+        "background-color": "color(srgb 0.0784314 0.0784314 0.0784314 / 0.2)",
         "border-radius": "0px"
       },
       "#composer": {
-        "background-color": "rgb(36, 36, 36)",
+        "background-color": "color(srgb 0.141176 0.141176 0.141176 / 0.82)",
         "border-radius": "20px"
       },
       "#sendBtn": {
@@ -71,11 +71,11 @@
         "height": "auto"
       },
       "#topbar": {
-        "background-color": "rgb(247, 247, 247)",
+        "background-color": "color(srgb 0.968627 0.968627 0.968627 / 0.2)",
         "border-radius": "0px"
       },
       "#composer": {
-        "background-color": "rgb(255, 255, 255)",
+        "background-color": "color(srgb 1 1 1 / 0.82)",
         "border-radius": "20px"
       },
       "#sendBtn": {

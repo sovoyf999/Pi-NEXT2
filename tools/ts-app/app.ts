@@ -907,8 +907,25 @@
     });
   }
 
+  // PR4 触感：全应用只走这一个入口，复用现有 navigator.vibrate(8)，
+  // 不新增权限、不做逐 token 震动；60ms 节流避免连点叠成持续震。
+  var hapticAt = 0;
+  function haptic(kind?) {
+    try {
+      if (typeof navigator === 'undefined' || !navigator.vibrate) return;
+      var now = Date.now();
+      if (now - hapticAt < 60) return;
+      hapticAt = now;
+      // 菜单展开 8ms、选中/复制成功 8ms、长按 12ms、二元切换 6ms。
+      navigator.vibrate(kind === 'long' ? 12 : (kind === 'toggle' ? 6 : 8));
+    } catch (e) {}
+  }
+  window.piHaptic = haptic;
+
   var toastTimer = 0, toastOutTimer = 0;
   function toast(msg?) {
+    // 复制成功等反馈由 toast 承载，统一给一次短震；不逐 token 震。
+    if (/已复制|复制成功|CSV 已复制/.test(String(msg || ''))) haptic('confirm');
     var t = String(msg == null ? '' : msg).trim();
     // Runtime/plugin noise must never cover the composer with a wall of text.
     if (!t || /^motus:|pi-config failed|Session switch cancelled/i.test(t)) return;
@@ -5280,6 +5297,7 @@
     }
   }
   function showSheetLayer(sheet?,  scrim?) {
+    haptic('open');
     // The native dock floats above the WebView. Hide it in the same frame the
     // sheet opens, otherwise its 180ms retract animation covers the sheet.
     // 收藏/项目 are dock tabs, not modals: the dock must stay visible there.
@@ -5512,7 +5530,7 @@
       chev.setAttribute('aria-label', '会话操作');
       b.appendChild(txt); b.appendChild(check); b.appendChild(chev);
       var pressTimer = 0, longFired = false, sx = 0, sy = 0;
-      function menu() { if (longFired) return; longFired = true; try { if (navigator.vibrate) navigator.vibrate(8); } catch (e) {} openSessionMenu(it); }
+      function menu() { if (longFired) return; longFired = true; haptic('long'); openSessionMenu(it); }
       function startPress(ev?) {
         var p = (ev.touches && ev.touches[0]) || ev;
         sx = p.clientX || 0; sy = p.clientY || 0;
@@ -5719,6 +5737,7 @@
   }
 
   function openDrawer() {
+    haptic('open');
     drawerLimit = 120;
     // The native dock floats above the WebView; retract it in the same frame
     // the drawer starts sliding in (waiting for the observer added ~240ms).
@@ -14053,6 +14072,7 @@ var slashCache = { at: 0, prompts: [], skills: [] };
       // 同一时刻只开一个：开这个就收别的。
       d.addEventListener('toggle', function () {
         if (!d.hasAttribute('open')) return;
+        haptic('open');
         Array.prototype.forEach.call(document.querySelectorAll('details.page-more[open]'), function (o?) {
           if (o !== d) o.removeAttribute('open');
         });
@@ -14249,6 +14269,7 @@ var slashCache = { at: 0, prompts: [], skills: [] };
           return;
         }
         setSwitch(b, on);
+        haptic('toggle');
         savePiPref(pref, on);
         applyAccessChip();
         toast((on ? '已开启：' : '已关闭：') + pref + '，重启 Pi 生效');
@@ -14337,6 +14358,7 @@ var slashCache = { at: 0, prompts: [], skills: [] };
     if ($('setCompaction')) $('setCompaction').addEventListener('click', function () {
       var on = !switchOn(this);
       setSwitch(this, on);
+      haptic('toggle');
       if (!saveAgentSettingsPatch({ compactionEnabled: on })) return;
       // 运行中的会话可以立刻生效，不必重启
       sendCmd('set_auto_compaction', { enabled: on });

@@ -60,11 +60,11 @@ function run(dir) {
   return { code: r.status, out: (r.stdout || "") + (r.stderr || "") };
 }
 
-function edit(dir, rel, from, to) {
+function edit(dir, rel, from, to, all) {
   const p = path.join(dir, rel);
   const s = fs.readFileSync(p, "utf8");
   assert.ok(s.includes(from), `负例准备失败：${rel} 里找不到锚点 ${JSON.stringify(from.slice(0, 60))}`);
-  fs.writeFileSync(p, s.replace(from, to));
+  fs.writeFileSync(p, all ? s.split(from).join(to) : s.replace(from, to));
 }
 
 const dirs = [];
@@ -258,9 +258,11 @@ try {
   //      这条与 15 是两种不同的成因，必须各自能被抓到。
   {
     const d = makeRepo(); dirs.push(d);
+    // PR4 末尾另有一条 will-change: auto !important 把弹层压回合成层之外，
+    // 所以两处都要改掉，才能真复现「被提升成合成层」的症状。
     edit(d, "pi-app/src/main/assets/ui-style.css",
       "  will-change: auto !important;",
-      "  will-change: transform !important;");
+      "  will-change: transform !important;", true);
     const r = run(d);
     ok(r.code !== 0, "弹层重新加 will-change: transform 时门禁必须变红");
     ok(/will-change=transform/.test(r.out), "应当报出 will-change 的实测值");
@@ -307,6 +309,27 @@ try {
     const r = run(d);
     ok(r.code !== 0, "进度文案重复时门禁必须变红");
     ok(/进度文案重复/.test(r.out), "应当点名进度文案重复");
+  }
+  // 20. 玻璃开关退化成「开=关」→ 红。
+  //     真实症状来自中段那条把顶栏 backdrop-filter 写死为 none !important 的
+  //     旧规则，开玻璃时计算值仍是 none，界面毫无变化。
+  {
+    const d = makeRepo(); dirs.push(d);
+    edit(d, "pi-app/src/main/assets/ui-style.css",
+      "html body.native-shell:not([data-glass=\"off\"]):not(.no-blur) #topbar,",
+      "html body.native-shell[data-glass=\"never\"] #topbar,");
+    const r = run(d);
+    ok(r.code !== 0, "玻璃开但顶栏没有采样时门禁必须变红");
+    ok(/data-glass 切换没有生效/.test(r.out), "应当点名玻璃切换失效");
+  }
+  // 21. 动效曲线退回默认 ease / 时长失控 → 红
+  {
+    const d = makeRepo(); dirs.push(d);
+    edit(d, "pi-app/src/main/assets/tokens.css",
+      "--dur-fast: 120ms;", "--dur-fast: 500ms;", true);
+    const r = run(d);
+    ok(r.code !== 0, "高频动效时长回退到 500ms 时门禁必须变红");
+    ok(/--dur-fast/.test(r.out), "应当点名高频动效时长");
   }
 } finally {
   for (const d of dirs) fs.rmSync(d, { recursive: true, force: true });

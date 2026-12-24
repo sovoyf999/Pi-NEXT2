@@ -260,6 +260,35 @@ function probeSource(action, theme, style, glass) {
       }
       out._overlap[pg] = { n: boxes.length, overlaps: bad };
     });
+    // PR4：动效与玻璃实测
+    out._motion = {
+      easeOut: getComputedStyle(document.documentElement).getPropertyValue('--ease-out').trim(),
+      easeInOut: getComputedStyle(document.documentElement).getPropertyValue('--ease-in-out').trim(),
+      durFast: getComputedStyle(document.documentElement).getPropertyValue('--dur-fast').trim(),
+      durBase: getComputedStyle(document.documentElement).getPropertyValue('--dur-base').trim(),
+      durSlow: getComputedStyle(document.documentElement).getPropertyValue('--dur-slow').trim(),
+      glass: document.body.getAttribute('data-glass'),
+      gBlur: getComputedStyle(document.body).getPropertyValue('--g-blur').trim(),
+      topbarBlur: getComputedStyle(document.getElementById('topbar') || document.body).backdropFilter,
+      composerBlur: getComputedStyle(document.getElementById('composer') || document.body).backdropFilter,
+      sheetBlur: (function () {
+        var s = document.querySelector('#compSheet:not(.hidden), #modelSheet:not(.hidden), #permSheet:not(.hidden)');
+        return s ? getComputedStyle(s).backdropFilter : 'none';
+      })(),
+      menuBlur: (function () {
+        var d = document.querySelector('details.page-more[open] > .page-menu');
+        return d ? getComputedStyle(d).backdropFilter : 'none';
+      })(),
+      willChange: (function () {
+        var bad = [];
+        ['.app-sheet', '#compSheet', '#modelSheet', '#permSheet', '#drawer', '#chat', '#usagePage', '#settingsSheet']
+          .forEach(function (sel) {
+            var el = document.querySelector(sel);
+            if (el && /transform/.test(getComputedStyle(el).willChange || '')) bad.push(sel);
+          });
+        return bad;
+      })(),
+    };
     return out;
   }
 

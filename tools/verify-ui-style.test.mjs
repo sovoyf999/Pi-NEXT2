@@ -56,11 +56,11 @@ function run(dir) {
   return { code: r.status, out: (r.stdout || "") + (r.stderr || "") };
 }
 
-function edit(dir, rel, from, to) {
+function edit(dir, rel, from, to, all) {
   const p = path.join(dir, rel);
   const s = fs.readFileSync(p, "utf8");
   assert.ok(s.includes(from), `负例准备失败：${rel} 里找不到锚点 ${JSON.stringify(from.slice(0, 60))}`);
-  fs.writeFileSync(p, s.replace(from, to));
+  fs.writeFileSync(p, all ? s.split(from).join(to) : s.replace(from, to));
 }
 
 const dirs = [];
@@ -90,9 +90,14 @@ try {
   // 3. 深色下表面还是白底 —— 变量没跟着主题走。
   {
     const d = makeRepo(); dirs.push(d);
+    // PR4 玻璃顶栏/composer 走 --glass-band 与 82% --bg2，不再直接读 --ui-surface；
+    // 所以负例要把"深色变白"打在真正有效的入口上：tokens.css 的深色 --bg/--bg2
+    // 与 PR4 玻璃回退层，才复现得出"深色下顶面是白底"。
+    edit(d, "pi-app/src/main/assets/tokens.css",
+      "--bg: #141414;", "--bg: #ffffff;", true);
     edit(d, "pi-app/src/main/assets/ui-style.css",
-      "  --ui-surface: var(--bg2);\n  --ui-surface-raised: var(--bg3);\n  --ui-surface-sunken: var(--bg);",
-      "  --ui-surface: #ffffff;\n  --ui-surface-raised: #ffffff;\n  --ui-surface-sunken: #ffffff;");
+      "html body.native-shell:not([data-glass=\"off\"]):not(.no-blur) #topbar {",
+      "html body.native-shell:not([data-glass=\"off\"]):not(.no-blur) #topbar { background: #ffffff !important;", true);
     const r = run(d);
     ok(r.code !== 0, "深色下白底时门禁必须变红");
     ok(/深色下.*白底/.test(r.out), "应当报出深色白底");

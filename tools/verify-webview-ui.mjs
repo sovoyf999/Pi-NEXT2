@@ -310,6 +310,13 @@ function probeSource(names) {
         r.compRadius = parseFloat(ccs.borderTopLeftRadius) || 0;
         r.compWillChange = ccs.willChange || '';
       }
+      // PR4：玻璃开关必须真的有区别。旧版在 ui-style.css 中段把顶栏的
+      // backdrop-filter 写死成 none !important，开玻璃和关玻璃一模一样，
+      // 静态正则查不出来 —— 必须在真实页面里量计算值。
+      var tb = document.getElementById('topbar');
+      r.topbarBlur = tb ? (getComputedStyle(tb).backdropFilter || 'none') : '';
+      r.easeOut = (getComputedStyle(document.documentElement).getPropertyValue('--ease-out') || '').trim();
+      r.durFast = (getComputedStyle(document.documentElement).getPropertyValue('--dur-fast') || '').trim();
       var aw = document.createElement('div');
       aw.className = 'msg-actions';
       aw.style.cssText = 'position:absolute;left:-9999px;top:0;width:260px';
@@ -753,6 +760,15 @@ function main() {
     }
     if (W.msgActSquare === false || W.msgPillIcon < 16) {
       problems.push(`消息操作按钮被压扁（${W.msgActW}x${W.msgActH}）或产出文件图标过小（${W.msgPillIcon}px）`);
+    }
+    if (!/blur\(/.test(String(W.topbarBlur || ""))) {
+      problems.push(`玻璃开时顶栏 backdrop-filter=${W.topbarBlur || "none"}：data-glass 切换没有生效`);
+    }
+    if (!/cubic-bezier\(\.22,\s*1,\s*\.36,\s*1\)/.test(String(W.easeOut || ""))) {
+      problems.push(`--ease-out=${W.easeOut || "缺失"}：动效曲线没有收敛到 design.md 的 ease-out`);
+    }
+    if (String(W.durFast || "") !== "120ms") {
+      problems.push(`--dur-fast=${W.durFast || "缺失"}：高频动效时长应为 120ms`);
     }
     const R = probe.reconcile || {};
     if (!R.hadStop || !R.stopHiddenAfter || !/就绪/.test(String(R.status || ""))) {
