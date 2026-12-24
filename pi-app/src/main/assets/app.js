@@ -100,7 +100,7 @@
   var statusLine = $('statusLine');
   var curveCanvas = $('curveLoader');
   var curveCtx = (curveCanvas && curveCanvas.getContext) ? curveCanvas.getContext('2d') : null;
-  var curveRaf = 0, curveOn = false, curvePhase = 0, curveLast = 0, curveColor = '#0071e3';
+  var curveRaf = 0, curveOn = false, curvePhase = 0, curveLast = 0, curveColor = '#3482ff';
 
   // ---------------- parallel chat slots ----------------
   // Every slot is an independent Pi RPC process on the Java side. Only the
@@ -743,7 +743,7 @@
     if (!curveCanvas || !curveCtx) return;
     curveCanvas.classList.add('on');
     if (curveOn) return;
-    try { curveColor = getComputedStyle(document.body).getPropertyValue('--accent').trim() || '#0071e3'; } catch (e) {}
+    try { curveColor = getComputedStyle(document.body).getPropertyValue('--accent').trim() || '#3482ff'; } catch (e) {}
     if (curveReduced()) { curveDraw(1.2); return; }
     curveOn = true;
     curveLast = (window.performance && performance.now) ? performance.now() : Date.now();
@@ -907,8 +907,25 @@
     });
   }
 
+  // PR4 触感：全应用只走这一个入口，复用现有 navigator.vibrate(8)，
+  // 不新增权限、不做逐 token 震动；60ms 节流避免连点叠成持续震。
+  var hapticAt = 0;
+  function haptic(kind) {
+    try {
+      if (typeof navigator === 'undefined' || !navigator.vibrate) return;
+      var now = Date.now();
+      if (now - hapticAt < 60) return;
+      hapticAt = now;
+      // 菜单展开 8ms、选中/复制成功 8ms、长按 12ms、二元切换 6ms。
+      navigator.vibrate(kind === 'long' ? 12 : (kind === 'toggle' ? 6 : 8));
+    } catch (e) {}
+  }
+  window.piHaptic = haptic;
+
   var toastTimer = 0, toastOutTimer = 0;
   function toast(msg) {
+    // 复制成功等反馈由 toast 承载，统一给一次短震；不逐 token 震。
+    if (/已复制|复制成功|CSV 已复制/.test(String(msg || ''))) haptic('confirm');
     var t = String(msg == null ? '' : msg).trim();
     // Runtime/plugin noise must never cover the composer with a wall of text.
     if (!t || /^motus:|pi-config failed|Session switch cancelled/i.test(t)) return;
@@ -5285,6 +5302,7 @@
     }
   }
   function showSheetLayer(sheet, scrim) {
+    haptic('open');
     // The native dock floats above the WebView. Hide it in the same frame the
     // sheet opens, otherwise its 180ms retract animation covers the sheet.
     // 收藏/项目 are dock tabs, not modals: the dock must stay visible there.
@@ -5517,7 +5535,7 @@
       chev.setAttribute('aria-label', '会话操作');
       b.appendChild(txt); b.appendChild(check); b.appendChild(chev);
       var pressTimer = 0, longFired = false, sx = 0, sy = 0;
-      function menu() { if (longFired) return; longFired = true; try { if (navigator.vibrate) navigator.vibrate(8); } catch (e) {} openSessionMenu(it); }
+      function menu() { if (longFired) return; longFired = true; haptic('long'); openSessionMenu(it); }
       function startPress(ev) {
         var p = (ev.touches && ev.touches[0]) || ev;
         sx = p.clientX || 0; sy = p.clientY || 0;
@@ -5724,6 +5742,7 @@
   }
 
   function openDrawer() {
+    haptic('open');
     drawerLimit = 120;
     // The native dock floats above the WebView; retract it in the same frame
     // the drawer starts sliding in (waiting for the observer added ~240ms).
@@ -6028,7 +6047,8 @@
     try { document.documentElement.classList.toggle('m-theme-dark', !light); } catch (e) {}
     // The Miuix settings bundle also toggles html classes; paint the canvas
     // with an inline colour so no watcher can leave it on the wrong theme.
-    try { document.documentElement.style.backgroundColor = light ? '#f2f3f5' : '#111214'; } catch (e) {}
+    try { document.documentElement.style.backgroundColor = light ? '#f7f7f7' : '#141414'; } catch (e) {}
+    try { applyAccent(currentAccent()); } catch (e) {}
     scheduleComposerRect();
     try {
       if (window.miuixSettings && window.miuixSettings.isOpen && window.miuixSettings.isOpen()) {
@@ -6079,8 +6099,9 @@
     } catch (e) {}
   }
   var ACCENT_KEY = 'tau.accent';
+  function defaultAccent() { return document.body.classList.contains('dark') ? '#277af7' : '#3482ff'; }
   function currentAccent() {
-    try { return localStorage.getItem(ACCENT_KEY) || '#0071e3'; } catch (e) { return '#0071e3'; }
+    try { return localStorage.getItem(ACCENT_KEY) || defaultAccent(); } catch (e) { return defaultAccent(); }
   }
   /**
    * 强调色做背景时，上面的文字该用白还是黑。
@@ -6129,7 +6150,7 @@
   function accentTextColor(color, dark) {
     var base = String(color || '').replace(/^#/, '').slice(0, 6);
     if (!/^[0-9a-f]{6}$/i.test(base)) return dark ? '#8ab4ff' : '#1f5fbf';
-    var bg = dark ? '#111214' : '#f2f3f5';
+    var bg = dark ? '#141414' : '#f7f7f7';
     var target = dark ? 255 : 0;
     var r = parseInt(base.slice(0, 2), 16), g = parseInt(base.slice(2, 4), 16), b = parseInt(base.slice(4, 6), 16);
     var best = '#' + base;
@@ -6145,7 +6166,7 @@
     return best;
   }
   function applyAccent(color) {
-    color = String(color || '').trim() || '#0071e3';
+    color = String(color || '').trim() || defaultAccent();
     // 支持 #RRGGBBAA：ink 只看前 6 位，--accent 保留完整 8 位
     var am = /^#?([0-9a-f]{6})([0-9a-f]{2})?$/i.exec(color);
     if (am) color = '#' + am[1] + (am[2] || '');
@@ -6153,8 +6174,11 @@
     var darkTheme = document.body.classList.contains('dark');
     var accentText = accentTextColor(color, darkTheme);
     document.body.style.setProperty('--accent', color);
+    document.body.style.setProperty('--accent-fill', color);
     document.body.style.setProperty('--on-accent', ink);
+    document.body.style.setProperty('--accent-on-fill', ink);
     document.body.style.setProperty('--accent-text', accentText);
+    document.body.style.setProperty('--accent-soft', 'color-mix(in srgb, ' + color + ' 14%, transparent)');
     try { document.documentElement.style.setProperty('--accent-text', accentText); } catch (e) {}
     try { document.documentElement.style.setProperty('--on-accent', ink); } catch (e) {}
     try {
@@ -9164,8 +9188,16 @@ var slashCache = { at: 0, prompts: [], skills: [] };
     } catch (e) {}
     renderWelcomeFooter();
   }
+  // 内页头部的「更多」是锚点菜单（<details>）：外部点击 / Back / 切页都要收起，
+  // 否则它会一直浮在新页面上。只关 open 状态，不动任何业务回调。
+  function closePageMenus() {
+    Array.prototype.forEach.call(document.querySelectorAll('details.page-more[open]'), function (d) {
+      d.removeAttribute('open');
+    });
+  }
   function closeTransientOverlays() {
     function safe(fn) { try { if (fn) fn(); } catch (e) {} }
+    safe(closePageMenus);
     safe(closeDrawer);
     safe(closeSheet);
     safe(closeSessions);
@@ -10218,9 +10250,10 @@ var slashCache = { at: 0, prompts: [], skills: [] };
     var home = document.createElement('div');
     home.id = 'settingsHome';
     home.className = 'settings-home';
-    // 首页搜索框（HyperOS 设置页顶部同款）：按文字筛选分类行
+    // 搜索按需展开：默认收起，点头部搜索按钮才出现输入框（Eta 设置页语义）。
+    // 索引范围与命中跳转逻辑不变，只是不再常驻一个输入框。
     var sbox = document.createElement('label');
-    sbox.className = 'settings-search';
+    sbox.className = 'settings-search search-collapsed';
     sbox.innerHTML = '<svg class="icon" aria-hidden="true"><use href="#i-search"></use></svg>' +
       '<input id="settingsSearchInput" placeholder="搜索设置项" autocomplete="off" spellcheck="false">';
     home.appendChild(sbox);
@@ -10300,6 +10333,29 @@ var slashCache = { at: 0, prompts: [], skills: [] };
       }
     }
     sinp.addEventListener('input', runSettingsSearch);
+    // 头部搜索按钮：展开输入框并聚焦；再点一次收起并清掉筛选。
+    function setSearchOpen(open) {
+      sbox.classList.toggle('search-collapsed', !open);
+      sheet.classList.toggle('settings-searching', !!open);
+      if (open) {
+        try { sinp.focus(); } catch (e) {}
+      } else {
+        sinp.value = '';
+        runSettingsSearch();
+        try { sinp.blur(); } catch (e) {}
+      }
+    }
+    var sToggle = $('settingsSearchToggle');
+    if (sToggle) {
+      sToggle.addEventListener('click', function () {
+        setSearchOpen(sbox.classList.contains('search-collapsed'));
+      });
+    }
+    sheet._piSetSearchOpen = setSearchOpen;
+    // Esc / 清空后收起：搜索是临时状态，不该常驻占一行。
+    sinp.addEventListener('keydown', function (ev) {
+      if (ev.key === 'Escape') { ev.preventDefault(); setSearchOpen(false); }
+    });
     // 分组卡片（像小米设置的多个白卡分组）：核心能力 / 外观语言 / 提示词与数据
     var CARD_GROUPS = [['appearance', 'language'], ['model', 'capabilities', 'permission', 'prompt'], ['usage', 'data']];
     var CAT_ICONS = { appearance: 'i-sun', model: 'i-cpu', capabilities: 'i-toggle', permission: 'i-shield',
@@ -10397,6 +10453,8 @@ var slashCache = { at: 0, prompts: [], skills: [] };
         }
       });
       home.classList.toggle('hidden', !!g);
+      // 进二级页时收起搜索：搜索只作用于首页分类与命中跳转。
+      if (g) setSearchOpen(false);
       // 标题与副标题走字典，切外文后进入二级页不会留下中文。
       if (titleEl) titleEl.textContent = g ? trText(g.title) : trText('设置');
       if (subEl) subEl.textContent = g ? trText(g.sub) : origSub;
@@ -14011,6 +14069,30 @@ var slashCache = { at: 0, prompts: [], skills: [] };
       });
     });
     $('filesRefresh').addEventListener('click', function () { loadFiles(S.filesPath); });
+    // 锚点「更多」菜单：点菜单项后收起；点面板外 / 按 Esc 也收起。
+    // 只操作 details 的 open 属性，菜单项自己的 click 回调照常先跑。
+    Array.prototype.forEach.call(document.querySelectorAll('details.page-more'), function (d) {
+      d.addEventListener('click', function (ev) {
+        var t = ev.target;
+        if (t && t.closest && t.closest('.page-menu-item')) closePageMenus();
+      });
+      // 同一时刻只开一个：开这个就收别的。
+      d.addEventListener('toggle', function () {
+        if (!d.hasAttribute('open')) return;
+        haptic('open');
+        Array.prototype.forEach.call(document.querySelectorAll('details.page-more[open]'), function (o) {
+          if (o !== d) o.removeAttribute('open');
+        });
+      });
+    });
+    document.addEventListener('click', function (ev) {
+      var t = ev.target;
+      if (t && t.closest && t.closest('details.page-more')) return;
+      closePageMenus();
+    });
+    document.addEventListener('keydown', function (ev) {
+      if (ev.key === 'Escape') closePageMenus();
+    });
     $('previewBack').addEventListener('click', closePreview);
     if ($('previewShare')) $('previewShare').addEventListener('click', function () {
       if (!S.previewPath) { toast('没有可分享的文件'); return; }
@@ -14194,6 +14276,7 @@ var slashCache = { at: 0, prompts: [], skills: [] };
           return;
         }
         setSwitch(b, on);
+        haptic('toggle');
         savePiPref(pref, on);
         applyAccessChip();
         toast((on ? '已开启：' : '已关闭：') + pref + '，重启 Pi 生效');
@@ -14282,6 +14365,7 @@ var slashCache = { at: 0, prompts: [], skills: [] };
     if ($('setCompaction')) $('setCompaction').addEventListener('click', function () {
       var on = !switchOn(this);
       setSwitch(this, on);
+      haptic('toggle');
       if (!saveAgentSettingsPatch({ compactionEnabled: on })) return;
       // 运行中的会话可以立刻生效，不必重启
       sendCmd('set_auto_compaction', { enabled: on });
@@ -14700,6 +14784,14 @@ var slashCache = { at: 0, prompts: [], skills: [] };
 
   window.piBack = function () {
     function open(id) { var el = $(id); return el && !el.classList.contains('hidden'); }
+    // 锚点「更多」菜单比页面本身更上层：先收菜单，再退页面。
+    if (document.querySelector('details.page-more[open]')) { closePageMenus(); return true; }
+    // 设置页搜索展开时，Back 先收搜索，不直接退出设置页。
+    if (open('settingsSheet')) {
+      var sboxOpen = document.querySelector('#settingsSheet .settings-search:not(.search-collapsed)');
+      var ss = $('settingsSheet');
+      if (sboxOpen && ss && ss._piSetSearchOpen) { ss._piSetSearchOpen(false); return true; }
+    }
     try { if (window.piCloseGlassEditor && window.piCloseGlassEditor()) return true; } catch (e) {}
     try { if (window.piCloseAccentWheel && window.piCloseAccentWheel()) return true; } catch (e) {}
     try { if (window.piCloseGit && window.piCloseGit()) return true; } catch (e) {}

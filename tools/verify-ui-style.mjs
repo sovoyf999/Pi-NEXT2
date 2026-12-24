@@ -355,8 +355,12 @@ try {
       }
 
       // 2.2 深色下不能是白底（防「变量没跟着主题走」）。
+      // PR4 起顶栏/composer 在玻璃开时是半透明（color(srgb … / 0.2)），
+      // 不能只看 rgb(255,255,255)；还要抓白色 alpha 或白色 oklab 的
+      // 「深色下白底」回归，否则负例会假绿。
       const isWhite = (v) => /^rgb\(25[0-5], 25[0-5], 25[0-5]\)$/.test(v) ||
-                             /oklab\(0\.99/.test(v);
+                             /oklab\(0\.99/.test(v) ||
+                             /^color\(srgb 1(?:\.0+)? 1(?:\.0+)? 1(?:\.0+)? \/ /.test(v);
       for (const [label, snapDark] of [["Miuix", MD], ["Material", TD]]) {
         if (!snapDark) { problems.push(`缺少 ${label} 深色快照`); continue; }
         const top = snapDark.topbar && snapDark.topbar["background-color"];

@@ -12,73 +12,9 @@
 @font-face { font-family: "Pi Serif"; src: url("fonts/spectral-500.woff2") format("woff2"); font-weight: 451 550; size-adjust: 96%; font-display: swap; }
 @font-face { font-family: "Pi Serif"; src: url("fonts/spectral-600.woff2") format("woff2"); font-weight: 551 900; size-adjust: 96%; font-display: swap; }
 
-:root {
-  --bg: #1f1e1d;
-  --bg2: #262624;
-  --bg3: #2f2e2b;
-  --bg4: #383732;
-  --line: #3a3935;
-  --fg: #ece9e1;
-  --fg2: #aaa59b;
-  --fg3: #7f7a70;
-  --accent: #d97757;
-  --accent-dim: #a85a3f;
-  --ok: #7fb069;
-  --err: #e5675a;
-  --warn: #d6a24a;
-  --tool: #8fb0d4;
-  --purple: #b49ae0;
-  --code-bg: #191817;
-  --think-bg: #232220;
-  --tool-bg: #232220;
-  --tool-line: #34332f;
-  --user-bg: #2f2e2b;
-  --err-bg: #311d1a;
-  --err-line: #6b3229;
-  --radius: 14px;
-  /* Typography */
-  --mono: "Pi Mono", ui-monospace, "Droid Sans Mono", "Noto Sans Mono CJK SC", monospace;
-  --sans: "MiSans", "Mi Sans", "Pi Sans", "Pi Hei", system-ui, sans-serif;
-  --serif: "Pi Serif", "Pi Song", "Pi Hei", Georgia, serif;
-  /* Glass */
-  --glass-light: linear-gradient(140deg, rgba(255,255,255,.66), rgba(255,255,255,.38));
-  --glass-dark: linear-gradient(140deg, rgba(64,66,74,.58), rgba(28,29,34,.46));
-  /* Motion */
-  --ease-ios: cubic-bezier(.22, 1, .36, 1);
-  --ease-ios-in: cubic-bezier(.4, 0, 1, 1);
-  /* Safe area */
-  --safe-t: env(safe-area-inset-top, 0px);
-  --safe-b: env(safe-area-inset-bottom, 0px);
-  color-scheme: dark;
-}
 
-body.light {
-  --bg: #f6f3eb;
-  --bg2: #fbf9f3;
-  --bg3: #efe9dd;
-  --bg4: #e8e1d3;
-  --line: #e0d9ca;
-  --fg: #2b2926;
-  --fg2: #6e675c;
-  --fg3: #9b9284;
-  --accent: #c25f3f;
-  --accent-dim: #a34f34;
-  --ok: #5f8f4e;
-  --err: #b34136;
-  --warn: #a8782b;
-  --tool: #4f7395;
-  --purple: #7d64a8;
-  --code-bg: #f1ece1;
-  --think-bg: #f3eee3;
-  --tool-bg: #f5f1e8;
-  --tool-line: #e4ddce;
-  --user-bg: #efe8da;
-  --err-bg: #f7e4e0;
-  --err-line: #d9a79e;
-  color-scheme: light;
-}
 body.light #topbar { background: var(--bg); }
-body.light .big-logo { background: linear-gradient(160deg,#fffdf8,#f1eadc); box-shadow: 0 0 50px rgba(194,95,63,.08); }
+
 body.light #drawer { box-shadow: 8px 0 40px rgba(60,50,35,.12); }
 body.light #composer { background: var(--bg2); }
 body.light .msg.user .bubble { border-color: var(--user-bg); }
@@ -812,38 +748,7 @@ body.dark .search-chip { background: rgba(255,255,255,.07); border-color: rgba(2
 .ext-preset { display: block; width: 100%; text-align: left; border: 1px solid var(--line); background: var(--bg); color: var(--fg2); border-radius: 9px; padding: 9px 10px; margin: 4px 0; font-size: 11.5px; }
 
 /* ── MiuiX / HyperOS inspired redesign ───────────────────────────── */
-body.light {
-  --bg: #f2f3f5;
-  --bg2: #ffffff;
-  --bg3: #f6f6f7;
-  --bg4: #ececee;
-  --line: #e6e6e8;
-  --fg: #191a1c;
-  --fg2: #5f6266;
-  --fg3: #9a9da2;
-  --accent: #3482ff;
-  --accent-dim: #2b6fdc;
-  --user-bg: #e8f0ff;
-  --code-bg: #f5f6f8;
-  color-scheme: light;
-}
-body.dark {
-  --bg: #111214;
-  --bg2: #1c1d1f;
-  --bg3: #26272a;
-  --bg4: #303135;
-  --line: #303135;
-  --fg: #f2f3f5;
-  --fg2: #b6b8bc;
-  --fg3: #7c7f84;
-  /* 与 app.js 的 currentAccent() 默认值一致：首帧不闪，且深色下按下的按钮是更深的同色。 */
-  --accent: #0071e3;
-  --accent-dim: #0060c4;
-  --accent-text: #0071e3;
-  --user-bg: #1e2c44;
-  --code-bg: #151619;
-  color-scheme: dark;
-}
+/* 主题色统一由 tokens.css 定义，本文件仅保留组件布局 */
 #topbar { background: var(--bg2); border-bottom: 0; box-shadow: 0 1px 0 rgba(0,0,0,.04); }
 #ctxBar { background: var(--bg2); border-bottom: 0; padding: 5px 16px; }
 body.light #topbar, body.light #ctxBar { background: #fff; }
@@ -1382,8 +1287,10 @@ body.dark .think-chip { background: rgba(255,255,255,.07); border-color: rgba(25
    HyperOS neutral pass — remove the candy-gradient "AI" look.
    Glass stays, but the backdrop is a calm gray with one faint tint.
    ════════════════════════════════════════════════════════════════ */
-body.light { --bg: #f2f3f5; --bg2: #ffffff; --bg3: #f6f6f8; --bg4: #ececee; --fg: #17181a; --fg2: #5f6266; --fg3: #9a9da2; }
-body.dark  { --bg: #0e0f11; --bg2: #1b1c1f; --bg3: #242528; --bg4: #2f3034; --fg: #f1f2f4; --fg2: #b4b7bc; --fg3: #7b7e84; }
+/* 主题色阶唯一来源是 tokens.css。这里曾另写一套 HyperOS 中性色，
+   因为 app.css 在 tokens.css 之后加载，它把 tokens 的整套色阶盖掉了 ——
+   截图与 CSS 变量基线量到的都不是 design.md 规定的颜色。只保留下面的
+   ambient 装饰规则，色阶交回 tokens.css。 */
 #ambient::after { display: none; }
 body.light #ambient { background: #f2f3f5; }
 body.dark  #ambient { background: #0e0f11; }
@@ -2581,7 +2488,7 @@ body.dark .dock-blob {
 }
 body.light #topbar.lg-glass, body.light #composer.lg-glass, body.light #drawer.lg-glass,
 body.light .dock-inner.lg-glass, body.light .dock-blob.lg-glass {
-  --lg-bg: rgba(255,255,255,.45);
+  --lg-bg: rgba(247,247,247,.72);
   --lg-rim-color: rgba(255,255,255,.85);
   --lg-text: #1a2433;
   box-shadow:
@@ -2591,7 +2498,7 @@ body.light .dock-inner.lg-glass, body.light .dock-blob.lg-glass {
 }
 body.dark #topbar.lg-glass, body.dark #composer.lg-glass, body.dark #drawer.lg-glass,
 body.dark .dock-inner.lg-glass, body.dark .dock-blob.lg-glass {
-  --lg-bg: rgba(255,255,255,.05);
+  --lg-bg: rgba(20,20,20,.72);
   --lg-rim-color: rgba(255,255,255,.5);
   --lg-text: #fff;
 }

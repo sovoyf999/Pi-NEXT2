@@ -1,0 +1,167 @@
+/* ═══════════════════════════════════════════════════════════════════
+   Tau design tokens · Eta / antigem 艺术语法，Tau 身份
+   ───────────────────────────────────────────────────────────────────
+   唯一颜色/圆角/字号/动效基准。app.css 与 ui-style.css 只做组件布局，
+   不再各自维护 4 套互相覆盖的主题块。所有值见 docs/design.md。
+   加载顺序：tokens.css → app.css → … → ui-style.css（最后）。
+   ═══════════════════════════════════════════════════════════════════ */
+
+:root,
+body.dark {
+  /* 四档单色阶：画布 / 卡片 / 抬升 / 下沉 */
+  --bg: #141414;          /* 阅读画布 surface */
+  --bg2: #242424;         /* 卡片 / 代码块 surfaceContainer */
+  --bg3: #292929;         /* 抬升 / 用户气泡 surfaceContainerHigh */
+  --bg4: #323232;         /* 控件按下 */
+  --surface-pane: #1c1c1c;/* 侧栏 surfaceVariant */
+
+  /* 描边与分隔 */
+  --line: #393939;
+  --line-strong: #484848;
+
+  /* 墨色分层 */
+  --fg: #f2f2f2;
+  --fg2: #9c9c9c;         /* 65% 摘要 */
+  --fg3: #797979;         /* 48% 弱操作 */
+
+  /* 强调色：三段分离。app.js 的 applyAccent 覆盖 --accent / --on-accent / --accent-text */
+  --accent: #277af7;      /* 实心填充 fill（默认蓝，深色） */
+  --accent-fill: var(--accent);
+  --on-accent: #ffffff;
+  --accent-on-fill: var(--on-accent);
+  --accent-text: #5ba0ff; /* 纯文字强调，≥4.5:1 */
+  --accent-dim: #1f62c6;
+  --accent-soft: rgba(39, 122, 247, .16);
+
+  /* 语义色 */
+  --ok: #23a55a;
+  --err: #f23f43;
+  --warn: #f0b232;
+  --info: #00a8fc;
+  --tool: #7aa2f7;
+  --purple: #a78bfa;
+  --err-bg: rgba(242, 63, 67, .12);
+  --err-line: rgba(242, 63, 67, .38);
+
+  /* 表面角色 */
+  --user-bg: #292929;
+  --think-bg: #1c1c1c;
+  --tool-bg: #242424;
+  --tool-line: #393939;
+  --code-bg: #1c1c1c;
+
+  /* 圆角按角色 */
+  --radius: 16px;
+  --r-card: 16px;
+  --r-sheet: 26px;
+  --r-bubble: 22px;
+  --r-bubble-tail: 4px;
+  --r-code: 12px;
+  --r-control: 999px;
+
+  /* 字体寄存器 */
+  --mono: "Pi Mono", ui-monospace, "Droid Sans Mono", "Noto Sans Mono CJK SC", monospace;
+  --sans: "MiSans", "Mi Sans", "Pi Sans", "Pi Hei", system-ui, sans-serif;
+  --serif: "Pi Serif", "Pi Song", "Pi Hei", Georgia, serif;
+  --font-ui: var(--sans);
+  --font-body: var(--sans);
+  --font-code: var(--mono);
+
+  /* 玻璃材质 */
+  --glass-light: linear-gradient(140deg, rgba(255,255,255,.66), rgba(255,255,255,.38));
+  --glass-dark: linear-gradient(140deg, rgba(64,66,74,.58), rgba(28,29,34,.46));
+  --glass-band: linear-gradient(180deg, rgba(20,20,20,.50) 0%, rgba(20,20,20,.44) 25%, rgba(20,20,20,.32) 50%, rgba(20,20,20,.16) 75%, rgba(20,20,20,.05) 90%, rgba(20,20,20,0) 100%);
+  --footer-fade: linear-gradient(180deg, rgba(20,20,20,0) 0%, rgba(20,20,20,.86) 26%, rgba(20,20,20,.98) 55%, #141414 100%);
+
+  /* 动效：三档 + 两条 ease-out，禁 ease-in */
+  --dur-fast: 120ms;
+  --dur-base: 180ms;
+  --dur-slow: 260ms;
+  --dur-2: 220ms;
+  --ease-ios: cubic-bezier(.22, 1, .36, 1);
+  --ease-out: cubic-bezier(.22, 1, .36, 1);
+  --ease-drawer: cubic-bezier(.32, .72, 0, 1);
+  --ease-ios-in: cubic-bezier(.4, 0, 1, 1);
+
+  /* 安全区 */
+  --safe-t: env(safe-area-inset-top, 0px);
+  --safe-b: env(safe-area-inset-bottom, 0px);
+  color-scheme: dark;
+}
+
+body.light {
+  --bg: #f7f7f7;
+  --bg2: #ffffff;
+  --bg3: #f0f0f0;
+  --bg4: #e4e4e4;
+  --surface-pane: #f3f3f3;
+
+  --line: #d9d9d9;
+  --line-strong: #c8c8c8;
+
+  --fg: #000000;
+  --fg2: rgba(0, 0, 0, .60);
+  --fg3: rgba(0, 0, 0, .40);
+
+  --accent: #3482ff;
+  --on-accent: #ffffff;
+  --accent-text: #1d6ae5;
+  --accent-dim: #2b6fdc;
+  --accent-soft: rgba(52, 130, 255, .12);
+
+  --ok: #16a34a;
+  --err: #dc2626;
+  --warn: #d97706;
+  --info: #3b82f6;
+  --tool: #3e6fa8;
+  --purple: #7c3aed;
+  --err-bg: #fef2f2;
+  --err-line: #f3c6c6;
+
+  --user-bg: #f0f0f0;
+  --think-bg: #f3f3f3;
+  --tool-bg: #ffffff;
+  --tool-line: #e5e5e5;
+  --code-bg: #ffffff;
+
+  --glass-band: linear-gradient(180deg, rgba(247,247,247,.50) 0%, rgba(247,247,247,.44) 25%, rgba(247,247,247,.32) 50%, rgba(247,247,247,.16) 75%, rgba(247,247,247,.05) 90%, rgba(247,247,247,0) 100%);
+  --footer-fade: linear-gradient(180deg, rgba(247,247,247,0) 0%, rgba(247,247,247,.86) 26%, rgba(247,247,247,.98) 55%, #f7f7f7 100%);
+  color-scheme: light;
+}
+
+/* 显式 OLED 档：仅深色下生效，由 app.js / 主题设置切换 body.oled */
+body.dark.oled {
+  --bg: #000000;
+  --bg2: #1b1b1b;
+  --bg3: #242424;
+  --surface-pane: #101010;
+  --glass-band: linear-gradient(180deg, rgba(0,0,0,.50) 0%, rgba(0,0,0,.44) 25%, rgba(0,0,0,.32) 50%, rgba(0,0,0,.16) 75%, rgba(0,0,0,.05) 90%, rgba(0,0,0,0) 100%);
+  --footer-fade: linear-gradient(180deg, rgba(0,0,0,0) 0%, rgba(0,0,0,.86) 26%, rgba(0,0,0,.98) 55%, #000000 100%);
+}
+
+/* 非连字等宽 + 表格数字，代码寄存器统一 */
+.mono, code, pre, #statusLine, #ctxText, #ctxRight, #statusTimer {
+  font-variant-numeric: tabular-nums slashed-zero;
+}
+code, pre { font-variant-ligatures: none; }
+
+/* 中文/阿文排版寄存器 */
+:lang(zh), :lang(zh-CN), :lang(zh-TW), :lang(zh-HK) {
+  line-height: 1.6;
+}
+:lang(ar) { line-height: 1.7; }
+body.prose-serif .msg.bot .text { font-family: var(--serif); }
+
+/* PR4 动效统一：只留两条 ease-out 与三档时长，高频操作不动画。
+   曲线取自 design.md §4.6：进场/反馈 cubic-bezier(.22,1,.36,1)，
+   屏内移动 cubic-bezier(.2,0,0,1)；ease-in 一律不用。 */
+:root,
+body {
+  --ease-out: cubic-bezier(.22, 1, .36, 1);
+  --ease-in-out: cubic-bezier(.2, 0, 0, 1);
+  --dur-fast: 120ms;
+  --dur-base: 180ms;
+  --dur-slow: 260ms;
+  --dur-menu: 180ms;
+  --dur-sheet: 260ms;
+}
